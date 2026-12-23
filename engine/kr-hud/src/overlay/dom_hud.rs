@@ -136,7 +136,9 @@ pub fn build_hud_draw_list_ex(
     let weapon_name = weapon.map(|wp| wp.name.as_str()).unwrap_or("Assault Rifle");
     let has_scope = weapon.is_some_and(|wp| wp.has_scope);
     let is_melee = weapon.is_some_and(|wp| wp.is_melee);
-    let scoped_in = local.alive && has_scope && (local.ads_progress > 0.65 || force_scope);
+    // The scoreboard modal owns the screen: the scope vignette and red dot are not drawn under it.
+    let scoped_in =
+        local.alive && has_scope && !show_scoreboard && (local.ads_progress > 0.65 || force_scope);
     let hp_ratio = if local.max_health > 0.0 {
         (local.health / local.max_health).clamp(0.0, 1.0)
     } else {
@@ -186,6 +188,10 @@ pub fn build_hud_draw_list_ex(
     );
     ui_doc.set_id_text("ingameFPS", format!("{:.0}", fps.clamp(0.0, 999.0)));
     ui_doc.set_id_text("pingText", "0");
+    // The markup separates the number span from its " FPS" / " PING" label with a space the
+    // layout collapses, so give the number an explicit gap instead.
+    ui_doc.set_id_style("ingameFPS", "margin-right", "5px");
+    ui_doc.set_id_style("pingText", "margin-right", "5px");
 
     // 3. Top-right: #topRight -> #leaderboardHolder -> #leaderContainer (.leaderItem) + #killFeed (.killfeedItem)
     // IDA 0x6f7d10 (ioleaders.rs:22)
@@ -417,10 +423,21 @@ pub fn build_hud_draw_list_ex(
         ui_doc.set_id_style("menuWindowHider", "display", "block");
         ui_doc.set_id_style("windowHolder", "display", "block");
         ui_doc.set_id_style("windowHolder", "position", "fixed");
-        ui_doc.set_id_style("windowHolder", "left", "50%");
-        ui_doc.set_id_style("windowHolder", "top", "50%");
-        ui_doc.set_id_style("windowHolder", "transform", "translate(-50%, -50%)");
+        // Explicit pixel placement (620px content + 2x16px padding + 2x2px border): the modal is
+        // centred horizontally and its top edge is pinned inside the viewport, so the header can
+        // never be pushed off the top edge by an estimated height.
+        let modal_w = 620.0 + 32.0 + 4.0;
+        ui_doc.set_id_style("windowHolder", "left", &format!("{:.0}px", ((w - modal_w) * 0.5).max(0.0)));
+        ui_doc.set_id_style("windowHolder", "top", &format!("{:.0}px", (h * 0.14).max(24.0)));
         ui_doc.set_id_style("windowHolder", "width", "620px");
+        // Height from content (32px padding + 4px border + header + one 42px row per player
+        // plus the column header row) instead of the tall default, which ran off the bottom edge.
+        let sb_rows = ranked.len().max(1) as f32 + 1.0;
+        ui_doc.set_id_style(
+            "windowHolder",
+            "height",
+            &format!("{:.0}px", (36.0 + 55.0 + sb_rows * 42.0 + 24.0).min(h - 48.0)),
+        );
         ui_doc.set_id_style("windowHolder", "padding", "16px");
         ui_doc.set_id_style("windowHolder", "background-color", "rgba(12,14,20,0.92)");
         ui_doc.set_id_style("windowHolder", "border", "2px solid #fbc02d");
@@ -585,6 +602,47 @@ mod tests {
         assert!(scoped.quads.len() > normal.quads.len());
     }
 
+    /// Renders the same combat state twice, once on the tick after the shot (flash lit) and once
+    /// after the flash has decayed, so the two PNGs differ only by the muzzle flash.
+    #[test]
+    fn renders_muzzle_flash_pair_when_env_set() {
+        let Ok(dir) = std::env::var("KR_FLASH_DIR") else {
+            return;
+        };
+        let data = Arc::new(GameData::load_default().expect("load game data"));
+        let class = data.classes.iter().position(|c| c.name == "Hunter").expect("Hunter");
+        let map = load_map_by_name("sandstorm");
+        let mut sim = SimEngine::new(data, map, GameMode::Ffa, 0, class);
+        let mut renderer = kr_render::KrRenderer::new_headless(1280, 720).expect("headless KrRenderer");
+        let yaw = sim.local_player().yaw;
+        let dt = 1.0 / 60.0;
+        for _ in 0..30 {
+            sim.step(dt, &SimInput { aim: true, yaw, ..SimInput::default() });
+        }
+        let before = sim.local_player();
+        sim.step(dt, &SimInput { aim: true, shoot: true, yaw, ..SimInput::default() });
+        for _ in 0..3 {
+            sim.step(dt, &SimInput { aim: true, shoot: true, yaw, ..SimInput::default() });
+        }
+        let on = sim.local_player();
+        eprintln!(
+            "FLASH ammo before={}/{} after={}/{} flash_on={:.3}",
+            before.ammo, before.max_ammo, on.ammo, on.max_ammo, on.muzzle_flash
+        );
+        let ui_on = build_hud_draw_list(&sim, 1280.0, 720.0, 60.0, false);
+        let rgba_on = renderer.render_frame_to_rgba8(&sim, &ui_on, false, 0.0).expect("render on");
+        for _ in 0..30 {
+            sim.step(dt, &SimInput { aim: true, yaw, ..SimInput::default() });
+        }
+        let off = sim.local_player();
+        eprintln!("FLASH ammo_off={}/{} flash_off={:.3}", off.ammo, off.max_ammo, off.muzzle_flash);
+        let ui_off = build_hud_draw_list(&sim, 1280.0, 720.0, 60.0, false);
+        let rgba_off = renderer.render_frame_to_rgba8(&sim, &ui_off, false, 0.0).expect("render off");
+        let d = std::path::Path::new(&dir);
+        kr_render::KrRenderer::save_png(&d.join("flash_on.png"), 1280, 720, &rgba_on).expect("png");
+        kr_render::KrRenderer::save_png(&d.join("flash_off.png"), 1280, 720, &rgba_off).expect("png");
+    }
+
     #[test]
     fn renders_dev_console_dom_subtree_to_png_when_env_set() {
         let mut ui_doc = base_document().clone();
@@ -602,8 +660,10 @@ mod tests {
             ],
         );
         ui_doc.doc.set_style(root, "position", "fixed");
+        // Anchored below the top-left HUD cluster (timer, match info, FPS and ping end near y=190),
+        // so the console never paints over `0:00` or `SANDSTORM [FFA]`.
         ui_doc.doc.set_style(root, "left", "12px");
-        ui_doc.doc.set_style(root, "top", "12px");
+        ui_doc.doc.set_style(root, "top", "210px");
         ui_doc.doc.set_style(root, "width", "560px");
         ui_doc.doc.set_style(root, "height", "260px");
         ui_doc.doc.set_style(root, "background", "rgba(20, 20, 24, 0.90)");

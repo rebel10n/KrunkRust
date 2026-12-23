@@ -56,9 +56,11 @@ pub fn native_assets_dir() -> PathBuf {
         .unwrap_or_else(|| PathBuf::from("/home/dev/src/KrunkNative/assets"))
 }
 
-/// Directory containing real KrunkNative UI images (`logo_10.webp.png`, `logo_6.png`, etc.).
+/// Directory containing real KrunkNative UI images (`KRUNKER_NATIVE_UI_IMG_DIR` or default) (`logo_10.webp.png`, `logo_6.png`, etc.).
 pub fn native_ui_img_dir() -> PathBuf {
-    PathBuf::from("/home/dev/src/KrunkNative/ui/img")
+    std::env::var_os("KRUNKER_NATIVE_UI_IMG_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("/home/dev/src/KrunkNative/ui/img"))
 }
 
 /// Load any PNG, WebP, or JPEG file into tightly packed RGBA8 pixels.

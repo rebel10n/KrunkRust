@@ -35,6 +35,8 @@ pub const SERVER_AI_ENTITY_STRIDE: usize = 832;
 pub const SIM_EVENT_STRIDE: usize = 896;
 /// Default melee weapon ID appended by `set_player_loadout` (IDA 0x1036050: `v21[v15++] = 12`).
 pub const DEFAULT_MELEE_WEAPON_ID: i64 = 12;
+/// Seconds the muzzle flash stays visible after a shot.
+pub const MUZZLE_FLASH_SECONDS: f64 = 0.2;
 
 /// Player simulation state with exact IDA-recovered field offsets (`4,616 B = 0x1208`).
 #[derive(Debug, Clone)]
@@ -97,6 +99,11 @@ pub struct RealPlayerState {
     pub health: f64,
     pub max_health: f64,
     pub alive: bool,
+    // Firing model state (client-side prediction).
+    pub prev_shoot: bool,
+    pub fire_cooldown: f64,
+    pub reload_timer: f64,
+    pub muzzle_flash: f64,
 }
 
 // ADAPTER wrapping IDA 0x1035430 (4616 B Player struct default zero-init)
@@ -139,6 +146,10 @@ impl Default for RealPlayerState {
             health: 0.0,
             max_health: 0.0,
             alive: false,
+            prev_shoot: false,
+            fire_cooldown: 0.0,
+            reload_timer: 0.0,
+            muzzle_flash: 0.0,
         }
     }
 }
@@ -593,6 +604,134 @@ pub struct SimEngine {
 }
 
 const SPATIAL_CELL_SIZE: f64 = 64.0;
+/// Player move speed in units/s. Same constant the deployed `kr-server` simulation integrates
+/// (`crates/kr-server/src/sim.rs` `MOVE_SPEED`), so client prediction and server agree.
+pub const MOVE_SPEED: f64 = 65.0;
+/// Crouch speed multiplier (`kr-server` `sim.rs`: `MOVE_SPEED * 0.6`).
+pub const CROUCH_SPEED_MULT: f64 = 0.6;
+/// Gravity in units/s^2 (`kr-server` `sim.rs` `GRAVITY`).
+pub const GRAVITY: f64 = 180.0;
+/// Jump launch speed in units/s (`kr-server` `sim.rs` `JUMP_VELOCITY`).
+pub const JUMP_VELOCITY: f64 = 52.0;
+/// Crouched player height (`kr-server` `sim.rs` `CROUCH_HEIGHT`).
+pub const CROUCH_HEIGHT: f64 = 7.5;
+
+/// Collider indices whose spatial-hash cells overlap the player footprint (radius `r`) between
+/// heights `y_lo..=y_hi`.
+fn nearby_colliders(
+    grid: &HashMap<(i32, i32, i32), Vec<usize>>,
+    x: f64,
+    z: f64,
+    r: f64,
+    y_lo: f64,
+    y_hi: f64,
+) -> Vec<usize> {
+    let cell = |v: f64| (v / SPATIAL_CELL_SIZE).floor() as i32;
+    let mut out: Vec<usize> = Vec::new();
+    for gx in cell(x - r)..=cell(x + r) {
+        for gy in cell(y_lo)..=cell(y_hi) {
+            for gz in cell(z - r)..=cell(z + r) {
+                if let Some(v) = grid.get(&(gx, gy, gz)) {
+                    out.extend_from_slice(v);
+                }
+            }
+        }
+    }
+    out.sort_unstable();
+    out.dedup();
+    out
+}
+
+/// True when moving the player to `(x, z)` would put the part of its body above the step-up
+/// height inside a collider (`sub_ff8e80` with the feet raised by `step_h`).
+fn blocked_horizontally(
+    grid: &HashMap<(i32, i32, i32), Vec<usize>>,
+    cols: &[WorldCollider],
+    p: &mut RealPlayerState,
+    x: f64,
+    z: f64,
+    step_h: f64,
+) -> bool {
+    let r = PLAYER_RADIUS as f64;
+    let (ox, oz, oy, oh) = (p.x, p.z, p.y, p.height);
+    let idx = nearby_colliders(grid, x, z, r, oy, oy + oh);
+    p.x = x;
+    p.z = z;
+    p.y = oy + step_h;
+    p.height = (oh - step_h).max(0.1);
+    let hit = idx.iter().any(|&i| sub_ff8e80(p, r, 0.0, true, &cols[i], 0.0));
+    p.x = ox;
+    p.z = oz;
+    p.y = oy;
+    p.height = oh;
+    hit
+}
+
+/// Highest walkable surface under the footprint at `(x, z)` whose top is at or below `max_top`:
+/// collider tops (boxes and cylinders) and map ramp surfaces.
+fn support_top(
+    grid: &HashMap<(i32, i32, i32), Vec<usize>>,
+    cols: &[WorldCollider],
+    map: &ArenaMap,
+    p: &RealPlayerState,
+    x: f64,
+    z: f64,
+    max_top: f64,
+) -> Option<f64> {
+    let r = PLAYER_RADIUS as f64;
+    let mut best: Option<f64> = None;
+    let mut take = |top: f64| {
+        if top <= max_top + 1e-9 && best.is_none_or(|b| top > b) {
+            best = Some(top);
+        }
+    };
+    for i in nearby_colliders(grid, x, z, r, p.y - 64.0, max_top) {
+        let c = &cols[i];
+        let half_y = if c.col_half_y == 0.0 { c.half_y } else { c.col_half_y };
+        let top = c.y + half_y;
+        let over = if c.is_cylinder {
+            ((c.x - x).powi(2) + (c.z - z).powi(2)).sqrt() < c.half_x + r
+        } else {
+            (c.x - x).abs() < c.half_x + r && (c.z - z).abs() < c.half_z + r
+        };
+        if over {
+            take(top);
+        }
+    }
+    for ramp in &map.ramps {
+        if let Some(h) = ramp.height_at(x as f32, z as f32, 0.0) {
+            take(h as f64);
+        }
+    }
+    best
+}
+
+/// Bottom of the lowest collider above the head (between `head_now` and `head_next`).
+fn ceiling_bottom(
+    grid: &HashMap<(i32, i32, i32), Vec<usize>>,
+    cols: &[WorldCollider],
+    p: &RealPlayerState,
+    head_now: f64,
+    head_next: f64,
+) -> Option<f64> {
+    let r = PLAYER_RADIUS as f64;
+    let mut best: Option<f64> = None;
+    for i in nearby_colliders(grid, p.x, p.z, r, head_now, head_next) {
+        let c = &cols[i];
+        let half_y = if c.col_half_y == 0.0 { c.half_y } else { c.col_half_y };
+        let bottom = c.y - half_y;
+        let over = if c.is_cylinder {
+            ((c.x - p.x).powi(2) + (c.z - p.z).powi(2)).sqrt() < c.half_x + r
+        } else {
+            (c.x - p.x).abs() < c.half_x + r && (c.z - p.z).abs() < c.half_z + r
+        };
+        if over && bottom >= head_now - 1e-9 && bottom <= head_next && best.is_none_or(|b| bottom < b) {
+            best = Some(bottom);
+        }
+    }
+    best
+}
+
 
 // ADAPTER wrapping IDA 0xfd60f0 (builds spatial hash grid from map AABBs)
 fn build_map_spatial_hash(map: &ArenaMap) -> (Vec<WorldCollider>, HashMap<(i32, i32, i32), Vec<usize>>) {
@@ -615,10 +754,14 @@ fn build_map_spatial_hash(map: &ArenaMap) -> (Vec<WorldCollider>, HashMap<(i32, 
         };
         let (min_x, min_y, min_z, max_x, max_y, max_z) =
             spatial_hash_cell_bounds(&col, SPATIAL_CELL_SIZE);
-        for gx in min_x..=max_x {
-            for gy in min_y..=max_y {
-                for gz in min_z..=max_z {
-                    grid.entry((gx, gy, gz)).or_default().push(idx);
+        // Decorative (non-collidable) boxes stay in `colliders` so indices line up with
+        // `map.boxes`, but never enter the spatial hash that movement queries.
+        if b.collidable {
+            for gx in min_x..=max_x {
+                for gy in min_y..=max_y {
+                    for gz in min_z..=max_z {
+                        grid.entry((gx, gy, gz)).or_default().push(idx);
+                    }
                 }
             }
         }
@@ -729,39 +872,82 @@ impl SimEngine {
             return;
         }
 
+        let step_h = self.data.movement.climb_height as f64;
+        let aim_slow = self.data.movement.aim_slow as f64;
+        let death_y = self.data.movement.death_y as f64;
+        let respawn = self.map.spawns.first().map(|s| s.pos);
         let p = &mut self.players[0];
         p.yaw = local_input.yaw as f64;
         p.pitch = (local_input.pitch as f64).clamp(-(FRAC_PI_2 as f64), FRAC_PI_2 as f64);
         p.crouching = local_input.crouch;
+        p.height = if p.crouching { CROUCH_HEIGHT } else { PLAYER_HEIGHT as f64 };
 
         // IDA 0xff6c60: jump heading via sincos(yaw)
         let (sin_y, cos_y) = sub_ff6c60(p);
-        let fwd_x = sin_y * (local_input.forward as f64) + cos_y * (local_input.right as f64);
-        let fwd_z = -cos_y * (local_input.forward as f64) + sin_y * (local_input.right as f64);
-        let move_speed = 65.0_f64;
-        let prev_x = p.x;
-        let prev_z = p.z;
-        p.vel_x = fwd_x * move_speed;
-        p.vel_z = fwd_z * move_speed;
-        p.x += p.vel_x * dt;
-        p.z += p.vel_z * dt;
+        let dir_x = sin_y * (local_input.forward as f64) + cos_y * (local_input.right as f64);
+        let dir_z = -cos_y * (local_input.forward as f64) + sin_y * (local_input.right as f64);
+        let mut speed = MOVE_SPEED;
+        if p.crouching {
+            speed *= CROUCH_SPEED_MULT;
+        }
+        if local_input.aim {
+            speed *= aim_slow;
+        }
+        p.vel_x = dir_x * speed;
+        p.vel_z = dir_z * speed;
 
-        // IDA 0xfd60f0 + 0xff8e80: spatial hash lookup -> cylinder/AABB collision test
-        let cx = (p.x / SPATIAL_CELL_SIZE).floor() as i32;
-        let cy = (p.y / SPATIAL_CELL_SIZE).floor() as i32;
-        let cz = (p.z / SPATIAL_CELL_SIZE).floor() as i32;
-        let hit_wall = self
-            .spatial_hash
-            .get(&(cx, cy, cz))
-            .map(|indices| {
-                indices.iter().any(|&i| {
-                    sub_ff8e80(p, PLAYER_RADIUS as f64, 0.0, true, &self.colliders[i], 0.0)
-                })
-            })
-            .unwrap_or(false);
-        if hit_wall {
-            p.x = prev_x;
-            p.z = prev_z;
+        // Horizontal move, one axis at a time so a wall slides instead of stopping dead.
+        // IDA 0xfd60f0 + 0xff8e80: spatial hash lookup -> cylinder/AABB collision test. Only the
+        // part of a collider above the step-up height (`climbHeight`) blocks horizontally; the
+        // floor the player stands on (top == feet) and low steps are not walls.
+        let nx = p.x + p.vel_x * dt;
+        if !blocked_horizontally(&self.spatial_hash, &self.colliders, p, nx, p.z, step_h) {
+            p.x = nx;
+        } else {
+            p.vel_x = 0.0;
+        }
+        let nz = p.z + p.vel_z * dt;
+        if !blocked_horizontally(&self.spatial_hash, &self.colliders, p, p.x, nz, step_h) {
+            p.z = nz;
+        } else {
+            p.vel_z = 0.0;
+        }
+
+        // Vertical: jump, gravity, step-up and landing against the highest support below.
+        if local_input.jump && p.on_ground {
+            p.vel_y = JUMP_VELOCITY;
+            p.on_ground = false;
+        }
+        let reach = if p.on_ground { step_h } else { 0.01 };
+        let support = support_top(&self.spatial_hash, &self.colliders, &self.map, p, p.x, p.z, p.y + reach);
+        if !p.on_ground {
+            p.vel_y -= GRAVITY * dt;
+        }
+        let mut new_y = p.y + p.vel_y * dt;
+        match support {
+            Some(top) if new_y <= top + 1e-9 && (p.on_ground || p.vel_y <= 0.0) => {
+                new_y = top;
+                p.vel_y = 0.0;
+                p.on_ground = true;
+            }
+            _ => p.on_ground = false,
+        }
+        if p.vel_y > 0.0 {
+            let head = new_y + p.height;
+            if let Some(bottom) = ceiling_bottom(&self.spatial_hash, &self.colliders, p, p.y + p.height, head) {
+                new_y = bottom - p.height;
+                p.vel_y = 0.0;
+            }
+        }
+        p.y = new_y;
+        p.ground_y = support.unwrap_or(p.ground_y);
+        if p.y < death_y {
+            if let Some(s) = respawn {
+                p.x = s.x as f64;
+                p.y = s.y as f64;
+                p.z = s.z as f64;
+                p.vel_y = 0.0;
+            }
         }
 
         // IDA 0xff7ef0: slide vertical guard
@@ -775,6 +961,48 @@ impl SimEngine {
             p.ads_progress = (p.ads_progress + ads_rate).min(1.0);
         } else {
             p.ads_progress = (p.ads_progress - ads_rate).max(0.0);
+        }
+
+        // Firing model (shipped semantics): one round leaves the magazine per shot,
+        // `fire_delay_s` gates the next shot, an empty magazine starts a reload,
+        // and the reload input refills the magazine after `reload_s`.
+        let fresh_press = local_input.shoot && !p.prev_shoot;
+        p.prev_shoot = local_input.shoot;
+        p.fire_cooldown = (p.fire_cooldown - dt).max(0.0);
+        p.muzzle_flash = (p.muzzle_flash - dt / MUZZLE_FLASH_SECONDS).max(0.0);
+        let slot = (p.weapon_slot as usize).min(p.weapons.len().saturating_sub(1));
+        let wid = p.weapons.get(slot).copied().unwrap_or(DEFAULT_MELEE_WEAPON_ID);
+        let wdef = self.data.weapons.iter().find(|w| w.id as i64 == wid);
+        let mag_finite = p.ammos.get(slot).is_some_and(|a| a.is_finite());
+        if p.alive && mag_finite {
+            let cap = p.max_ammos.get(slot).copied().filter(|v| v.is_finite()).unwrap_or(0.0);
+            let reload_s = wdef.map(|w| w.reload_s as f64).unwrap_or(1.0);
+            if p.reload_state != 0 {
+                p.reload_timer -= dt;
+                if p.reload_timer <= 0.0 {
+                    p.ammos[slot] = cap;
+                    p.reload_state = 0;
+                    p.reload_timer = 0.0;
+                }
+            } else if (local_input.reload && p.ammos[slot] < cap)
+                || (local_input.shoot && p.ammos[slot] < 1.0)
+            {
+                p.reload_state = 1;
+                p.reload_timer = reload_s;
+                self.sound_events.push(SimSoundEvent::Reload);
+            } else if local_input.shoot
+                && p.fire_cooldown <= 0.0
+                && p.ammos[slot] >= 1.0
+                && (fresh_press || wdef.is_some_and(|w| w.automatic))
+            {
+                p.ammos[slot] -= 1.0;
+                p.fire_cooldown = wdef.map(|w| w.fire_delay_s as f64).unwrap_or(0.1);
+                p.muzzle_flash = 1.0;
+                self.sound_events.push(SimSoundEvent::Shot {
+                    weapon_id: wid as i32,
+                    is_local: true,
+                });
+            }
         }
 
         if let Some(slot) = local_input.weapon_slot {
@@ -825,11 +1053,11 @@ impl SimEngine {
             ammo,
             max_ammo,
             reloading: p.reload_state != 0,
-            reload_progress: 0.0,
+            reload_progress: if p.reload_state != 0 { 0.5 } else { 0.0 },
             ads_progress: p.ads_progress as f32,
             recoil_pitch: 0.0,
             walk_phase: 0.0,
-            muzzle_flash: 0.0,
+            muzzle_flash: p.muzzle_flash as f32,
             kills: 0,
             deaths: 0,
             score: 0,

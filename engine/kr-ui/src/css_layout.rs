@@ -1406,11 +1406,17 @@ fn measure_intrinsic(
     let node = &doc.nodes[node_id];
     match &node.kind {
         NodeKind::Text(ref t) => {
-            let fs = node
+            let (fs, fam) = node
                 .parent
-                .map(|p| styles[p].font_size)
-                .unwrap_or(16.0);
-            (estimate_text_width(t, fs), fs * 1.2)
+                .map(|p| (styles[p].font_size, styles[p].font_family))
+                .unwrap_or((16.0, FontFamily::OdeToIdleGaming));
+            // Real glyph advances and line height (same numbers the renderer paints with);
+            // the width estimate only applies when the font files are unavailable.
+            let text_w = crate::text_metrics::text_width(t, fs, fam)
+                .unwrap_or_else(|| estimate_text_width(t, fs));
+            let text_h = crate::text_metrics::line_height(fs, fam)
+                .map_or(fs * 1.2, |lh| lh.max(fs * 1.2));
+            (text_w, text_h)
         }
         NodeKind::Document => (vw, vh),
         NodeKind::Element { .. } => {
@@ -1430,6 +1436,7 @@ fn measure_intrinsic(
             let mut cw = 0.0f32;
             let mut ch_sum = 0.0f32;
             let mut flow_count = 0usize;
+            let (mut row_w, mut row_h, mut row_count) = (0.0f32, 0.0f32, 0usize);
 
             let is_row = st.display == DisplayMode::Flex && st.flex_dir == FlexDir::Row;
 
@@ -1444,13 +1451,37 @@ fn measure_intrinsic(
                 let (iw, ih) = measure_intrinsic(doc, cid, styles, inner_avail_w, vw, vh);
                 let mx = cst.margin[1] + cst.margin[3];
                 let my = cst.margin[0] + cst.margin[2];
-                if is_row || matches!(cst.display, DisplayMode::Inline | DisplayMode::InlineBlock) {
+                // Mirror `layout_children`: in a block parent, text and inline(-block) children
+                // share a line box, and a block child ends the current line box. The old measure
+                // took the max of everything inline, so a block followed by an inline-block was
+                // sized as if both sat on one row and the next sibling landed on top of it.
+                let is_inline_child = matches!(doc.nodes[cid].kind, NodeKind::Text(_))
+                    || (st.display != DisplayMode::Flex
+                        && matches!(cst.display, DisplayMode::Inline | DisplayMode::InlineBlock));
+                if is_row {
                     if flow_count > 0 {
                         cw += st.gap;
                     }
                     cw += iw + mx;
                     ch_sum = ch_sum.max(ih + my);
+                } else if is_inline_child {
+                    if row_count > 0 {
+                        row_w += st.gap;
+                    }
+                    row_w += iw + mx;
+                    row_h = row_h.max(ih + my);
+                    row_count += 1;
                 } else {
+                    if row_count > 0 {
+                        if flow_count > row_count {
+                            ch_sum += st.gap;
+                        }
+                        ch_sum += row_h;
+                        cw = cw.max(row_w);
+                        row_w = 0.0;
+                        row_h = 0.0;
+                        row_count = 0;
+                    }
                     if flow_count > 0 {
                         ch_sum += st.gap;
                     }
@@ -1458,6 +1489,13 @@ fn measure_intrinsic(
                     ch_sum += ih + my;
                 }
                 flow_count += 1;
+            }
+            if row_count > 0 {
+                if flow_count > row_count {
+                    ch_sum += st.gap;
+                }
+                ch_sum += row_h;
+                cw = cw.max(row_w);
             }
 
             let is_positioned = matches!(st.position, PositionMode::Absolute | PositionMode::Fixed);

@@ -24,8 +24,16 @@ const MAP_TEX_SIZE: u32 = 128;
 const MAP_TEX_LAYERS: u32 = 20;
 
 const FONT_ATLAS_SIZE: u32 = 1024;
-const ODE_FONT_PATH: &str = "/home/dev/src/krunker-beta/leak/pack/files/fonts/OdeToIdleGaming.ttf";
-const CHAKRA_FONT_PATH: &str = "/home/dev/src/krunker-beta/leak/pack/files/fonts/ChakraPetch-Bold.ttf";
+const DEFAULT_ODE_FONT_PATH: &str = "/home/dev/src/krunker-beta/leak/pack/files/fonts/OdeToIdleGaming.ttf";
+const DEFAULT_CHAKRA_FONT_PATH: &str = "/home/dev/src/krunker-beta/leak/pack/files/fonts/ChakraPetch-Bold.ttf";
+
+/// Font path from env var `var` (`ODE_FONT_PATH` / `CHAKRA_FONT_PATH`), else the devbox default.
+fn font_path_from_env(var: &str, default: &str) -> String {
+    std::env::var(var)
+        .ok()
+        .filter(|v| !v.is_empty())
+        .unwrap_or_else(|| default.to_string())
+}
 const ODE_BASE_PX: f32 = 48.0;
 const CHAKRA_BASE_PX: f32 = 40.0;
 
@@ -1445,23 +1453,47 @@ impl KrRenderer {
 
         // Camera setup: in lobby mode, frame the real map courtyard from an elevated angle
         // looking across the arena architecture with the character standing in front.
+        let mut lobby_preview_pos = Vec3::ZERO;
         let (cam_pos, cam_forward, fov_deg) = if lobby_mode {
+            // Orbit the character standing on the first spawn point (always open floor), at
+            // roughly eye height, and aim at the chest. The old camera orbited a point derived
+            // from the whole 867x886 map bounds at radius 48, which put it against walls and
+            // floor. The orbit radius is pulled in when a collidable box blocks the line of
+            // sight, and the aim is shifted so the character sits right of the centre text.
             let spawn0 = map.spawns.first().map(|s| s.pos).unwrap_or(Vec3::ZERO);
-            let center = (map.bounds_min + map.bounds_max) * 0.5;
-            let focus = Vec3::new(
-                center.x + (spawn0.x - center.x) * 0.25,
-                spawn0.y + 10.0,
-                center.z + (spawn0.z - center.z) * 0.25,
-            );
-            let radius = 48.0;
-            let height = spawn0.y + 24.0;
-            let pos = Vec3::new(
-                focus.x + lobby_angle.cos() * radius,
-                height,
-                focus.z + lobby_angle.sin() * radius,
-            );
-            let fwd = (focus - pos).normalize_or_zero();
-            (pos, fwd, 70.0)
+            lobby_preview_pos = spawn0;
+            let chest = spawn0 + Vec3::new(0.0, 5.5, 0.0);
+            // Start from the requested orbit angle and step away from it until a camera
+            // position has a mostly clear line of sight (a crate or wall at the requested
+            // angle would otherwise bury the character).
+            let mut best = (f32::MIN, Vec3::ZERO, 0.0f32);
+            for step in 0..13 {
+                let off = ((step + 1) / 2) as f32 * 0.5 * if step % 2 == 0 { 1.0 } else { -1.0 };
+                let a = lobby_angle + off;
+                let want = Vec3::new(
+                    spawn0.x + a.cos() * LOBBY_ORBIT_RADIUS,
+                    spawn0.y + LOBBY_ORBIT_HEIGHT,
+                    spawn0.z + a.sin() * LOBBY_ORBIT_RADIUS,
+                );
+                let to_want = want - chest;
+                let dist = to_want.length().max(0.001);
+                let dir = to_want / dist;
+                let clear = lobby_ray_clearance(map, chest, dir, dist);
+                if clear > best.0 {
+                    best = (clear, dir, dist);
+                }
+                if clear >= dist * 0.85 {
+                    best = (clear, dir, dist);
+                    break;
+                }
+            }
+            let (clear, dir, dist) = best;
+            let pos = chest + dir * clear.max(LOBBY_MIN_RADIUS).min(dist);
+            let fwd0 = (chest - pos).normalize_or_zero();
+            let right0 = fwd0.cross(Vec3::Y).normalize_or_zero();
+            let aim = chest - right0 * 5.0;
+            let fwd = (aim - pos).normalize_or_zero();
+            (pos, fwd, 60.0)
         } else {
             let base_fov = sim.data().movement.fov.clamp(60.0, 110.0);
             let zoom = weapon.map(|w| w.zoom).unwrap_or(1.4).max(1.0);
@@ -1575,7 +1607,7 @@ impl KrRenderer {
 
         // Foreground lobby character preview standing directly in front of the lobby camera
         if lobby_mode {
-            let preview_pos = cam_pos + cam_forward * 24.0 - cam_up * 8.2;
+            let preview_pos = lobby_preview_pos;
             let yaw_face = (cam_pos.x - preview_pos.x).atan2(cam_pos.z - preview_pos.z) + 0.32;
             let mut preview_snap = local.clone();
             preview_snap.pos = preview_pos;
@@ -1686,6 +1718,11 @@ impl KrRenderer {
                     }
                 }
             }
+        }
+
+        // While scoped the viewmodel is hidden, but the shot still blooms at the muzzle line of sight.
+        if !lobby_mode && local.alive && scoped_in && local.muzzle_flash > 0.05 {
+            draw_muzzle_flash = true;
         }
 
         // Write OBJ uniforms for every queued OBJ draw
@@ -2271,8 +2308,10 @@ fn build_font_atlas(
     bgl: &wgpu::BindGroupLayout,
     sampler: &wgpu::Sampler,
 ) -> FontAtlas {
-    let ode_bytes = std::fs::read(ODE_FONT_PATH).expect("load OdeToIdleGaming.ttf");
-    let chakra_bytes = std::fs::read(CHAKRA_FONT_PATH).expect("load ChakraPetch-Bold.ttf");
+    let ode_bytes = std::fs::read(font_path_from_env("ODE_FONT_PATH", DEFAULT_ODE_FONT_PATH))
+        .expect("load OdeToIdleGaming.ttf (set ODE_FONT_PATH)");
+    let chakra_bytes = std::fs::read(font_path_from_env("CHAKRA_FONT_PATH", DEFAULT_CHAKRA_FONT_PATH))
+        .expect("load ChakraPetch-Bold.ttf (set CHAKRA_FONT_PATH)");
     let ode_font = Font::from_bytes(ode_bytes, FontSettings::default()).expect("parse OdeToIdleGaming.ttf");
     let chakra_font = Font::from_bytes(chakra_bytes, FontSettings::default()).expect("parse ChakraPetch-Bold.ttf");
 
@@ -2629,6 +2668,42 @@ fn player_tint(p: &EntitySnapshot, is_enemy: bool) -> [f32; 4] {
         base[2] + (0.9 - base[2]) * flash,
         1.0,
     ]
+}
+
+const LOBBY_ORBIT_RADIUS: f32 = 24.0;
+const LOBBY_ORBIT_HEIGHT: f32 = 9.0;
+const LOBBY_MIN_RADIUS: f32 = 6.0;
+
+/// Distance along `dir` (unit) from `origin`, up to `max_dist`, before a collidable map box
+/// blocks the ray, minus a 1.5 unit margin. Returns `max_dist` when the ray is clear.
+fn lobby_ray_clearance(map: &ArenaMap, origin: Vec3, dir: Vec3, max_dist: f32) -> f32 {
+    let mut nearest = max_dist + 1.5;
+    for b in map.boxes.iter().filter(|b| b.collidable) {
+        let mut t0 = 0.0f32;
+        let mut t1 = nearest;
+        let mut hit = true;
+        for axis in 0..3 {
+            let (o, d, lo, hi) = (origin[axis], dir[axis], b.min[axis], b.max[axis]);
+            if d.abs() < 1e-6 {
+                if o < lo || o > hi {
+                    hit = false;
+                    break;
+                }
+            } else {
+                let (ta, tb) = ((lo - o) / d, (hi - o) / d);
+                t0 = t0.max(ta.min(tb));
+                t1 = t1.min(ta.max(tb));
+                if t0 > t1 {
+                    hit = false;
+                    break;
+                }
+            }
+        }
+        if hit && t0 > 0.0 {
+            nearest = nearest.min(t0);
+        }
+    }
+    (nearest - 1.5).min(max_dist)
 }
 
 fn build_arena_geometry(map: &ArenaMap, out: &mut Vec<WorldVertex>) {

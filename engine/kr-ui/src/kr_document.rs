@@ -45,10 +45,15 @@ impl KrUiDocument {
     /// Load the real shipped `body.html`, decode `ua.kst` / `frvr.kst` / `io.kst`, and cascade
     /// `main.css` into a live `KrUiDocument`.
     pub fn load_default() -> Result<Self, String> {
-        let html = fs::read_to_string(DEFAULT_BODY_HTML_PATH).map_err(|e| {
+        let body_path = crate::text_metrics::font_path("KR_BODY_HTML_PATH", DEFAULT_BODY_HTML_PATH);
+        let ua_path = crate::text_metrics::font_path("KR_UA_KST_PATH", DEFAULT_UA_KST_PATH);
+        let frvr_path = crate::text_metrics::font_path("KR_FRVR_KST_PATH", DEFAULT_FRVR_KST_PATH);
+        let io_path = crate::text_metrics::font_path("KR_IO_KST_PATH", DEFAULT_IO_KST_PATH);
+        let css_path = crate::text_metrics::font_path("KR_MAIN_CSS_PATH", DEFAULT_MAIN_CSS_PATH);
+        let html = fs::read_to_string(&body_path).map_err(|e| {
             format!(
                 "failed to read real Krunker body.html ({}): {}",
-                DEFAULT_BODY_HTML_PATH, e
+                body_path, e
             )
         })?;
         let doc = DomDocument::parse_html(&html);
@@ -65,7 +70,7 @@ impl KrUiDocument {
         };
 
         // 1. Decode real binary KRS1 stylesheets (`ua.kst`, `frvr.kst`, `io.kst`)
-        if let Ok(bytes) = fs::read(DEFAULT_UA_KST_PATH) {
+        if let Ok(bytes) = fs::read(&ua_path) {
             if let Ok(kst) = decode_kst(&bytes) {
                 stats.ua_strings = kst.strings.len();
                 stats.ua_rules = kst.rules.len();
@@ -74,7 +79,7 @@ impl KrUiDocument {
                 stats.ua_strings = strs.len();
             }
         }
-        if let Ok(bytes) = fs::read(DEFAULT_FRVR_KST_PATH) {
+        if let Ok(bytes) = fs::read(&frvr_path) {
             if let Ok(kst) = decode_kst(&bytes) {
                 stats.frvr_strings = kst.strings.len();
                 stats.frvr_rules = kst.rules.len();
@@ -83,7 +88,7 @@ impl KrUiDocument {
                 stats.frvr_strings = strs.len();
             }
         }
-        if let Ok(bytes) = fs::read(DEFAULT_IO_KST_PATH) {
+        if let Ok(bytes) = fs::read(&io_path) {
             if let Ok(kst) = decode_kst(&bytes) {
                 stats.io_strings = kst.strings.len();
                 stats.io_rules = kst.rules.len();
@@ -94,8 +99,8 @@ impl KrUiDocument {
         }
 
         // 2. Load real Krunker `main.css` rules (exact CSS counterpart of `io.kst`)
-        if Path::new(DEFAULT_MAIN_CSS_PATH).is_file() {
-            if let Ok(css_text) = fs::read_to_string(DEFAULT_MAIN_CSS_PATH) {
+        if Path::new(&css_path).is_file() {
+            if let Ok(css_text) = fs::read_to_string(&css_path) {
                 let before = sheet.rule_count();
                 sheet.parse_css(&css_text);
                 stats.main_css_rules = sheet.rule_count().saturating_sub(before);

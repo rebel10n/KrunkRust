@@ -99,7 +99,7 @@ impl DevConsole {
             );
             ui.doc.set_style(root, "position", "absolute");
             ui.doc.set_style(root, "left", "12px");
-            ui.doc.set_style(root, "top", "12px");
+            ui.doc.set_style(root, "top", "210px");
             ui.doc.set_style(root, "width", "540px");
             ui.doc.set_style(root, "height", "280px");
             ui.doc.set_style(root, "background", "rgba(20, 20, 24, 0.88)");

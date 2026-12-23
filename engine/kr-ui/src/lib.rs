@@ -31,6 +31,7 @@ pub mod style;
 pub mod styling;
 pub mod svgdom;
 pub mod text;
+pub mod text_metrics;
 pub mod text_layout;
 pub mod viewstack;
 pub mod widgets;

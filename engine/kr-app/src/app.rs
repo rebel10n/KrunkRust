@@ -33,6 +33,8 @@ pub struct AppConfig {
     pub class: String,
     pub mode: GameMode,
     pub connect: Option<String>,
+    /// Join the live 1:1 Krunker v10 wire (kr-live handshake `load` -> `en` -> `q`) for this gameId.
+    pub live: Option<String>,
     pub matchmaker: Option<String>,
     pub assets: Option<PathBuf>,
     pub width: u32,
@@ -50,6 +52,7 @@ impl Default for AppConfig {
             class: "Triggerman".to_string(),
             mode: GameMode::Ffa,
             connect: None,
+            live: None,
             matchmaker: None,
             assets: None,
             width: 1280,
@@ -105,6 +108,15 @@ impl AppConfig {
                     cfg.connect = Some(
                         iter.next()
                             .ok_or_else(|| "missing value for --connect".to_string())?,
+                    );
+                }
+                "--live" => {
+                    cfg.live = Some(crate::live_join::DEFAULT_GAME_ID.to_string());
+                }
+                "--live-game-id" => {
+                    cfg.live = Some(
+                        iter.next()
+                            .ok_or_else(|| "missing value for --live-game-id".to_string())?,
                     );
                 }
                 "--matchmaker" => {
@@ -364,6 +376,171 @@ pub fn run_headless_screenshots(cfg: &AppConfig, out_dir: &Path) -> Result<(), S
     Ok(())
 }
 
+/// Local input published to the live wire thread (20 Hz `"q"` window source).
+#[derive(Debug, Clone, Copy, Default)]
+struct LiveInput {
+    yaw: f32,
+    pitch: f32,
+    forward: f32,
+    right: f32,
+    shoot: bool,
+    aim: bool,
+    jump: bool,
+    reload: bool,
+    crouch: bool,
+}
+
+enum LiveMsg {
+    Joined { c2s: Vec<String>, s2c: Vec<String> },
+    Players { self_sid: Option<u32>, players: Vec<kr_live::PlayerState> },
+    Failed(String),
+}
+
+struct LiveLink {
+    rx: std::sync::mpsc::Receiver<LiveMsg>,
+    input: Arc<std::sync::Mutex<LiveInput>>,
+    stop: Arc<std::sync::atomic::AtomicBool>,
+    handle: Option<std::thread::JoinHandle<()>>,
+}
+
+impl Drop for LiveLink {
+    fn drop(&mut self) {
+        self.stop.store(true, std::sync::atomic::Ordering::SeqCst);
+        // The wire thread may be blocked in a socket read; detach instead of joining.
+        let _ = self.handle.take();
+    }
+}
+
+/// Krunker `input[4]` movDirs index from (forward, right) axes: our m = 0 forward clockwise,
+/// wire value (m + 1) % 8, -1 idle (krunker_link.c:13, :3451).
+fn live_move_dir(forward: f32, right: f32) -> i64 {
+    let f = if forward > 0.1 { 1 } else if forward < -0.1 { -1 } else { 0 };
+    let r = if right > 0.1 { 1 } else if right < -0.1 { -1 } else { 0 };
+    let m: i64 = match (f, r) {
+        (1, 0) => 0,
+        (1, 1) => 1,
+        (0, 1) => 2,
+        (-1, 1) => 3,
+        (-1, 0) => 4,
+        (-1, -1) => 5,
+        (0, -1) => 6,
+        (1, -1) => 7,
+        _ => return -1,
+    };
+    (m + 1) % 8
+}
+
+/// Spawns the 1:1 wire thread: matchmaker token -> coordinator WSS -> `load` -> `en` ->
+/// 20 Hz `"q"` windows, decoding `"k"` player updates (kr-live `MatchClient`).
+fn spawn_live_link(game_id: String, class_index: u8) -> LiveLink {
+    use crate::live_join::{
+        connect_and_join_live, InputWindowEncoder, UiLoadoutState, DEFAULT_COORDINATOR_WS_BASE,
+        DEFAULT_MATCHMAKER_BASE, INPUT_INTERVAL_MS,
+    };
+    use kr_live::{C2sPacketId, MatchEvent};
+    use std::sync::atomic::Ordering;
+    use std::time::Duration;
+    let (tx, rx) = std::sync::mpsc::channel();
+    let input = Arc::new(std::sync::Mutex::new(LiveInput::default()));
+    let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let (input_t, stop_t) = (Arc::clone(&input), Arc::clone(&stop));
+    let handle = std::thread::spawn(move || {
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(1);
+        let key = format!(
+            "{:08x}-{:04x}-4{:03x}-8{:03x}-{:012x}",
+            (nanos & 0xffff_ffff) as u32,
+            ((nanos >> 32) & 0xffff) as u16,
+            ((nanos >> 48) & 0xfff) as u16,
+            ((nanos >> 60) & 0xfff) as u16,
+            ((nanos >> 72) & 0xffff_ffff_ffff) as u64
+        );
+        let loadout = UiLoadoutState {
+            class_index,
+            ..UiLoadoutState::default()
+        };
+        let (mut client, c2s, s2c) = match connect_and_join_live(
+            DEFAULT_MATCHMAKER_BASE,
+            DEFAULT_COORDINATOR_WS_BASE,
+            &game_id,
+            &key,
+            &loadout,
+        ) {
+            Ok(v) => v,
+            Err(e) => {
+                let _ = tx.send(LiveMsg::Failed(e));
+                return;
+            }
+        };
+        let _ = tx.send(LiveMsg::Joined { c2s, s2c });
+        let mut enc = InputWindowEncoder::default();
+        let mut resync = false;
+        let mut errs = 0u32;
+        let mut last_q = std::time::Instant::now() - Duration::from_millis(INPUT_INTERVAL_MS);
+        while !stop_t.load(Ordering::SeqCst) {
+            if last_q.elapsed() >= Duration::from_millis(INPUT_INTERVAL_MS) {
+                let inp = input_t.lock().map(|g| *g).unwrap_or_default();
+                let args = enc.encode_single_frame_with_resync(
+                    resync,
+                    INPUT_INTERVAL_MS as u32,
+                    f64::from(inp.pitch),
+                    f64::from(inp.yaw),
+                    live_move_dir(inp.forward, inp.right),
+                    inp.shoot,
+                    inp.aim,
+                    inp.jump,
+                    inp.reload,
+                    inp.crouch,
+                );
+                resync = false;
+                last_q = std::time::Instant::now();
+                if let Err(e) = client.send_packet(&C2sPacketId::Input, &args) {
+                    let _ = tx.send(LiveMsg::Failed(format!("send q failed: {e}")));
+                    return;
+                }
+            }
+            match client.poll_once() {
+                Ok(MatchEvent::SocketPing) => {
+                    let _ = client.send_ping_reply();
+                }
+                Ok(MatchEvent::SelfSynced { input_sn, .. }) => {
+                    let _ = client.send_sync_pong(input_sn);
+                }
+                Ok(MatchEvent::SyncFailed { .. }) => resync = true,
+                Ok(MatchEvent::PlayersUpdated { .. }) => {
+                    errs = 0;
+                    let st = client.state();
+                    let _ = tx.send(LiveMsg::Players {
+                        self_sid: st.self_sid,
+                        players: st.players.values().cloned().collect(),
+                    });
+                }
+                Ok(MatchEvent::Disconnected { reason }) => {
+                    let _ = tx.send(LiveMsg::Failed(format!("disconnected: {reason}")));
+                    return;
+                }
+                Ok(_) => {}
+                Err(e) => {
+                    errs += 1;
+                    if errs >= 3 {
+                        let _ = tx.send(LiveMsg::Failed(format!("poll failed x3: {e}")));
+                        return;
+                    }
+                }
+            }
+        }
+        let _ = client.close();
+    });
+    LiveLink {
+        rx,
+        input,
+        stop,
+        handle: Some(handle),
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum AppScreen {
     Lobby,
@@ -381,6 +558,10 @@ struct InteractiveApp {
     audio: AudioSynth,
     net: Option<NetClient>,
     net_seq: u32,
+    live: Option<LiveLink>,
+    live_k_count: u64,
+    fps_frames: u32,
+    fps_t0: Instant,
     window: Option<Arc<Window>>,
     renderer: Option<KrRenderer>,
     gpu_recovery: crate::crash_recovery::WgpuRecoveryState,
@@ -424,6 +605,10 @@ impl InteractiveApp {
             });
         }
 
+        let live = cfg
+            .live
+            .clone()
+            .map(|id| spawn_live_link(id, selected_class as u8));
         let mut input = InputController::new();
         let local = sim.local_player();
         input.set_look(local.yaw, local.pitch);
@@ -438,6 +623,10 @@ impl InteractiveApp {
             audio: AudioSynth::new(),
             net,
             net_seq: 0,
+            live,
+            live_k_count: 0,
+            fps_frames: 0,
+            fps_t0: Instant::now(),
             window: None,
             renderer: None,
             gpu_recovery: crate::crash_recovery::WgpuRecoveryState::default(),
@@ -447,6 +636,68 @@ impl InteractiveApp {
             fps_smooth: 60.0,
             fatal_error: None,
         })
+    }
+
+    /// Publishes local input to the live wire thread and applies decoded `"k"` states.
+    fn sync_live(&mut self, sim_input: &SimInput) {
+        let Some(ref live) = self.live else {
+            return;
+        };
+        if let Ok(mut g) = live.input.lock() {
+            *g = LiveInput {
+                yaw: sim_input.yaw,
+                pitch: sim_input.pitch,
+                forward: sim_input.forward,
+                right: sim_input.right,
+                shoot: sim_input.shoot,
+                aim: sim_input.aim,
+                jump: sim_input.jump,
+                reload: sim_input.reload,
+                crouch: sim_input.crouch,
+            };
+        }
+        while let Ok(msg) = live.rx.try_recv() {
+            match msg {
+                LiveMsg::Joined { c2s, s2c } => {
+                    eprintln!("live: joined c2s={c2s:?} s2c={s2c:?}");
+                }
+                LiveMsg::Failed(e) => eprintln!("live: failed: {e}"),
+                LiveMsg::Players { self_sid, players } => {
+                    self.live_k_count += 1;
+                    if self.live_k_count == 1 || self.live_k_count % 200 == 0 {
+                        eprintln!(
+                            "live: k updates={} self_sid={self_sid:?} players={}",
+                            self.live_k_count,
+                            players.len()
+                        );
+                    }
+                    for p in players.iter().filter(|p| Some(p.sid) != self_sid) {
+                        crate::live_join::apply_k_stride_player(p, Some(&mut self.sim));
+                    }
+                    // Server-authoritative self: the `"k"` stride carries our own sid, so the
+                    // local entity takes position and velocity from the server. Look angles
+                    // stay local (mouse), health stays local unless the server reports it.
+                    if let Some(me) = players.iter().find(|p| Some(p.sid) == self_sid) {
+                        let local = self.sim.local_player();
+                        let hp = if me.health > 0 { me.health as f32 } else { local.health };
+                        self.sim.apply_network_state(
+                            local.id,
+                            Vec3::from_array(me.pos),
+                            Vec3::from_array(me.vel),
+                            local.yaw,
+                            local.pitch,
+                            hp,
+                        );
+                        if self.live_k_count == 1 || self.live_k_count % 200 == 0 {
+                            eprintln!(
+                                "live: self k pos={:?} vel={:?} x_dire={:.4} y_dire={:.4}",
+                                me.pos, me.vel, me.x_dire, me.y_dire
+                            );
+                        }
+                    }
+                }
+            }
+        }
     }
 
     // ADAPTER wrapping IDA 0x2b43c0 (winit cursor lock toggle)
@@ -506,6 +757,7 @@ impl InteractiveApp {
 
     // ADAPTER wrapping IDA 0x8379a0, 0x1020320 (network sync)
     fn sync_network(&mut self, sim_input: &SimInput) {
+        self.sync_live(sim_input);
         let Some(ref client) = self.net else {
             return;
         };
@@ -555,7 +807,19 @@ impl InteractiveApp {
 
         let inst_fps = (1.0 / frame_dt).clamp(1.0, 999.0);
         self.fps_smooth = self.fps_smooth * 0.9 + inst_fps * 0.1;
-
+        self.fps_frames += 1;
+        if now.duration_since(self.fps_t0).as_secs_f32() >= 2.0 {
+            let secs = now.duration_since(self.fps_t0).as_secs_f32();
+            eprintln!(
+                "fps: {:.1} ({} frames in {:.2}s) screen={:?}",
+                self.fps_frames as f32 / secs,
+                self.fps_frames,
+                secs,
+                self.screen
+            );
+            self.fps_frames = 0;
+            self.fps_t0 = now;
+        }
         self.accumulator += frame_dt;
         while self.accumulator >= FIXED_DT {
             self.accumulator -= FIXED_DT;
@@ -685,6 +949,13 @@ impl ApplicationHandler for InteractiveApp {
         };
 
         self.window = Some(window);
+        {
+            let info = renderer.adapter_info();
+            eprintln!(
+                "gpu: adapter='{}' backend={:?} device_type={:?} driver='{}' size={}x{}",
+                info.name, info.backend, info.device_type, info.driver, width, height
+            );
+        }
         self.renderer = Some(renderer);
         self.last_frame = Instant::now();
     }
@@ -812,6 +1083,87 @@ pub fn run_from_env() -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Network test (`--ignored`): sends known yaw/pitch in `"q"` windows to the live
+    /// coordinator and prints what the server's `"k"` broadcast reports back for our own sid.
+    #[test]
+    #[ignore = "network: joins wss://coordinator.krunk.io/ws"]
+    fn live_angle_roundtrip() {
+        use crate::live_join::*;
+        use kr_live::{C2sPacketId, MatchEvent};
+        let (mut client, _c2s, _s2c) = connect_and_join_live(
+            DEFAULT_MATCHMAKER_BASE,
+            DEFAULT_COORDINATOR_WS_BASE,
+            DEFAULT_GAME_ID,
+            "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
+            &UiLoadoutState::default(),
+        )
+        .expect("join");
+        let mut enc = InputWindowEncoder::default();
+        // (pitch_rad, yaw_rad) sent, in the order the encoder takes them.
+        let cases: [(f64, f64); 8] = [
+            (0.0, 0.001),
+            (0.0, 0.005),
+            (0.0, 0.1),
+            (0.0, -0.5),
+            (0.001, 0.0),
+            (0.1, 0.0),
+            (-0.5, 0.0),
+            (2.0, 0.0),
+        ];
+        for (pitch, yaw) in cases {
+            let mut last = None;
+            let end = std::time::Instant::now() + std::time::Duration::from_millis(1500);
+            let mut next_q = std::time::Instant::now();
+            while std::time::Instant::now() < end {
+                if std::time::Instant::now() >= next_q {
+                    let args = enc.encode_single_frame(50, pitch, yaw, -1, false, false, false, false, false);
+                    client.send_packet(&C2sPacketId::Input, &args).expect("send q");
+                    next_q += std::time::Duration::from_millis(50);
+                }
+                match client.poll_once() {
+                    Ok(MatchEvent::SocketPing) => {
+                        let _ = client.send_ping_reply();
+                    }
+                    Ok(MatchEvent::SelfSynced { input_sn, .. }) => {
+                        let _ = client.send_sync_pong(input_sn);
+                    }
+                    Ok(MatchEvent::PlayersUpdated { .. }) => {
+                        let st = client.state();
+                        if let Some(me) = st.self_sid.and_then(|s| st.players.get(&s)) {
+                            last = Some((me.x_dire, me.y_dire, me.pos));
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            eprintln!(
+                "ANGLE sent pitch_mrad={:.1} yaw_mrad={:.1} -> server k x_dire={:?} y_dire={:?} pos={:?}",
+                pitch * 1000.0,
+                yaw * 1000.0,
+                last.map(|l| l.0),
+                last.map(|l| l.1),
+                last.map(|l| l.2)
+            );
+        }
+        let _ = client.close();
+    }
+
+    #[test]
+    fn sim_forward_input_moves_local_player() {
+        let data = load_game_data(None).expect("game data");
+        let class = resolve_class_index(&data, "Hunter");
+        let (map, _) = load_arena_map("sandstorm").expect("map");
+        let mut sim = SimEngine::new(data, map, GameMode::Ffa, 0, class);
+        let p0 = sim.local_player();
+        let input = SimInput { forward: 1.0, yaw: p0.yaw, ..SimInput::default() };
+        for _ in 0..120 {
+            sim.step(FIXED_DT, &input);
+        }
+        let p1 = sim.local_player();
+        eprintln!("MOVE_TEST start={:?} end={:?} yaw={}", p0.pos, p1.pos, p0.yaw);
+        assert!((p1.pos - p0.pos).length() > 1.0, "player did not move");
+    }
 
     #[test]
     fn parses_cli_flags() {

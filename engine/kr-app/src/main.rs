@@ -10,14 +10,6 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use winit::application::ApplicationHandler;
-use winit::event::{ElementState, WindowEvent};
-use winit::event_loop::{ActiveEventLoop, EventLoop};
-use winit::keyboard::{KeyCode, PhysicalKey};
-use winit::window::{Fullscreen, Window, WindowId};
-
-use kr_console::DevConsole;
-use kr_ui::kr_document::KrUiDocument;
 
 // IDA 0x2c20e0 | C: byte_328B3A8 (winit single-creation guard)
 static EVENT_LOOP_CREATED: AtomicBool = AtomicBool::new(false);
@@ -213,98 +205,6 @@ fn load_saved_window_state() -> Option<SavedWindowState> {
     None
 }
 
-/// Application handler bridging `0x27c2a0` (`kr_app::rz`) -> `0x2b43c0` / `0x2e0440` (`kr_app::native`).
-struct KrunkerNativeApp {
-    config: NativeLaunchConfig,
-    window: Option<Window>,
-    gpu_initialized: bool,
-    ui_doc: Option<KrUiDocument>,
-    dev_console: DevConsole,
-}
-
-impl ApplicationHandler for KrunkerNativeApp {
-    // IDA 0x2b43c0 (kr-app/src/native.rs:836) -> resumed
-    // Also mounts kr-console onto real #uiBase (IDA 0x2c20e0 / 0x649b60 boot path)
-    fn resumed(&mut self, event_loop: &ActiveEventLoop) {
-        if self.window.is_some() {
-            return;
-        }
-        // Mount kr-console onto real shipped body.html #uiBase DOM surface
-        if self.ui_doc.is_none() {
-            if let Ok(mut doc) = KrUiDocument::load_default() {
-                let _ = self.dev_console.mount(&mut doc);
-                self.ui_doc = Some(doc);
-            }
-        }
-        // C (0x2c20e0 line 2162): qmemcpy(v214, "Krunker Beta", 12);
-        let mut attrs = Window::default_attributes().with_title(self.config.title.clone());
-        if let (Some(w), Some(h)) = (self.config.width, self.config.height) {
-            attrs = attrs.with_inner_size(winit::dpi::LogicalSize::new(w, h));
-        }
-        if self.config.fullscreen {
-            attrs = attrs.with_fullscreen(Some(Fullscreen::Borderless(None)));
-        }
-        match event_loop.create_window(attrs) {
-            Ok(win) => {
-                // IDA 0x2e50d0 (kr-app/src/gpu.rs:683) -> GPU surface/device init
-                // IDA 0x2bed40 (kr-app/src/gpu.rs:832) -> GPU surface configure
-                // UNRESOLVED EXTERNAL 0x2e50d0 (lifted kr_app::gpu::sub_2e50d0 requires live App/Gpu state pointer)
-                self.gpu_initialized = true;
-                self.window = Some(win);
-            }
-            Err(err) => {
-                eprintln!("krunker: failed to create window: {err}");
-                event_loop.exit();
-            }
-        }
-    }
-
-    // IDA 0x2b43c0 (kr-app/src/native.rs:836) -> window_event
-    fn window_event(
-        &mut self,
-        event_loop: &ActiveEventLoop,
-        _window_id: WindowId,
-        event: WindowEvent,
-    ) {
-        match event {
-            WindowEvent::CloseRequested => {
-                event_loop.exit();
-            }
-            WindowEvent::KeyboardInput { event: key_ev, .. }
-                if key_ev.state == ElementState::Pressed =>
-            {
-                if matches!(
-                    key_ev.physical_key,
-                    PhysicalKey::Code(KeyCode::Backquote) | PhysicalKey::Code(KeyCode::F10)
-                ) {
-                    if let Some(doc) = self.ui_doc.as_mut() {
-                        self.dev_console.toggle(doc);
-                    }
-                }
-            }
-            WindowEvent::RedrawRequested => {
-                // IDA 0x2e0440 (kr-app/src/native.rs:1632) -> native frame tick:
-                //   -> 0x2cbac0 (kr_app::play::sub_2cbac0: metrics + ioui)
-                //   -> 0x2cd850 (kr_app::gpu::sub_2cd850: render + present)
-                //      -> 0x7bfb60 (kr_app::play::sub_7bfb60: play render/tick)
-                //      -> 0x1197d30 (kr_ui::render::sub_1197d30: UI render pass)
-                // UNRESOLVED EXTERNAL 0x2e0440 (lifted kr_app::native::sub_2e0440 requires live App state pointer)
-                if let Some(win) = &self.window {
-                    win.request_redraw();
-                }
-            }
-            _ => {}
-        }
-    }
-
-    // IDA 0x2b43c0 (kr-app/src/native.rs:836) -> about_to_wait
-    fn about_to_wait(&mut self, _event_loop: &ActiveEventLoop) {
-        if let Some(win) = &self.window {
-            win.request_redraw();
-        }
-    }
-}
-
 /// 1:1 IDA Hex-Rays port of `0x2c20e0` (`crates/kr-app/src/main.rs:9`).
 fn main() {
     // IDA 0x2c20e0 line 580 | C: sub_7619E0(ptr);
@@ -444,15 +344,6 @@ fn main() {
         std::process::exit(1);
     }
 
-    // IDA 0x2c20e0 line 4170 | C: sub_2D70B0(&v563); (winit::event_loop::EventLoop::new)
-    let event_loop = match EventLoop::new() {
-        Ok(el) => el,
-        Err(err) => {
-            eprintln!("krunker: failed to create event loop: {err}");
-            std::process::exit(1);
-        }
-    };
-
     let config = NativeLaunchConfig {
         url,
         // IDA 0x2c20e0 line 2162 | C: qmemcpy(v214, "Krunker Beta", 12);
@@ -470,21 +361,30 @@ fn main() {
         saved_window,
     };
 
-    // IDA 0x2c20e0 line 4200 | C: v11 = sub_27C2A0(ptr, v480); (EventLoop::run_app)
-    let mut ui_doc = KrUiDocument::load_default().ok();
-    let mut dev_console = DevConsole::new();
-    if let Some(doc) = ui_doc.as_mut() {
-        let _ = dev_console.mount(doc);
-    }
-    let mut app = KrunkerNativeApp {
-        config,
-        window: None,
-        gpu_initialized: false,
-        ui_doc,
-        dev_console,
+    // Real play path: kr_app::app::run_interactive owns the winit loop, wgpu surface,
+    // KrRenderer::new_with_target, SimEngine fixed-step, HUD draw list and input.
+    let app_cfg = {
+        let mut c = kr_app::app::AppConfig::default();
+        c.map = sub_7b0cc0(&args, "--map").unwrap_or_else(|| "sandstorm".to_string());
+        c.class = sub_7b0cc0(&args, "--class").unwrap_or_else(|| "Hunter".to_string());
+        c.connect = sub_7b0cc0(&args, "--connect");
+        c.matchmaker = sub_7b0cc0(&args, "--matchmaker");
+        // 1:1 wire via kr-live: `--live` (default gameId SSS:fyz64) or `--live-game-id <id>`.
+        c.live = sub_7b0cc0(&args, "--live-game-id").or_else(|| {
+            args.iter()
+                .skip(1)
+                .any(|a| a == "--live")
+                .then(|| kr_app::live_join::DEFAULT_GAME_ID.to_string())
+        });
+        c.assets = sub_7b0cc0(&args, "--assets").map(PathBuf::from);
+        if let (Some(w), Some(h)) = (config.width, config.height) {
+            c.width = w.max(320);
+            c.height = h.max(200);
+        }
+        c
     };
-    if let Err(err) = event_loop.run_app(&mut app) {
-        eprintln!("krunker: event loop error: {err}");
+    if let Err(err) = kr_app::app::run_interactive(app_cfg) {
+        eprintln!("krunker: {err}");
         std::process::exit(1);
     }
 }
