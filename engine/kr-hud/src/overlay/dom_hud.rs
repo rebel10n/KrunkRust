@@ -1,0 +1,587 @@
+// RECONSTRUCTED FROM SHIPPED ARTIFACTS, NOT ORIGINAL SOURCE
+// Real DOM-driven Krunker in-game HUD built by parsing `ui/body.html`, decoding
+// `css/ua.kst` + `css/frvr.kst` + `ui/io.kst` + `main.css`, mutating the real
+// Krunker DOM nodes (`#uiBase`, `#inGameUI`, `#topLeftHolder`, `#timerVal`,
+// `#bottomLeftHolder`, `#bottomLeftHealthBar`, `#bottomRight`, `#ammoHolder`,
+// `#topRight`, `#leaderboardHolder`, `#killFeed`, `#bloodDisplay`, `#aimRecticle`,
+// `#hitmarker`, `#windowHolder`), and painting through `kr-ui`'s layout + paint pass.
+//
+// Lifted engine attribution (from _meta/ida-playable/*.c):
+// - IDA 0xac11b0 (crates/kr-hud/src/hud.rs:1664, 12,928 B): in-game HUD state & DOM update
+// - IDA 0x852cd0 (crates/kr-hud/src/overlay/mod.rs:792, 21,796 B): HUD overlay pass
+// - IDA 0xabbd30 (crates/kr-hud/src/ui/score_board.rs:232, 5,207 B): DOM table.mini-scoreboard builder
+// - IDA 0x6f7d10 (crates/kr-app/src/play/ioleaders.rs:22, 24,793 B): leaderboard DOM updater
+
+use super::real_overlay::{build_scoreboard_html, collect_sorted_leaderboard};
+use glam::Vec3;
+use kr_entity::world_types::GameMode;
+use kr_sim::engine::SimEngine;
+use kr_ui::css_layout::{DomPaintCmd, FontFamily};
+use kr_ui::kr_document::KrUiDocument;
+use std::sync::OnceLock;
+
+pub use kr_render::ui_types::{UiDrawList, UiFont, UiImage, UiQuad, UiText, UiTextureId};
+
+fn base_document() -> &'static KrUiDocument {
+    static DOC: OnceLock<KrUiDocument> = OnceLock::new();
+    DOC.get_or_init(|| {
+        KrUiDocument::load_default().expect("load real Krunker body.html and KRS1 stylesheets")
+    })
+}
+
+// ADAPTER wrapping IDA 0xac11b0 (hud.rs:1664), IDA 0x852cd0 (overlay/mod.rs:792), IDA 0xabbd30 (score_board.rs:232)
+/// Build the real DOM-driven in-game Krunker HUD draw list for the current simulation tick.
+pub fn build_hud_draw_list(
+    sim: &SimEngine,
+    width: f32,
+    height: f32,
+    fps: f32,
+    show_scoreboard: bool,
+) -> UiDrawList {
+    build_hud_draw_list_ex(sim, width, height, fps, show_scoreboard, false)
+}
+
+/// Build the real DOM-driven in-game Krunker HUD draw list with optional forced sniper scope preview.
+pub fn build_hud_draw_list_ex(
+    sim: &SimEngine,
+    width: f32,
+    height: f32,
+    fps: f32,
+    show_scoreboard: bool,
+    force_scope: bool,
+) -> UiDrawList {
+    let mut ui_doc = base_document().clone();
+    let w = width.max(320.0);
+    let h = height.max(200.0);
+
+    // Hide non-HUD containers from body.html
+    for id in [
+        "loadingBg1",
+        "loadingBg",
+        "errorNotification",
+        "aHider",
+        "consentBlock",
+        "infoHider",
+        "purchaseHolder",
+        "purchaseResponse",
+        "menuHolder",
+        "menuPopHider",
+        "endUI",
+        "chatUIHolder",
+        "blockerDiv",
+        "jumpSIMG",
+        "jumpSVIDHolder",
+        "spectateUI",
+        "instructionHolder",
+        "instructionsFadeBG",
+        "instructionsUpdateBG",
+        "chargeModal",
+        "mobileUI",
+        "voteToKick",
+        "voteToForfeit",
+        "chargeConfirm",
+        "networkLag",
+        "hiddenMsg",
+        "aimDot",
+        "aimRecticle",
+        "hitmarker",
+        "bloodDisplay",
+        "scoreZoneCount",
+        "livesCount",
+        "killCount",
+        "deathCount",
+        "streakCount",
+        "kdCount",
+        "scoreCount",
+        "packetInfo",
+        "ingressDisplay",
+        "egressDisplay",
+        "tickDisplay",
+    ] {
+        ui_doc.set_id_style(id, "display", "none");
+    }
+
+    // Activate #uiBase.onGame + #inGameUI (full viewport containing block for all 4 HUD corners)
+    ui_doc.add_id_class("uiBase", "onGame");
+    for id in ["uiBase", "gameUI", "gameUIHider", "inGameUI", "midGameUIHider"] {
+        ui_doc.set_id_style(id, "display", "block");
+        ui_doc.set_id_style(id, "position", "fixed");
+        ui_doc.set_id_style(id, "top", "0px");
+        ui_doc.set_id_style(id, "left", "0px");
+        ui_doc.set_id_style(id, "width", "100%");
+        ui_doc.set_id_style(id, "height", "100%");
+    }
+    ui_doc.set_id_style("topLeftHolder", "position", "fixed");
+    ui_doc.set_id_style("topLeftHolder", "top", "15px");
+    ui_doc.set_id_style("topLeftHolder", "left", "15px");
+    ui_doc.set_id_style("topRight", "position", "fixed");
+    ui_doc.set_id_style("topRight", "top", "15px");
+    ui_doc.set_id_style("topRight", "right", "15px");
+    ui_doc.set_id_style("topRight", "width", "350px");
+    ui_doc.set_id_style("bottomLeftHolder", "position", "fixed");
+    ui_doc.set_id_style("bottomLeftHolder", "bottom", "15px");
+    ui_doc.set_id_style("bottomLeftHolder", "left", "15px");
+    ui_doc.set_id_style("bottomRight", "position", "fixed");
+    ui_doc.set_id_style("bottomRight", "bottom", "15px");
+    ui_doc.set_id_style("bottomRight", "right", "15px");
+    ui_doc.set_id_style("weapHolder", "position", "fixed");
+
+    let local = sim.local_player();
+    let weapon = sim.data().weapon_by_id(local.weapon_id);
+    let class_name = sim
+        .data()
+        .class_by_id(local.class_index)
+        .map(|c| c.name.as_str())
+        .unwrap_or("Triggerman");
+    let weapon_name = weapon.map(|wp| wp.name.as_str()).unwrap_or("Assault Rifle");
+    let has_scope = weapon.is_some_and(|wp| wp.has_scope);
+    let is_melee = weapon.is_some_and(|wp| wp.is_melee);
+    let scoped_in = local.alive && has_scope && (local.ads_progress > 0.65 || force_scope);
+    let hp_ratio = if local.max_health > 0.0 {
+        (local.health / local.max_health).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+
+    // 1. #bloodDisplay low-HP / hit flash vignette
+    let low_hp_alpha = if hp_ratio < 0.55 {
+        ((0.55 - hp_ratio) / 0.55 * 0.72).clamp(0.0, 0.72)
+    } else {
+        0.0
+    };
+    let blood_alpha = low_hp_alpha.max((local.hit_flash * 0.65).clamp(0.0, 0.65));
+    if blood_alpha > 0.02 {
+        ui_doc.set_id_style("bloodDisplay", "display", "block");
+        ui_doc.set_id_style("bloodDisplay", "position", "fixed");
+        ui_doc.set_id_style("bloodDisplay", "top", "0px");
+        ui_doc.set_id_style("bloodDisplay", "left", "0px");
+        ui_doc.set_id_style("bloodDisplay", "width", "100%");
+        ui_doc.set_id_style("bloodDisplay", "height", "100%");
+        ui_doc.set_id_style("bloodDisplay", "z-index", "1");
+        ui_doc.set_id_style("bloodDisplay", "opacity", &format!("{:.3}", blood_alpha));
+    }
+
+    // 2. Top-left: #topLeftHolder -> #timerHolder.topLeftOld, #timerInner.topLeftOld, #timerIcon, #timerVal, #matchInfo, #fpsDisplay
+    let secs_total = sim.time_left_s().ceil().max(0.0) as u32;
+    let mins = secs_total / 60;
+    let secs = secs_total % 60;
+    let mode_str = match sim.mode() {
+        GameMode::Ffa => "FFA",
+        GameMode::Tdm => "TDM",
+    };
+    ui_doc.add_id_class("timerHolder", "topLeftOld");
+    ui_doc.add_id_class("timerInner", "topLeftOld");
+    ui_doc.add_id_class("timerIcon", "topLeftOld");
+    ui_doc.add_id_class("timerVal", "topLeftOld");
+    ui_doc.add_id_class("matchInfo", "topLeftOld");
+    ui_doc.set_id_style("timerInner", "display", "flex");
+    ui_doc.set_id_style("timerInner", "align-items", "center");
+    ui_doc.set_id_style("timerInner", "gap", "8px");
+    ui_doc.set_id_style("timerIcon", "width", "32px");
+    ui_doc.set_id_style("timerIcon", "height", "32px");
+    ui_doc.set_id_text("timerVal", format!("{}:{:02}", mins, secs));
+    ui_doc.set_id_text(
+        "matchInfo",
+        format!("{} [{}]", sim.map().name.to_ascii_uppercase(), mode_str),
+    );
+    ui_doc.set_id_text("ingameFPS", format!("{:.0}", fps.clamp(0.0, 999.0)));
+    ui_doc.set_id_text("pingText", "0");
+
+    // 3. Top-right: #topRight -> #leaderboardHolder -> #leaderContainer (.leaderItem) + #killFeed (.killfeedItem)
+    // IDA 0x6f7d10 (ioleaders.rs:22)
+    let ranked = collect_sorted_leaderboard(sim);
+    let mut lb_html = String::new();
+    for r in ranked.iter().take(6) {
+        let name_cls = if r.is_local {
+            "leaderNameM"
+        } else {
+            "leaderNameF"
+        };
+        let short_name: String = r.name.chars().take(12).collect();
+        lb_html.push_str(&format!(
+            "<div class='leaderItem' style='display:flex;justify-content:space-between;gap:12px;margin-bottom:4px;'>\
+             <div style='display:flex;gap:6px;'><span class='leaderCounter'>{}.</span><span class='{}'>{}</span></div>\
+             <span class='leaderScore' style='color:#fbc02d;'>{}</span>\
+             </div>",
+            r.rank,
+            name_cls,
+            short_name,
+            r.score
+        ));
+    }
+    // Exact Krunker leaderboard width from KrunkNative/ui/css/main.css:8320 (`width: 350px`)
+    ui_doc.set_id_style("leaderboardHolder", "width", "350px");
+    ui_doc.set_id_html("leaderContainer", &lb_html);
+
+    let mut kf_html = String::new();
+    for entry in sim.killfeed().iter().rev().take(5) {
+        let killer: String = entry.killer.chars().take(10).collect();
+        let victim: String = entry.victim.chars().take(10).collect();
+        let col = if entry.headshot { "#fbc02d" } else { "#ffffff" };
+        kf_html.push_str(&format!(
+            "<div class='killfeedItem' style='display:block;margin-top:4px;'>\
+             <div class='killfeedMsg' style='display:flex;align-items:center;gap:6px;color:{};'>\
+             <img src='./img/skull_0.png' style='width:16px;height:16px;'/>\
+             <span>{} -> {}</span>\
+             </div></div>",
+            col, killer, victim
+        ));
+    }
+    ui_doc.set_id_html("killFeed", &kf_html);
+
+    // 4. Bottom-left: #bottomLeftHolder -> #bottomLeftPlayer -> #bottomLeftClassImg, #bottomLeftHealthBar, #bottomLeftChallIcon, #bottomLeftHealth
+    let cls_id = local.class_index.min(255) as u8;
+    ui_doc.set_id_style("bottomLeftPlayer", "display", "flex");
+    ui_doc.set_id_style("bottomLeftPlayer", "align-items", "center");
+    ui_doc.set_id_style("bottomLeftPlayer", "gap", "10px");
+    ui_doc.set_id_style("bottomLeftPlayer", "padding", "8px 12px");
+    ui_doc.set_id_style("bottomLeftPlayer", "background-color", "rgba(20, 20, 20, 0.75)");
+    ui_doc.set_id_attr("bottomLeftClassImg", "src", format!("class:{}", cls_id));
+    ui_doc.set_id_style("bottomLeftClassImg", "width", "52px");
+    ui_doc.set_id_style("bottomLeftClassImg", "height", "52px");
+    ui_doc.set_id_text("bottomLeftTeamType", mode_str);
+    ui_doc.set_id_text("bottomLeftTeamName", class_name.to_ascii_uppercase());
+    ui_doc.set_id_attr("bottomLeftChallIcon", "src", "./img/hp_0.png");
+    ui_doc.set_id_style("bottomLeftChallIcon", "width", "26px");
+    ui_doc.set_id_style("bottomLeftChallIcon", "height", "26px");
+    ui_doc.set_id_text(
+        "bottomLeftHealth",
+        format!("{:.0}", local.health.ceil().max(0.0)),
+    );
+    ui_doc.set_id_style("bottomLeftHealth", "font-size", "28px");
+
+    let hp_color = if hp_ratio > 0.35 { "#9eeb56" } else { "#eb5656" };
+    let segments = 5usize;
+    let filled_units = hp_ratio * (segments as f32);
+    let mut hp_bar_html = String::new();
+    for i in 0..segments {
+        let seg_fill = ((filled_units - i as f32).clamp(0.0, 1.0) * 100.0).round() as u32;
+        hp_bar_html.push_str(&format!(
+            "<div class='nHealthBarSeg' style='width:34px;height:18px;background-color:rgba(0,0,0,0.45);'>\
+             <div class='nHpBSeg' style='width:{}%;height:18px;background-color:{};'></div>\
+             </div>",
+            seg_fill, hp_color
+        ));
+    }
+    ui_doc.set_id_style("bottomLeftHealthBar", "display", "flex");
+    ui_doc.set_id_style("bottomLeftHealthBar", "gap", "4px");
+    ui_doc.set_id_style("bottomLeftHealthBar", "padding", "4px");
+    ui_doc.set_id_html("bottomLeftHealthBar", &hp_bar_html);
+
+    // 5. Bottom-right: #bottomRight -> #ammoHolder -> #ammoVal, #ammoMax, #ammoIcon + #weapHolder
+    ui_doc.set_id_style("ammoHolder", "display", "flex");
+    ui_doc.set_id_style("ammoHolder", "align-items", "center");
+    ui_doc.set_id_style("ammoHolder", "padding", "8px 14px");
+    ui_doc.set_id_style("ammoHolder", "gap", "8px");
+    if is_melee || local.max_ammo == 0 {
+        ui_doc.set_id_text("ammoVal", "INF");
+        ui_doc.set_id_text("ammoMax", "");
+    } else {
+        ui_doc.set_id_text("ammoVal", local.ammo.to_string());
+        ui_doc.set_id_text("ammoMax", format!("/ {}", local.max_ammo));
+    }
+    ui_doc.set_id_style("ammoIcon", "width", "40px");
+    ui_doc.set_id_style("ammoIcon", "height", "40px");
+
+    let mut weap_html = String::new();
+    for slot in 0..3usize {
+        let active = (local.weapon_slot as usize) == slot;
+        let border = if active {
+            "2px solid #fbc02d"
+        } else {
+            "1px solid rgba(255,255,255,0.2)"
+        };
+        let label = if active {
+            if local.reloading {
+                format!("[{}] RELOADING...", slot + 1)
+            } else {
+                format!("[{}] {}", slot + 1, weapon_name)
+            }
+        } else {
+            format!("[{}]", slot + 1)
+        };
+        weap_html.push_str(&format!(
+            "<div class='weapItem' style='display:inline-block;padding:4px 8px;margin-left:6px;border:{};font-size:14px;'>{}</div>",
+            border, label
+        ));
+    }
+    ui_doc.set_id_style("weapHolder", "display", "flex");
+    ui_doc.set_id_style("weapHolder", "bottom", "82px");
+    ui_doc.set_id_style("weapHolder", "right", "15px");
+    ui_doc.set_id_html("weapHolder", &weap_html);
+
+    // 6. Sniper scope (#aimRecticle) or dynamic crosshair
+    if scoped_in {
+        ui_doc.set_id_style("aimRecticle", "display", "block");
+        ui_doc.set_id_style("aimRecticle", "opacity", "1");
+        ui_doc.set_id_style("aimRecticle", "position", "fixed");
+        ui_doc.set_id_style("aimRecticle", "top", "0px");
+        ui_doc.set_id_style("aimRecticle", "left", "0px");
+        ui_doc.set_id_style("aimRecticle", "width", "100%");
+        ui_doc.set_id_style("aimRecticle", "height", "100%");
+        ui_doc.set_id_style("aimRecticle", "z-index", "4");
+        let r = (h * 0.42).min(w * 0.42);
+        let side_w = ((w * 0.5) - r).max(0.0);
+        let top_h = ((h * 0.5) - r).max(0.0);
+        ui_doc.set_id_style("leftBox", "position", "absolute");
+        ui_doc.set_id_style("leftBox", "left", "0px");
+        ui_doc.set_id_style("leftBox", "top", "0px");
+        ui_doc.set_id_style("leftBox", "width", &format!("{:.0}px", side_w));
+        ui_doc.set_id_style("leftBox", "height", "100%");
+        ui_doc.set_id_style("leftBox", "background-color", "rgba(5,5,8,0.96)");
+
+        ui_doc.set_id_style("rightBox", "position", "absolute");
+        ui_doc.set_id_style("rightBox", "right", "0px");
+        ui_doc.set_id_style("rightBox", "top", "0px");
+        ui_doc.set_id_style("rightBox", "width", &format!("{:.0}px", side_w));
+        ui_doc.set_id_style("rightBox", "height", "100%");
+        ui_doc.set_id_style("rightBox", "background-color", "rgba(5,5,8,0.96)");
+
+        ui_doc.set_id_style("topBox", "position", "absolute");
+        ui_doc.set_id_style("topBox", "left", "0px");
+        ui_doc.set_id_style("topBox", "top", "0px");
+        ui_doc.set_id_style("topBox", "width", "100%");
+        ui_doc.set_id_style("topBox", "height", &format!("{:.0}px", top_h));
+        ui_doc.set_id_style("topBox", "background-color", "rgba(5,5,8,0.96)");
+
+        ui_doc.set_id_style("bottomBox", "position", "absolute");
+        ui_doc.set_id_style("bottomBox", "left", "0px");
+        ui_doc.set_id_style("bottomBox", "bottom", "0px");
+        ui_doc.set_id_style("bottomBox", "width", "100%");
+        ui_doc.set_id_style("bottomBox", "height", &format!("{:.0}px", top_h));
+        ui_doc.set_id_style("bottomBox", "background-color", "rgba(5,5,8,0.96)");
+        ui_doc.set_id_style("recticleImg", "display", "none");
+        let cx = (w * 0.5).round();
+        let cy = (h * 0.5).round();
+        ui_doc.set_id_html(
+            "interactMsg",
+            &format!(
+                "<div style='position:fixed;left:{:.0}px;top:{:.0}px;width:{:.0}px;height:2px;background-color:rgba(5,5,5,0.92);'></div>\
+                 <div style='position:fixed;left:{:.0}px;top:{:.0}px;width:2px;height:{:.0}px;background-color:rgba(5,5,5,0.92);'></div>\
+                 <div style='position:fixed;left:{:.0}px;top:{:.0}px;width:4px;height:4px;background-color:rgba(255,46,46,0.95);'></div>",
+                side_w,
+                cy - 1.0,
+                (w - 2.0 * side_w).max(0.0),
+                cx - 1.0,
+                top_h,
+                (h - 2.0 * top_h).max(0.0),
+                cx - 2.0,
+                cy - 2.0
+            ),
+        );
+    } else if local.alive {
+        let horiz_speed = Vec3::new(local.vel.x, 0.0, local.vel.z).length();
+        let spread_px = (horiz_speed * 0.14 + local.recoil_pitch.abs() * 120.0).clamp(0.0, 22.0);
+        let gap = ((5.0 + spread_px) * (1.0 - local.ads_progress * 0.65) + 2.0).round();
+        let cx = (w * 0.5).round();
+        let cy = (h * 0.5).round();
+        ui_doc.set_id_html(
+            "interactMsg",
+            &format!(
+                "<div style='position:fixed;left:{:.0}px;top:{:.0}px;width:2px;height:7px;background-color:#59ff73;'></div>\
+                 <div style='position:fixed;left:{:.0}px;top:{:.0}px;width:2px;height:7px;background-color:#59ff73;'></div>\
+                 <div style='position:fixed;left:{:.0}px;top:{:.0}px;width:7px;height:2px;background-color:#59ff73;'></div>\
+                 <div style='position:fixed;left:{:.0}px;top:{:.0}px;width:7px;height:2px;background-color:#59ff73;'></div>\
+                 <div style='position:fixed;left:{:.0}px;top:{:.0}px;width:2px;height:2px;background-color:#ffffff;'></div>",
+                cx - 1.0,
+                cy - gap - 7.0,
+                cx - 1.0,
+                cy + gap,
+                cx - gap - 7.0,
+                cy - 1.0,
+                cx + gap,
+                cy - 1.0,
+                cx - 1.0,
+                cy - 1.0
+            ),
+        );
+    }
+
+    // 7. Respawn banner via #gameMessage
+    if !local.alive {
+        ui_doc.set_id_style("gameMessage", "display", "block");
+        ui_doc.set_id_style("gameMessage", "position", "fixed");
+        ui_doc.set_id_style("gameMessage", "left", "50%");
+        ui_doc.set_id_style("gameMessage", "top", "50%");
+        ui_doc.set_id_style("gameMessage", "transform", "translate(-50%, -50%)");
+        ui_doc.set_id_style("gameMessage", "padding", "14px 28px");
+        ui_doc.set_id_style("gameMessage", "background-color", "rgba(10,12,18,0.88)");
+        ui_doc.set_id_style("gameMessage", "border", "2px solid #eb5656");
+        ui_doc.set_id_style("gameMessage", "color", "#eb5656");
+        ui_doc.set_id_style("gameMessage", "font-size", "24px");
+        ui_doc.set_id_text("gameMessage", "RESPAWNING...");
+    }
+
+    // 8. TAB Scoreboard via real #windowHolder / #windowHeader / #menuWindow (IDA 0xabbd30: table.mini-scoreboard)
+    if show_scoreboard {
+        ui_doc.set_id_style("menuWindowHider", "display", "block");
+        ui_doc.set_id_style("windowHolder", "display", "block");
+        ui_doc.set_id_style("windowHolder", "position", "fixed");
+        ui_doc.set_id_style("windowHolder", "left", "50%");
+        ui_doc.set_id_style("windowHolder", "top", "50%");
+        ui_doc.set_id_style("windowHolder", "transform", "translate(-50%, -50%)");
+        ui_doc.set_id_style("windowHolder", "width", "620px");
+        ui_doc.set_id_style("windowHolder", "padding", "16px");
+        ui_doc.set_id_style("windowHolder", "background-color", "rgba(12,14,20,0.92)");
+        ui_doc.set_id_style("windowHolder", "border", "2px solid #fbc02d");
+        ui_doc.set_id_style("windowHolder", "z-index", "50");
+
+        let mode_label = match sim.mode() {
+            GameMode::Ffa => "FREE FOR ALL",
+            GameMode::Tdm => "TEAM DEATHMATCH",
+        };
+        ui_doc.set_id_style("windowHeader", "display", "block");
+        ui_doc.set_id_style("windowHeader", "position", "static");
+        ui_doc.set_id_style("windowHeader", "font-size", "20px");
+        ui_doc.set_id_style("windowHeader", "color", "#fbc02d");
+        ui_doc.set_id_style("windowHeader", "margin-bottom", "10px");
+        ui_doc.set_id_text(
+            "windowHeader",
+            format!(
+                "SCOREBOARD - {} ({})",
+                sim.map().name.to_ascii_uppercase(),
+                mode_label
+            ),
+        );
+        ui_doc.set_id_style("windowCHolder", "display", "block");
+        ui_doc.set_id_style("windowCHolder", "position", "static");
+        ui_doc.set_id_style("menuWindow", "display", "block");
+        ui_doc.set_id_style("menuWindow", "position", "static");
+        ui_doc.set_id_style("menuWindow", "background-color", "transparent");
+        ui_doc.set_id_style("menuWindow", "width", "100%");
+        ui_doc.set_id_style("menuWindow", "padding", "0px");
+
+        let rows = build_scoreboard_html(sim, &ranked);
+        ui_doc.set_id_html("menuWindow", &rows);
+    }
+
+    let cmds = ui_doc.layout_and_paint(w, h);
+    paint_cmds_to_draw_list(&cmds)
+}
+
+/// Convert real `kr-ui` DOM paint commands into `kr-render`'s `UiDrawList`.
+pub fn paint_cmds_to_draw_list(cmds: &[DomPaintCmd]) -> UiDrawList {
+    let mut ui = UiDrawList::new();
+    for cmd in cmds {
+        match cmd {
+            DomPaintCmd::Rect {
+                x, y, w, h, color, ..
+            } => {
+                ui.push_rect(*x, *y, *w, *h, *color);
+            }
+            DomPaintCmd::Border {
+                x,
+                y,
+                w,
+                h,
+                thickness,
+                color,
+                ..
+            } => {
+                ui.push_rect_outline(*x, *y, *w, *h, *thickness, *color);
+            }
+            DomPaintCmd::Image {
+                x,
+                y,
+                w,
+                h,
+                src,
+                tint,
+                ..
+            } => {
+                if let Some(tid) = resolve_ui_texture(src) {
+                    ui.push_image(*x, *y, *w, *h, tid, *tint);
+                }
+            }
+            DomPaintCmd::Text {
+                x,
+                y,
+                font_size,
+                text,
+                color,
+                shadow,
+                font,
+                ..
+            } => {
+                let ui_font = match font {
+                    FontFamily::OdeToIdleGaming => UiFont::OdeToIdleGaming,
+                    FontFamily::ChakraPetch => UiFont::ChakraPetch,
+                };
+                let scale = (*font_size / 8.5).max(0.8);
+                ui.push_text_ex(*x, *y, scale, text.clone(), *color, *shadow, ui_font);
+            }
+        }
+    }
+    ui
+}
+
+fn resolve_ui_texture(src: &str) -> Option<UiTextureId> {
+    if let Some(id_str) = src.strip_prefix("class:") {
+        if let Ok(id) = id_str.parse::<u8>() {
+            return Some(UiTextureId::ClassIcon(id));
+        }
+    }
+    if let Some(id_str) = src.strip_prefix("weapon:") {
+        if let Ok(id) = id_str.parse::<u8>() {
+            return Some(UiTextureId::WeaponIcon(id));
+        }
+    }
+    if src.contains("logo_10") {
+        Some(UiTextureId::Logo)
+    } else if src.contains("timer.png") {
+        Some(UiTextureId::Timer)
+    } else if src.contains("hp_0.png") {
+        Some(UiTextureId::Hp)
+    } else if src.contains("ammo_0.png") {
+        Some(UiTextureId::Ammo)
+    } else if src.contains("skull_") {
+        Some(UiTextureId::Skull)
+    } else if src.contains("blood.png") {
+        Some(UiTextureId::Blood)
+    } else if src.contains("muzflash") {
+        Some(UiTextureId::MuzFlash)
+    } else {
+        None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use kr_assets::map_loader::load_map_by_name;
+    use kr_data::game_data::GameData;
+    use kr_entity::world_types::SimInput;
+    use std::sync::Arc;
+
+    #[test]
+    fn dom_hud_renders_real_body_html_icons_scoreboard_and_scope() {
+        let data = Arc::new(GameData::load_default().expect("load game data"));
+        let map = load_map_by_name("burg");
+        let mut sim = SimEngine::new(data, map, GameMode::Ffa, 4, 1);
+
+        let normal = build_hud_draw_list(&sim, 1280.0, 720.0, 144.0, false);
+        assert!(normal.images.iter().any(|img| img.tex == UiTextureId::Timer));
+        assert!(normal.images.iter().any(|img| img.tex == UiTextureId::Hp));
+        assert!(normal.images.iter().any(|img| img.tex == UiTextureId::Ammo));
+        assert!(normal
+            .images
+            .iter()
+            .any(|img| matches!(img.tex, UiTextureId::ClassIcon(1))));
+
+        let with_sb = build_hud_draw_list(&sim, 1280.0, 720.0, 144.0, true);
+        assert!(with_sb.quads.len() > normal.quads.len());
+        assert!(with_sb.texts.iter().any(|t| t.text.contains("SCOREBOARD")));
+
+        for _ in 0..30 {
+            sim.step(
+                1.0 / 60.0,
+                &SimInput {
+                    aim: true,
+                    ..Default::default()
+                },
+            );
+        }
+        let scoped = build_hud_draw_list_ex(&sim, 1280.0, 720.0, 144.0, false, true);
+        assert!(scoped.quads.len() > normal.quads.len());
+    }
+}

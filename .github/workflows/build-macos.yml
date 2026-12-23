@@ -1,0 +1,54 @@
+name: Build macOS (x64 and arm64)
+
+on:
+  push:
+    branches: [main]
+    tags: ["release-v*"]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build-macos:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macos-x64
+            triple: x86_64-apple-darwin
+            runner: macos-14
+          - name: macos-arm64
+            triple: aarch64-apple-darwin
+            runner: macos-14
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust target
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.triple }}
+
+      - name: Run fidelity gate
+        run: |
+          rustc -O tools/check_fidelity.rs -o /tmp/check_fidelity
+          /tmp/check_fidelity
+
+      - name: Build release binary
+        run: |
+          rustc -O tools/build_release.rs -o /tmp/build_release
+          /tmp/build_release --target ${{ matrix.name }}
+
+      - name: Package release artifact
+        run: |
+          rustc -O tools/package_release.rs -o /tmp/package_release
+          /tmp/package_release --target ${{ matrix.name }}
+
+      - name: Upload release artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: krunkrust-${{ matrix.name }}
+          path: |
+            release/${{ matrix.name }}/
+            release/manifest.json

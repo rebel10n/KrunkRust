@@ -1,0 +1,29 @@
+name: Fidelity gate
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  check-fidelity:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Compile and run fidelity gate
+        run: |
+          rustc -O tools/check_fidelity.rs -o /tmp/check_fidelity
+          /tmp/check_fidelity
+
+      - name: Verify release tooling compiles
+        run: |
+          rustc -O tools/build_release.rs -o /tmp/build_release
+          rustc -O tools/package_release.rs -o /tmp/package_release
+          rustc -O tools/fetch_assets.rs -o /tmp/fetch_assets

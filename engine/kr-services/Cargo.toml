@@ -1,0 +1,11 @@
+[package]
+name = "kr-services"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+kr-data = { path = "../kr-data" }
+kr-net = { path = "../kr-net" }
+kr-platform = { path = "../kr-platform" }
+kr-protocol = { path = "../kr-protocol" }

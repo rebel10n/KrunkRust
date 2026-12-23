@@ -1,0 +1,15 @@
+[package]
+name = "kr-screens"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+kr-assets = { path = "../kr-assets" }
+kr-data = { path = "../kr-data" }
+kr-entity = { path = "../kr-entity" }
+kr-render = { path = "../kr-render" }
+kr-services = { path = "../kr-services" }
+kr-sim = { path = "../kr-sim" }
+kr-ui = { path = "../kr-ui" }
+kr-uijs = { path = "../kr-uijs" }

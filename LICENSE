@@ -1,0 +1,9 @@
+Copyright (c) 2026 rebel10n
+
+All rights reserved.
+
+This repository contains the KrunkRust workspace, verification harness, and
+cross-platform build/packaging tooling. Copyrighted third-party game assets
+(images, audio, maps, models, and game data packs) are excluded from this
+repository and must be supplied at runtime via KRUNKER_NATIVE_ASSETS_DIR and
+KRUNKER_BETA_PACK_DIR.

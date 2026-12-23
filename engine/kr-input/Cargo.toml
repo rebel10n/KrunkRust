@@ -1,0 +1,9 @@
+[package]
+name = "kr-input"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+kr-entity = { path = "../kr-entity" }
+winit = { workspace = true }

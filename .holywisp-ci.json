@@ -1,0 +1,24 @@
+{
+  "slug": "krunkrust",
+  "steps": [
+    "lint",
+    "build",
+    "test",
+    "cross:all"
+  ],
+  "targets": [
+    "linux-x64",
+    "windows-x64",
+    "linux-arm64",
+    "macos-x64",
+    "macos-arm64"
+  ],
+  "defaultBranch": "main",
+  "autoShip": false,
+  "sandbox": true,
+  "commands": {
+    "lint": "rustc -O tools/check_fidelity.rs -o target/check_fidelity && ./target/check_fidelity",
+    "build": "rustc -O tools/build_release.rs -o target/build_release && ./target/build_release --target linux-x64",
+    "test": "cargo test --workspace --no-fail-fast"
+  }
+}

@@ -1,0 +1,8 @@
+retdec-decompiler	v5.0 (53e55b4b)	/home/dev/src/tools/retdec/bin/retdec-decompiler
+radare2	6.2.6 (abi:174)	/home/dev/.local/bin/r2 -> /home/dev/src/tools/radare2/usr/bin/r2
+r2ghidra	6.2.6	/home/dev/src/tools/r2ghidra/plugins/core_ghidra.so
+rustfilt	0.2.2 (rustc-demangle 0.1.28)	/home/dev/.cargo/bin/rustfilt
+rust-gdb	GDB 16.3-1 (rustup wrapper)	/home/dev/.cargo/bin/rust-gdb
+rust-lldb	rustup wrapper	/home/dev/.cargo/bin/rust-lldb
+llvm-objdump-19	19.1.7	/usr/bin/llvm-objdump-19
+snowman	UNAVAILABLE	yegord/snowman archived/empty (size 0)

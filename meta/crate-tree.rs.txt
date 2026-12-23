@@ -1,0 +1,426 @@
+# Reconstructed Rust module tree and `pub mod` declarations
+# Rules applied:
+#   1. Rust 2018+ sibling rule: if `<dir>.rs` exists beside `<dir>/`, `<dir>.rs` is the parent module and declares `pub mod <child>;` (applies to kr-app/src/play/avatars.rs and kr-script/src/luau_vm.rs).
+#   2. Directory module root: if `<dir>/mod.rs` was recovered, it declares direct children; if neither `<dir>.rs` nor `<dir>/mod.rs` was recovered, `<dir>/mod.rs` is synthesized.
+#   3. Crate root: every crate has `src/lib.rs` (synthesized if not directly recovered); `kr-app` additionally keeps its recovered `src/main.rs` binary entry point.
+
+## kr-ac
+
+## kr-airig
+
+## kr-app
+  src/lib.rs:
+    pub mod backend;
+    pub mod cheat_js;
+    pub mod deeplink;
+    pub mod device;
+    pub mod gpu;
+    pub mod look_input;
+    pub mod metrics;
+    pub mod native;
+    pub mod play;
+    pub mod rawmouse;
+    pub mod runner;
+    pub mod rz;
+    pub mod stall;
+    pub mod update;
+    pub mod url;
+  src/play/avatars.rs:
+    pub mod world_fx;
+  src/play/mod.rs:
+    pub mod assets;
+    pub mod avatars;
+    pub mod bench;
+    pub mod boot_assets;
+    pub mod cam;
+    pub mod collector;
+    pub mod conn;
+    pub mod customize_slot;
+    pub mod demo;
+    pub mod filepick;
+    pub mod flow;
+    pub mod front;
+    pub mod hitboxes;
+    pub mod host;
+    pub mod hotkeys;
+    pub mod iokill;
+    pub mod ioleaders;
+    pub mod iominimap;
+    pub mod iomobile;
+    pub mod iopay;
+    pub mod ioui;
+    pub mod mapgen;
+    pub mod mini_board;
+    pub mod ranked;
+    pub mod sandbox;
+    pub mod script;
+    pub mod settings_apply;
+    pub mod share;
+    pub mod simev;
+    pub mod spectate;
+    pub mod uisock;
+    pub mod uivideo;
+    pub mod vdec;
+    pub mod video;
+    pub mod voice;
+    pub mod wars;
+  src/play/vdec/mod.rs:
+    pub mod linux;
+    pub mod mac;
+
+## kr-assets
+  src/lib.rs:
+    pub mod anim;
+    pub mod cache;
+    pub mod geometry;
+    pub mod icons;
+    pub mod loaders;
+    pub mod manager;
+    pub mod manifest;
+    pub mod zip;
+  src/loaders/fbx/mod.rs:
+    pub mod ascii;
+    pub mod binary;
+    pub mod tree;
+  src/loaders/mod.rs:
+    pub mod fbx;
+    pub mod gltf;
+    pub mod gltf_pre;
+    pub mod image;
+    pub mod obj;
+
+## kr-audio
+  src/lib.rs:
+    pub mod binaural;
+    pub mod engine;
+    pub mod manager;
+    pub mod output;
+    pub mod voice;
+
+## kr-clipboard
+
+## kr-data
+  src/lib.rs:
+    pub mod attach;
+    pub mod badges;
+    pub mod classes;
+    pub mod config;
+    pub mod dictionary;
+    pub mod effects;
+    pub mod fetch;
+    pub mod flags;
+    pub mod frvr;
+    pub mod i18n;
+    pub mod items;
+    pub mod js;
+    pub mod maps;
+    pub mod modes;
+    pub mod movement;
+    pub mod packages;
+    pub mod random;
+    pub mod settings;
+    pub mod shop;
+    pub mod spins;
+    pub mod streaks;
+    pub mod utils;
+    pub mod weapons;
+    pub mod word_filter;
+
+## kr-entity
+  src/lib.rs:
+    pub mod arch;
+    pub mod carry;
+    pub mod geom;
+    pub mod sys;
+    pub mod tri;
+    pub mod tri_grid;
+
+## kr-hud
+  src/lib.rs:
+    pub mod chat;
+    pub mod draw;
+    pub mod hud;
+    pub mod names;
+    pub mod overlay;
+    pub mod reticles;
+    pub mod ui;
+  src/overlay/mod.rs:
+    pub mod render;
+  src/ui/mod.rs:
+    pub mod in_game;
+    pub mod score_board;
+
+## kr-input
+  src/lib.rs:
+    pub mod binds;
+    pub mod mobile;
+    pub mod state;
+
+## kr-launcher
+  src/lib.rs:
+    pub mod accounts;
+    pub mod engine;
+    pub mod gfx;
+    pub mod icons;
+    pub mod install;
+    pub mod links;
+    pub mod login;
+    pub mod net;
+    pub mod news;
+    pub mod newsfetch;
+    pub mod screen;
+    pub mod text;
+    pub mod ui;
+
+## kr-net
+  src/api/mod.rs:
+    pub mod actions;
+    pub mod routes;
+  src/lib.rs:
+    pub mod altcha;
+    pub mod api;
+    pub mod auth;
+    pub mod client_manager;
+    pub mod config;
+    pub mod http;
+    pub mod match_service;
+    pub mod ranked;
+    pub mod socket;
+    pub mod util;
+  src/socket/mod.rs:
+    pub mod native;
+
+## kr-platform
+  src/lib.rs:
+    pub mod blob;
+    pub mod collate;
+    pub mod hitch;
+    pub mod http;
+    pub mod locale;
+    pub mod storage;
+    pub mod time;
+
+## kr-protocol
+  src/lib.rs:
+    pub mod demo;
+    pub mod js;
+    pub mod read;
+
+## kr-render
+  src/lib.rs:
+    pub mod anim;
+    pub mod canvas_text;
+    pub mod counter;
+    pub mod custom;
+    pub mod env;
+    pub mod fast;
+    pub mod frame;
+    pub mod geom;
+    pub mod gpu;
+    pub mod graph;
+    pub mod krunker;
+    pub mod models;
+    pub mod paint;
+    pub mod particles;
+    pub mod player;
+    pub mod pmrem;
+    pub mod post;
+    pub mod primitives;
+    pub mod pull;
+    pub mod renderer;
+    pub mod resources;
+    pub mod scene;
+    pub mod vshadow;
+    pub mod vsplit;
+
+## kr-screens
+  src/lib.rs:
+    pub mod menu;
+    pub mod progression;
+    pub mod shared;
+    pub mod social;
+    pub mod store;
+  src/menu/mod.rs:
+    pub mod frvr_ui;
+    pub mod profile;
+    pub mod settings;
+  src/progression/mod.rs:
+    pub mod battlepass;
+    pub mod class_selection;
+    pub mod customize;
+    pub mod defs;
+    pub mod dye;
+    pub mod inspect;
+    pub mod item_selection;
+    pub mod reg;
+    pub mod track;
+    pub mod viewer;
+  src/progression/viewer/mod.rs:
+    pub mod gizmo;
+    pub mod placement;
+    pub mod player;
+    pub mod rig;
+    pub mod showcase;
+    pub mod snow;
+  src/shared/mod.rs:
+    pub mod components;
+    pub mod ctx;
+    pub mod dom_query;
+    pub mod promise;
+    pub mod runtime;
+    pub mod utils;
+  src/social/end_screen/mod.rs:
+    pub mod brag;
+    pub mod lean;
+    pub mod match_details;
+    pub mod shareable;
+  src/social/mod.rs:
+    pub mod chatbot;
+    pub mod common;
+    pub mod community;
+    pub mod discord;
+    pub mod end_screen;
+    pub mod friends;
+    pub mod ftue;
+    pub mod host;
+    pub mod play_with_friends;
+    pub mod seasonal;
+    pub mod tournaments;
+  src/store/mod.rs:
+    pub mod cards;
+    pub mod common;
+    pub mod core;
+    pub mod legacy;
+    pub mod lottie;
+    pub mod lucky_draw;
+    pub mod market;
+    pub mod new_store;
+    pub mod reg;
+    pub mod spin;
+    pub mod viewer;
+    pub mod wheel;
+    pub mod wheels;
+
+## kr-script
+  src/ks/mod.rs:
+    pub mod emit;
+    pub mod lex;
+    pub mod parse;
+  src/lib.rs:
+    pub mod check;
+    pub mod delivery;
+    pub mod ks;
+    pub mod luau_vm;
+  src/luau_vm.rs:
+    pub mod v8math;
+
+## kr-services
+  src/lib.rs:
+    pub mod account;
+    pub mod ads;
+    pub mod analytics;
+    pub mod battlepass;
+    pub mod boot;
+    pub mod chatbot;
+    pub mod discord;
+    pub mod entrypoints;
+    pub mod flow;
+    pub mod ftue;
+    pub mod ingame;
+    pub mod items;
+    pub mod loadout;
+    pub mod missions;
+    pub mod native_auth;
+    pub mod notices;
+    pub mod notifications;
+    pub mod progression;
+    pub mod referral;
+    pub mod rewards;
+    pub mod rt;
+    pub mod seasonal;
+    pub mod shop;
+    pub mod social;
+    pub mod spin_wheels;
+    pub mod store_labels;
+    pub mod tournament;
+
+## kr-sim
+  src/game/mod.rs:
+    pub mod actions;
+    pub mod client;
+    pub mod cpx;
+    pub mod data;
+    pub mod ents;
+    pub mod input;
+    pub mod objectives;
+    pub mod player;
+    pub mod players;
+    pub mod procinputs;
+    pub mod srm;
+    pub mod tween;
+    pub mod world;
+    pub mod world_adapter;
+  src/lib.rs:
+    pub mod game;
+    pub mod script;
+    pub mod script_client;
+    pub mod world;
+  src/world/mod.rs:
+    pub mod ai;
+    pub mod airdrop;
+    pub mod ao;
+    pub mod grid;
+    pub mod jsv;
+    pub mod manager;
+    pub mod map;
+    pub mod prefabs;
+    pub mod render_desc;
+    pub mod simplex;
+    pub mod spawnables;
+    pub mod terrain;
+    pub mod triggers;
+
+## kr-ui
+  src/css/mod.rs:
+    pub mod selector;
+    pub mod sheet;
+    pub mod table;
+    pub mod token;
+    pub mod values;
+  src/lib.rs:
+    pub mod anim;
+    pub mod atlas;
+    pub mod atom;
+    pub mod builder;
+    pub mod canvas;
+    pub mod color;
+    pub mod css;
+    pub mod dom;
+    pub mod domapi;
+    pub mod draw;
+    pub mod fonts;
+    pub mod html;
+    pub mod icons;
+    pub mod image;
+    pub mod input;
+    pub mod interact;
+    pub mod layout;
+    pub mod paint;
+    pub mod render;
+    pub mod retain;
+    pub mod style;
+    pub mod styling;
+    pub mod svgdom;
+    pub mod text;
+    pub mod viewstack;
+    pub mod widgets;
+
+## kr-uijs
+  src/lib.rs:
+    pub mod blob;
+    pub mod bundle;
+    pub mod canvas2d;
+    pub mod dom;
+    pub mod game;
+    pub mod re;
+

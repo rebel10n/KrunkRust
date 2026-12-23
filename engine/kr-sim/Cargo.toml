@@ -1,0 +1,14 @@
+[package]
+name = "kr-sim"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+kr-assets = { path = "../kr-assets" }
+kr-data = { path = "../kr-data" }
+kr-entity = { path = "../kr-entity" }
+kr-protocol = { path = "../kr-protocol" }
+kr-script = { path = "../kr-script" }
+serde = { workspace = true }
+glam = { workspace = true }

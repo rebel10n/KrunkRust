@@ -1,0 +1,45 @@
+[workspace]
+resolver = "2"
+exclude = ["meta", "tools", "ci", "docs"]
+members = [
+    "engine/kr-ac",
+    "engine/kr-airig",
+    "engine/kr-app",
+    "engine/kr-assets",
+    "engine/kr-audio",
+    "engine/kr-clipboard",
+    "engine/kr-data",
+    "engine/kr-entity",
+    "engine/kr-hud",
+    "engine/kr-input",
+    "engine/kr-launcher",
+    "engine/kr-net",
+    "engine/kr-platform",
+    "engine/kr-protocol",
+    "engine/kr-render",
+    "engine/kr-screens",
+    "engine/kr-script",
+    "engine/kr-services",
+    "engine/kr-sim",
+    "engine/kr-ui",
+    "engine/kr-uijs",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.99.1"
+
+[workspace.dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+glam = { version = "0.29", features = ["serde"] }
+bytemuck = { version = "1", features = ["derive"] }
+wgpu = "24"
+png = "0.17"
+image = { version = "0.25", default-features = false, features = ["png", "webp", "jpeg"] }
+pollster = "0.4"
+winit = "0.30"
+cpal = "0.15"
+fontdue = "0.9"
+symphonia = { version = "0.5", features = ["mp3"] }

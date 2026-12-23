@@ -1,0 +1,14 @@
+[package]
+name = "kr-assets"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+kr-data = { path = "../kr-data" }
+kr-platform = { path = "../kr-platform" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+glam = { workspace = true }
+bytemuck = { workspace = true }
+image = { workspace = true }

@@ -1,0 +1,16 @@
+[package]
+name = "kr-hud"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+kr-data = { path = "../kr-data" }
+kr-entity = { path = "../kr-entity" }
+kr-render = { path = "../kr-render" }
+kr-sim = { path = "../kr-sim" }
+kr-ui = { path = "../kr-ui" }
+glam = { workspace = true }
+
+[dev-dependencies]
+kr-assets = { path = "../kr-assets" }

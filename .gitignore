@@ -1,0 +1,37 @@
+# Build outputs
+/target/
+/tools/target/
+/release/
+/scratch/
+**/*.rs.bk
+
+# Compiled standalone Rust CLI binaries under tools/
+/tools/check_fidelity
+/tools/build_release
+/tools/package_release
+/tools/fetch_assets
+/tools/verify_1to1
+/tools/decomp_to_rust
+/tools/extract_paths
+/tools/gen_stubs
+/tools/gen_types
+/tools/list_stubs
+/tools/merge_serde_types
+/tools/*.exe
+
+# Copyrighted runtime game assets stay out of git
+*.png
+*.mp3
+*.wav
+*.ogg
+*.webp
+*.pak
+*.wasm
+*.wat
+*.dcmp
+
+# OS and editor noise
+.DS_Store
+Thumbs.db
+*.swp
+*.swo

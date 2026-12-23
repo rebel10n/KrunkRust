@@ -1,0 +1,12 @@
+[package]
+name = "kr-audio"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+kr-assets = { path = "../kr-assets" }
+kr-entity = { path = "../kr-entity" }
+kr-platform = { path = "../kr-platform" }
+cpal = { workspace = true }
+symphonia = { workspace = true }

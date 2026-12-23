@@ -1,0 +1,27 @@
+[package]
+name = "kr-app"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+glam = { workspace = true }
+winit = { workspace = true }
+kr-airig = { path = "../kr-airig" }
+kr-assets = { path = "../kr-assets" }
+kr-audio = { path = "../kr-audio" }
+kr-clipboard = { path = "../kr-clipboard" }
+kr-data = { path = "../kr-data" }
+kr-entity = { path = "../kr-entity" }
+kr-hud = { path = "../kr-hud" }
+kr-input = { path = "../kr-input" }
+kr-net = { path = "../kr-net" }
+kr-platform = { path = "../kr-platform" }
+kr-protocol = { path = "../kr-protocol" }
+kr-render = { path = "../kr-render" }
+kr-screens = { path = "../kr-screens" }
+kr-script = { path = "../kr-script" }
+kr-services = { path = "../kr-services" }
+kr-sim = { path = "../kr-sim" }
+kr-ui = { path = "../kr-ui" }
+kr-uijs = { path = "../kr-uijs" }
