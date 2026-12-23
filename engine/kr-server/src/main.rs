@@ -22,6 +22,16 @@ fn main() {
         state_file: Some(
             env::var("KR_STATE_FILE").unwrap_or_else(|_| "/tmp/kr-server-state.txt".to_string()),
         ),
+        session_file: env::var("KR_SESSION_FILE")
+            .ok()
+            .map(|p| p),
+        lobby_bots: env::var("KR_LOBBY_BOTS")
+            .ok()
+            .and_then(|s| s.parse().ok())
+            .unwrap_or(6),
+        lobby_bots_active: env::var("KR_LOBBY_BOTS_ACTIVE")
+            .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
+            .unwrap_or(true),
         ..ServerConfig::default()
     };
 
@@ -60,10 +70,26 @@ fn main() {
             "--strict-ahnum" => {
                 cfg.strict_ah_num = true;
             }
+            "--lobby-bots" => {
+                if let Some(v) = args.next() {
+                    if let Ok(n) = v.parse() {
+                        cfg.lobby_bots = n;
+                    }
+                }
+            }
+            "--no-lobby-bots" => {
+                cfg.lobby_bots = 0;
+            }
+            "--session-file" => {
+                if let Some(v) = args.next() {
+                    cfg.session_file = Some(v);
+                }
+            }
             "--help" | "-h" => {
                 println!(
                     "kr-server [--bind HOST:PORT] [--public-host HOST] [--public-port PORT] \
-                     [--region REGION] [--tick-rate HZ] [--strict-ahnum]"
+                     [--region REGION] [--tick-rate HZ] [--strict-ahnum] \
+                     [--lobby-bots N] [--no-lobby-bots] [--session-file PATH]"
                 );
                 return;
             }

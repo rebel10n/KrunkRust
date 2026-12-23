@@ -11,7 +11,9 @@ pub mod protocol;
 pub mod replication;
 pub mod room;
 pub mod scoring;
+pub mod session;
 pub mod sim;
+pub mod simbots;
 
 pub use listener::{
     generate_validation_token, KrServer, NoTlsAcceptor, ServerConfig, ServerStream, TlsAcceptor,
@@ -24,4 +26,6 @@ pub use protocol::{
 };
 pub use room::{Room, RoomManager};
 pub use scoring::{KillRecord, MatchEndSummary, MatchPhase, ScoringState};
+pub use session::{AccountSession, SessionStore};
 pub use sim::{PlayerInputStep, PlayerSim, SpatialWorld, WeaponDef, WorldCollider};
+pub use simbots::{SimAgent, SimBehavior, SimConfig};

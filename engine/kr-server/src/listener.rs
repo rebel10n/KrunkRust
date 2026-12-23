@@ -23,6 +23,7 @@ use crate::protocol::{
     DEFAULT_TICK_RATE_HZ,
 };
 use crate::room::{now_ms, RoomManager};
+use crate::session::{frvr_id_from_token, now_unix, AccountSession, SessionStore};
 use std::io::{self, Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -71,6 +72,13 @@ pub struct ServerConfig {
     pub data_query_v: String,
     pub strict_ah_num: bool,
     pub state_file: Option<String>,
+    /// Persistent account session file. `None` keeps sessions in memory only.
+    pub session_file: Option<String>,
+    /// Number of simulated (server-driven) players kept alive in the default lobby room
+    /// so a match never starts empty. `0` disables the bots.
+    pub lobby_bots: usize,
+    /// Simulated players rotate through spawn points and move, so the lobby reads as live.
+    pub lobby_bots_active: bool,
 }
 
 impl Default for ServerConfig {
@@ -84,6 +92,9 @@ impl Default for ServerConfig {
             data_query_v: DEFAULT_DATA_QUERY_VERSION.to_string(),
             strict_ah_num: false,
             state_file: None,
+            session_file: None,
+            lobby_bots: 6,
+            lobby_bots_active: true,
         }
     }
 }
@@ -160,6 +171,8 @@ pub fn install_crash_and_signal_handlers(
 pub struct KrServer {
     pub local_addr: SocketAddr,
     pub rooms: Arc<Mutex<RoomManager>>,
+    /// Persistent FRVR account sessions, shared by every connection thread.
+    pub sessions: Arc<Mutex<SessionStore>>,
     shutdown: Arc<AtomicBool>,
     accept_thread: Option<JoinHandle<()>>,
     tick_thread: Option<JoinHandle<()>>,
@@ -181,7 +194,19 @@ impl KrServer {
         if let Some(ref path) = config.state_file {
             mgr.load_state_file(path);
         }
+        // Prewarm the lobby with server-driven simulated players so the map has traffic
+        // before the first human connects.
+        if config.lobby_bots > 0 {
+            mgr.prewarm_lobby(&crate::simbots::SimConfig {
+                count: config.lobby_bots,
+                active: config.lobby_bots_active,
+                ..Default::default()
+            });
+        }
         let rooms = Arc::new(Mutex::new(mgr));
+        let sessions = Arc::new(Mutex::new(SessionStore::open(
+            config.session_file.as_deref().map(crate::session::expand_home),
+        )));
         let shutdown = Arc::new(AtomicBool::new(false));
         let cfg = Arc::new(config);
         let acceptor: Arc<dyn TlsAcceptor> = Arc::new(NoTlsAcceptor);
@@ -223,6 +248,8 @@ impl KrServer {
         let accept_rooms = Arc::clone(&rooms);
         let accept_shutdown = Arc::clone(&shutdown);
         let accept_cfg = Arc::clone(&cfg);
+        let accept_sessions = Arc::clone(&sessions);
+        let acceptor = Arc::clone(&acceptor);
         let accept_thread = thread::spawn(move || {
             while !accept_shutdown.load(Ordering::Relaxed) {
                 match listener.accept() {
@@ -232,9 +259,16 @@ impl KrServer {
                         let cfg_c = Arc::clone(&accept_cfg);
                         let shutdown_c = Arc::clone(&accept_shutdown);
                         let acc_c = Arc::clone(&acceptor);
+                        let sessions_c = Arc::clone(&accept_sessions);
                         thread::spawn(move || {
                             if let Ok(stream) = acc_c.accept_tls(tcp) {
-                                let _ = handle_connection(stream, rooms_c, cfg_c, shutdown_c);
+                                let _ = handle_connection(
+                                    stream,
+                                    rooms_c,
+                                    sessions_c,
+                                    cfg_c,
+                                    shutdown_c,
+                                );
                             }
                         });
                     }
@@ -251,6 +285,7 @@ impl KrServer {
         Ok(Self {
             local_addr,
             rooms,
+            sessions,
             shutdown,
             accept_thread: Some(accept_thread),
             tick_thread: Some(tick_thread),
@@ -293,6 +328,9 @@ struct HttpRequest {
     method: String,
     target: String,
     headers: Vec<(String, String)>,
+    /// Request body, captured up to `MAX_BODY` bytes so `POST /v1/auth/login` can read the
+    /// `frvrId` the client already holds.
+    body: String,
 }
 
 impl HttpRequest {
@@ -302,6 +340,22 @@ impl HttpRequest {
             .find(|(k, _)| k.eq_ignore_ascii_case(name))
             .map(|(_, v)| v.as_str())
     }
+}
+
+/// Largest request body the server buffers. Login and refresh payloads are far smaller.
+const MAX_BODY: usize = 65_536;
+
+/// Pull a `"key":"value"` string out of a JSON body without a full parser. Returns `None`
+/// when the key is absent or the value is not a plain string.
+fn json_string_field(body: &str, key: &str) -> Option<String> {
+    let needle = format!("\"{key}\"");
+    let start = body.find(&needle)? + needle.len();
+    let rest = &body[start..];
+    let rest = rest.trim_start();
+    let rest = rest.strip_prefix(':')?.trim_start();
+    let rest = rest.strip_prefix('"')?;
+    let end = rest.find('"')?;
+    Some(rest[..end].to_string())
 }
 
 fn read_http_request(stream: &mut dyn ServerStream) -> io::Result<Option<HttpRequest>> {
@@ -349,26 +403,34 @@ fn read_http_request(stream: &mut dyn ServerStream) -> io::Result<Option<HttpReq
         .unwrap_or(0)
         .min(65_536);
     let body_already = buf.len().saturating_sub(header_end + 4);
+    let mut body_bytes = buf[header_end + 4..].to_vec();
     let mut remaining = content_len.saturating_sub(body_already);
     while remaining > 0 {
         let to_read = remaining.min(tmp.len());
         match stream.read(&mut tmp[..to_read]) {
             Ok(0) => break,
-            Ok(n) => remaining -= n,
+            Ok(n) => {
+                body_bytes.extend_from_slice(&tmp[..n]);
+                remaining -= n;
+            }
             Err(_) => break,
         }
     }
+    body_bytes.truncate(MAX_BODY);
+    let body = String::from_utf8_lossy(&body_bytes).to_string();
 
     Ok(Some(HttpRequest {
         method,
         target,
         headers,
+        body,
     }))
 }
 
 fn handle_connection(
     mut stream: Box<dyn ServerStream>,
     rooms: Arc<Mutex<RoomManager>>,
+    sessions: Arc<Mutex<SessionStore>>,
     cfg: Arc<ServerConfig>,
     shutdown: Arc<AtomicBool>,
 ) -> io::Result<()> {
@@ -530,8 +592,46 @@ fn handle_connection(
         ("POST", "/v1/auth")
         | ("POST", "/v1/auth/login")
         | ("POST", "/v1/auth/register") => {
-            let frvr_id = next_uuid_v4();
-            let token = make_frvr_jwt(&frvr_id);
+            // Fast login: a client that already holds an `frvrId` gets the same identity
+            // and the same token pair back instead of registering a new anonymous
+            // account on every launch. A client with no `frvrId` gets a fresh account.
+            let requested_frvr = json_string_field(&req.body, "frvrId");
+            let (frvr_id, token) = {
+                let mut store = match sessions.lock() {
+                    Ok(s) => s,
+                    Err(e) => {
+                        eprintln!("kr-server: session store poisoned: {e}");
+                        write_http_response(
+                            stream.as_mut(),
+                            500,
+                            "Internal Server Error",
+                            "application/json",
+                            "*",
+                            r#"{"error":"session_store_unavailable"}"#,
+                        )?;
+                        return Ok(());
+                    }
+                };
+                let existing = requested_frvr
+                    .as_deref()
+                    .filter(|id| !id.is_empty())
+                    .and_then(|id| store.get(id))
+                    .cloned();
+                match existing {
+                    Some(session) => (session.frvr_id.clone(), session.access_token.clone()),
+                    None => {
+                        let frvr_id = next_uuid_v4();
+                        let token = make_frvr_jwt(&frvr_id);
+                        store.put(AccountSession::new(
+                            frvr_id.clone(),
+                            token.clone(),
+                            token.clone(),
+                            now_unix(),
+                        ));
+                        (frvr_id, token)
+                    }
+                }
+            };
             let body = format!(
                 r#"{{"accessToken":"{token}","refreshToken":"{token}","frvrId":"{frvr_id}"}}"#
             );
@@ -545,8 +645,23 @@ fn handle_connection(
             )?;
         }
         ("POST", "/v1/auth/refresh") => {
-            let frvr_id = next_uuid_v4();
+            // Refresh keeps the same identity: the presented access token names the
+            // account, and a new token pair is minted for it.
+            let presented = json_string_field(&req.body, "refreshToken")
+                .or_else(|| json_string_field(&req.body, "accessToken"));
+            let frvr_id = presented
+                .as_deref()
+                .and_then(frvr_id_from_token)
+                .unwrap_or_else(next_uuid_v4);
             let token = make_frvr_jwt(&frvr_id);
+            if let Ok(mut store) = sessions.lock() {
+                store.put(AccountSession::new(
+                    frvr_id.clone(),
+                    token.clone(),
+                    token.clone(),
+                    now_unix(),
+                ));
+            }
             let body = format!(r#"{{"accessToken":"{token}","refreshToken":"{token}"}}"#);
             write_http_response(
                 stream.as_mut(),
@@ -765,12 +880,19 @@ fn run_ws_session(
     shutdown: Arc<AtomicBool>,
 ) -> io::Result<()> {
     let game_id = params.game_id.clone();
+    // Account identity for resume: the `at=` access token names the FRVR account. A token
+    // that names no account still connects, it just gets no resume.
+    let account_id = params.access_token.as_deref().and_then(frvr_id_from_token);
     let sid = {
         let mut mgr = rooms
             .lock()
             .map_err(|_| io::Error::other("room lock poisoned"))?;
         match mgr.try_get_or_create(&game_id, params.map.as_deref()) {
-            Ok(room) => room.add_client(params.client_key.as_deref()),
+            Ok(room) => {
+                let sid = room.add_client_with_account(params.client_key.as_deref(), account_id.as_deref());
+                room.set_client_account(sid, account_id.as_deref());
+                sid
+            }
             Err(e) => {
                 eprintln!("kr-server: refusing ws join gameId={game_id} map={:?}: {e}", params.map);
                 return Err(io::Error::other(format!("map resolution failed: {e}")));

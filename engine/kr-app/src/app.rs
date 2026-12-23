@@ -12,6 +12,7 @@ use kr_ui::kr_document::KrUiDocument;
 use kr_input::controller::InputController;
 use kr_net::client::{seek_game, MatchmakerConfig, NetClient};
 use kr_protocol::wire::{ClientPacket, ServerPacket};
+use crate::session_login::{load_or_refresh_credential, save_credential};
 use kr_render::KrRenderer;
 use kr_screens::dom_screens::{build_lobby_draw_list, build_pause_draw_list};
 use kr_sim::engine::SimEngine;
@@ -726,6 +727,11 @@ impl InteractiveApp {
         let (map, selected_map) = load_arena_map(&cfg.map)?;
         let sim = SimEngine::new(data, map, cfg.mode, 0, selected_class);
 
+        // Fast login: reuse the cached anonymous identity when one is on disk, so the
+        // server hands back the same account and the client can resume the player slot
+        // it left. The credential is written back after the login round trip.
+        let (access_token, credential) =
+            load_or_refresh_credential(cfg.matchmaker.as_deref());
         let mut net = if let Some(ref ws_url) = cfg.connect {
             Some(NetClient::connect(ws_url.clone()))
         } else if let Some(ref mm_url) = cfg.matchmaker {
@@ -734,7 +740,10 @@ impl InteractiveApp {
                 ..Default::default()
             };
             match seek_game(&mm_cfg) {
-                Ok(resp) => Some(NetClient::connect_seek_response(&resp)),
+                Ok(resp) => Some(NetClient::connect_seek_response_with_token(
+                    &resp,
+                    access_token.as_deref(),
+                )),
                 Err(err) => {
                     eprintln!("matchmaker seek-game failed ({mm_url}): {err}; continuing offline");
                     None
@@ -743,6 +752,12 @@ impl InteractiveApp {
         } else {
             None
         };
+
+        if let Some(cred) = credential {
+            if let Err(err) = save_credential(&cred) {
+                eprintln!("session cache write failed: {err}");
+            }
+        }
 
         if let Some(ref mut client) = net {
             let _ = client.send(ClientPacket::Spawn {

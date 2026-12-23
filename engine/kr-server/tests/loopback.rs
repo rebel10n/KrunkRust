@@ -66,6 +66,9 @@ fn matchmaker_rest_contract_matches_captured_beta_format() {
         public_port: 0,
         region: "sss".to_string(),
         tick_rate: 20,
+        // The wire-contract tests run against an empty room. The prewarmed lobby with
+        // simulated players is a separate behavior covered by `resume_and_login`.
+        lobby_bots: 0,
         ..ServerConfig::default()
     })
     .expect("spawn server");
@@ -174,6 +177,9 @@ fn loopback_handshake_snapshot_input_and_hit_registration() {
         region: "sss".to_string(),
         tick_rate: 20,
         strict_ah_num: true,
+        // The wire-contract tests run against an empty room. The prewarmed lobby with
+        // simulated players is a separate behavior covered by `resume_and_login`.
+        lobby_bots: 0,
         ..ServerConfig::default()
     })
     .expect("spawn server");
@@ -1645,6 +1651,9 @@ fn format_b_with_third_element_refused_with_invalid_protocol_000003() {
         region: "sss".to_string(),
         tick_rate: 20,
         strict_ah_num: false,
+        // The wire-contract tests run against an empty room. The prewarmed lobby with
+        // simulated players is a separate behavior covered by `resume_and_login`.
+        lobby_bots: 0,
         ..ServerConfig::default()
     })
     .expect("spawn server");

@@ -79,6 +79,26 @@ pub struct SeekGameResponse {
 impl SeekGameResponse {
     /// Build a WebSocket URL for connecting to the assigned game server.
     pub fn ws_url(&self) -> String {
+        self.ws_url_with_token(None)
+    }
+
+    /// Build a WebSocket URL that carries the account access token as `at=`.
+    ///
+    /// The server reads the account identity out of that token, so a client that
+    /// reconnects with the same token resumes the player slot it left instead of
+    /// spawning a fresh player.
+    pub fn ws_url_with_token(&self, access_token: Option<&str>) -> String {
+        let base = self.ws_url_base();
+        match access_token {
+            Some(tok) if !tok.is_empty() => {
+                let sep = if base.contains('?') { '&' } else { '?' };
+                format!("{base}{sep}at={tok}")
+            }
+            _ => base,
+        }
+    }
+
+    fn ws_url_base(&self) -> String {
         if self.host.starts_with("ws://") || self.host.starts_with("wss://") {
             if self.game_id.is_empty() || self.host.contains("gameId=") {
                 return self.host.clone();
@@ -244,6 +264,63 @@ pub fn seek_game(cfg: &MatchmakerConfig) -> Result<SeekGameResponse, NetError> {
     parse_seek_game_response(&body)
 }
 
+/// The credentials returned by a login round trip.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LoginCredentials {
+    pub frvr_id: String,
+    pub access_token: String,
+    pub refresh_token: Option<String>,
+}
+
+/// Log in and return the account credentials.
+///
+/// `known_frvr_id` is the identity the client already holds. When it is `Some`, the
+/// request carries it and the server reuses the same account, so the login costs one
+/// round trip instead of a fresh registration.
+pub fn login(base_url: &str, known_frvr_id: Option<&str>) -> Result<LoginCredentials, NetError> {
+    let base = base_url.trim_end_matches('/');
+    let url = format!("{base}/v1/auth/login");
+
+    let body = match known_frvr_id {
+        Some(id) if !id.is_empty() => format!(r#"{{"platform":"anonymous","frvrId":"{id}"}}"#),
+        _ => r#"{"platform":"anonymous"}"#.to_string(),
+    };
+
+    let agent = ureq::AgentBuilder::new()
+        .timeout_connect(Duration::from_secs(3))
+        .timeout_read(Duration::from_secs(5))
+        .timeout_write(Duration::from_secs(5))
+        .build();
+
+    let resp = agent
+        .post(&url)
+        .set("Content-Type", "application/json")
+        .send_string(&body)
+        .map_err(|e| NetError::Http(e.to_string()))?;
+    let text = resp
+        .into_string()
+        .map_err(|e| NetError::Http(e.to_string()))?;
+    parse_login_response(&text)
+}
+
+/// Parse a login response body into credentials.
+pub fn parse_login_response(body: &str) -> Result<LoginCredentials, NetError> {
+    let value: Value = serde_json::from_str(body).map_err(|e| NetError::Json(e.to_string()))?;
+    let obj = value
+        .as_object()
+        .ok_or_else(|| NetError::InvalidResponse("login response is not an object".to_string()))?;
+    let access_token = json_str(obj, &["accessToken", "access_token"])
+        .ok_or_else(|| NetError::InvalidResponse("login response missing accessToken".to_string()))?
+        .to_string();
+    let frvr_id = json_str(obj, &["frvrId", "frvr_id"]).unwrap_or_default().to_string();
+    let refresh_token = json_str(obj, &["refreshToken", "refresh_token"]).map(str::to_string);
+    Ok(LoginCredentials {
+        frvr_id,
+        access_token,
+        refresh_token,
+    })
+}
+
 fn set_stream_nonblocking(stream: &mut MaybeTlsStream<std::net::TcpStream>) -> std::io::Result<()> {
     match stream {
         MaybeTlsStream::Plain(tcp) => tcp.set_nonblocking(true),
@@ -293,6 +370,14 @@ impl NetClient {
     /// Connect using a parsed `SeekGameResponse`.
     pub fn connect_seek_response(resp: &SeekGameResponse) -> Self {
         Self::connect(resp.ws_url())
+    }
+
+    /// Connect using a parsed `SeekGameResponse` and an account access token.
+    ///
+    /// The token rides in the `at=` query parameter, which is how the server learns the
+    /// account identity and can resume a previous player slot for this client.
+    pub fn connect_seek_response_with_token(resp: &SeekGameResponse, access_token: Option<&str>) -> Self {
+        Self::connect(resp.ws_url_with_token(access_token))
     }
 
     /// Queue a `ClientPacket` for transmission on the background thread.

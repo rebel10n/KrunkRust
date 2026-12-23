@@ -18,6 +18,7 @@ pub mod rawmouse;
 pub mod real_play;
 pub mod runner;
 pub mod rz;
+pub mod session_login;
 pub mod stall;
 pub mod update;
 pub mod url;

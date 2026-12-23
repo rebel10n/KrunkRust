@@ -8,6 +8,7 @@ pub mod r#match;
 pub mod matchmaker;
 pub mod protocol;
 pub mod session;
+pub mod session_cache;
 pub mod ws;
 
 pub use accounts::{AccountRecord, AccountStore, StoreError};
@@ -33,6 +34,9 @@ pub use session::{
     SessionClient, SessionConfig, SessionError, COOKIE_ACCESS_TOKEN, COOKIE_REFRESH_TOKEN,
     DEFAULT_API_BASE, DEFAULT_BETA_API_BASE, DEFAULT_BETA_GAPI_BASE, DEFAULT_CRUCIBLE_BASE,
     DEFAULT_GAPI_BASE, DEFAULT_STAGING_CRUCIBLE_BASE,
+};
+pub use session_cache::{
+    login_body, SessionCache, SessionCacheError, StoredCredential, DEFAULT_SESSION_FILE,
 };
 pub use ws::{
     ByteStream, NoTlsConnector, ParsedWsUrl, RustlsConnector, TlsConnector, WsClient, WsCloseCode,

@@ -21,7 +21,7 @@ use crate::sim::{
 };
 use kr_assets::map_loader::{official_map_index, official_map_stem, MapError};
 use kr_assets::tex_loader::native_assets_dir;
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 /// Per-connected-client outbound queue and metadata inside a [`Room`].
@@ -63,7 +63,39 @@ pub struct Room {
     /// `last_k_ms` = `new_sync`) for computing the real `span = new_sync - last_sync` (`krunker_link.c:3473`).
     prev_k_ms: Option<u64>,
     last_k_ms: Option<u64>,
+    /// Players that disconnected but are still resumable, keyed by their account identity.
+    /// A reconnecting client with the same identity is re-bound to the kept slot instead
+    /// of spawning a fresh player at a fresh spawn point.
+    resumable: HashMap<String, ResumablePlayer>,
+    /// Which account owns each connected socket, so a disconnect can keep the slot resumable.
+    client_accounts: HashMap<u32, String>,
+    /// Server-side ids of the sockets that were resumed into a kept player slot.
+    resumed_sids: HashSet<u32>,
+    /// Server-driven simulated players keeping the room alive.
+    sim_agents: Vec<crate::simbots::SimAgent>,
+    /// Whether the simulated players move and fight.
+    sim_active: bool,
 }
+
+/// A player slot kept alive across a disconnect so a reconnecting client resumes the
+/// match it left instead of restarting from a spawn point.
+#[derive(Debug, Clone)]
+pub struct ResumablePlayer {
+    /// FRVR account id the slot belongs to.
+    pub account_id: String,
+    /// Server-side player id.
+    pub sid: u32,
+    /// Wall-clock ms when the client disconnected.
+    pub disconnected_at_ms: u64,
+    /// The kept player state.
+    pub player: PlayerSim,
+}
+
+/// How long a disconnected player stays resumable.
+pub const RESUME_GRACE_MS: u64 = 120_000;
+
+/// Game id of the room that is always present and prewarmed with simulated players.
+pub const DEFAULT_LOBBY_GAME_ID: &str = "SSS:fyz64";
 
 impl Room {
     pub fn new(game_id: impl Into<String>, region: impl Into<String>, tick_rate: u32) -> Self {
@@ -126,7 +158,36 @@ impl Room {
             leaders_dirty: false,
             prev_k_ms: None,
             last_k_ms: None,
+            resumable: HashMap::new(),
+            client_accounts: HashMap::new(),
+            resumed_sids: HashSet::new(),
+            sim_agents: Vec::new(),
+            sim_active: true,
         }
+    }
+
+    /// Fill the room with server-driven simulated players so the map always has traffic.
+    ///
+    /// The simulated players are normal [`PlayerSim`] entries: they are replicated to
+    /// clients with the same `"0"` / `"k"` frames as human players and they score through
+    /// the same scoring path.
+    pub fn enable_simulated_players(&mut self, cfg: &crate::simbots::SimConfig) {
+        if cfg.count == 0 {
+            self.sim_agents.clear();
+            return;
+        }
+        let spawned = crate::simbots::spawn_simulated_players(cfg, &self.world, &self.weapon_table);
+        self.sim_agents = spawned.iter().map(|(_, agent)| agent.clone()).collect();
+        self.sim_active = cfg.active;
+        for (player, _) in spawned {
+            self.players.push(player);
+        }
+        eprintln!(
+            "kr-server: room {} prewarmed with {} simulated players (active={})",
+            self.game_id,
+            self.sim_agents.len(),
+            self.sim_active
+        );
     }
 
     pub fn player_count(&self) -> usize {
@@ -137,13 +198,32 @@ impl Room {
     /// 1. `io-init` `[socket_id]` (`0x00`)
     /// 2. `load` `[]` (`0x0F`) — waits for client C2S `["load"]` before sending `init`
     /// (`KrunkNative/client/src/net/krunker_link.c:3094-3101`).
+    ///
+    /// When `account_id` names a player that disconnected inside the resume grace window,
+    /// the old player slot is re-bound to the new socket: the client picks the match up
+    /// where it left off instead of spawning at a fresh spawn point.
     pub fn add_client(&mut self, client_key: Option<&str>) -> u32 {
+        self.add_client_with_account(client_key, None)
+    }
+
+    /// [`Room::add_client`] with an account identity, enabling resume across reconnects.
+    pub fn add_client_with_account(
+        &mut self,
+        client_key: Option<&str>,
+        account_id: Option<&str>,
+    ) -> u32 {
         let sid = self.next_sid;
         self.next_sid = self.next_sid.wrapping_add(1);
         let socket_id = client_key
             .filter(|s| !s.is_empty())
             .map(|s| s.to_string())
             .unwrap_or_else(|| format!("sock-{sid}"));
+
+        // Resume: rebind the kept player slot to this socket when the same account
+        // reconnects inside the grace window.
+        let resumed = account_id
+            .filter(|a| !a.is_empty())
+            .and_then(|a| self.resumable.remove(a));
 
         let now = now_ms();
         let mut outbound = VecDeque::new();
@@ -166,18 +246,111 @@ impl Room {
                 outbound,
             },
         );
+
+        if let Some(kept) = resumed {
+            // Move the kept player onto the new server-side id and drop the old socket.
+            let mut player = kept.player;
+            player.id = sid;
+            if let Some(idx) = self.players.iter().position(|p| p.id == kept.sid) {
+                self.players[idx] = player.clone();
+            } else {
+                self.players.push(player.clone());
+            }
+            self.replication.remove_player(kept.sid);
+            self.leaders_dirty = true;
+            eprintln!(
+                "kr-server: room {} resumed account {} into sid {sid} (was sid {})",
+                self.game_id, kept.account_id, kept.sid
+            );
+            // Drop the stale client slot for the old socket.
+            self.clients.remove(&kept.sid);
+            self.resumed_sids.insert(sid);
+        }
+
         sid
     }
 
+    /// Account identity currently bound to a socket, used to keep the player resumable.
+    pub fn account_for_client(&self, sid: u32) -> Option<&str> {
+        self.client_accounts.get(&sid).map(|s| s.as_str())
+    }
+
+    /// The player slot this socket was resumed into, if the socket resumed one.
+    ///
+    /// A resumed client needs this to learn its own position: the server keeps the slot
+    /// state, but the new socket has never been told where that slot is.
+    pub fn resumed_player(&self, sid: u32) -> Option<&PlayerSim> {
+        if !self.resumed_sids.contains(&sid) {
+            return None;
+        }
+        self.players.iter().find(|p| p.id == sid)
+    }
+
+    /// Remember which account owns a socket, so a later disconnect can keep the slot.
+    pub fn set_client_account(&mut self, sid: u32, account_id: Option<&str>) {
+        match account_id {
+            Some(a) if !a.is_empty() => {
+                self.client_accounts.insert(sid, a.to_string());
+            }
+            _ => {
+                self.client_accounts.remove(&sid);
+            }
+        }
+    }
+
     /// Remove a disconnected client and broadcast `"2"` (`REMOVE_PLAYER`).
+    ///
+    /// A player bound to an account is kept as resumable for [`RESUME_GRACE_MS`] instead of
+    /// being deleted, so a reconnecting client resumes the match it left.
     pub fn remove_client(&mut self, sid: u32) {
         self.clients.remove(&sid);
+        let account_id = self.client_accounts.remove(&sid);
         let was_player = self.players.iter().any(|p| p.id == sid);
-        self.players.retain(|p| p.id != sid);
-        self.replication.remove_player(sid);
+        let keep = match account_id.as_deref() {
+            Some(account) if was_player => {
+                if let Some(player) = self.players.iter().find(|p| p.id == sid).cloned() {
+                    self.resumable.insert(
+                        account.to_string(),
+                        ResumablePlayer {
+                            account_id: account.to_string(),
+                            sid,
+                            disconnected_at_ms: now_ms(),
+                            player,
+                        },
+                    );
+                    true
+                } else {
+                    false
+                }
+            }
+            _ => false,
+        };
+        if !keep {
+            self.players.retain(|p| p.id != sid);
+            self.replication.remove_player(sid);
+        }
         if was_player {
             self.leaders_dirty = true;
             self.broadcast(encode_remove_player(sid));
+        }
+    }
+
+    /// Drop resumable slots whose grace window has expired.
+    pub fn expire_resumable(&mut self) {
+        let now = now_ms();
+        let expired: Vec<String> = self
+            .resumable
+            .iter()
+            .filter(|(_, r)| now.saturating_sub(r.disconnected_at_ms) > RESUME_GRACE_MS)
+            .map(|(k, _)| k.clone())
+            .collect();
+        for account in expired {
+            if let Some(kept) = self.resumable.remove(&account) {
+                eprintln!(
+                    "kr-server: room {} resume window expired for account {} (sid {})",
+                    self.game_id, account, kept.sid
+                );
+            }
         }
     }
 
@@ -583,6 +756,12 @@ impl Room {
                     self.send_to(sid, encode_update_timer(sec, timer_state));
                     self.send_to(sid, encode_socket_ping());
                     self.send_to(sid, existing_frame);
+                    // A resumed client owns a kept player slot. The new socket has never
+                    // been told where that slot is, so send its state now. Without this the
+                    // client sits at the origin until the next EnterGame.
+                    if let Some(player) = self.resumed_player(sid) {
+                        self.send_to(sid, encode_sync_player_v27(player, 0));
+                    }
                     if !self.players.is_empty() {
                         let refs: Vec<&PlayerSim> = self.players.iter().collect();
                         self.send_to(sid, encode_update_leaders(&refs));
@@ -767,6 +946,19 @@ impl Room {
         self.scoring.mode_index = self.mode_index;
         self.tick_count = self.tick_count.wrapping_add(1);
         let now = now_ms();
+
+        // Advance the server-driven simulated players on the same authoritative path as
+        // human players, so the room always has traffic.
+        if self.sim_active && !self.sim_agents.is_empty() {
+            crate::simbots::step_simulated_players(
+                &mut self.sim_agents,
+                &mut self.players,
+                &self.world,
+                &self.weapon_table,
+                dt,
+            );
+            self.leaders_dirty = true;
+        }
 
         // Objectives run only in objective modes (shipped modes.c:92) while the match is active (game.c:1118).
         let rules = mode_rules_for(self.mode_index);
@@ -1062,16 +1254,28 @@ impl Room {
 
     /// Format this room as a `CONTRACT.json` `/game-list` JSON tuple:
     /// `["SSS:fyz64", "sss", players, maxPlayers, {"c":0,"m":0,"g":0,"cm":0,"i":"Burg","v":"..."}, 0]`
+    ///
+    /// The player count is the number of human players. The server-driven simulated
+    /// players are not advertised: they keep the lobby alive for a client that is
+    /// already in it, they do not represent a match slot a real player can take.
     pub fn to_game_list_json(&self, data_query_v: &str) -> String {
         format!(
             r#"["{}","{}",{},{},{{"c":0,"m":0,"g":0,"cm":0,"i":"{}","v":"{}"}},0]"#,
             self.game_id,
             self.region,
-            self.players.len(),
+            self.human_player_count(),
             self.max_players,
             self.world.map_name,
             data_query_v
         )
+    }
+
+    /// The number of human players in the room, ignoring the simulated ones.
+    pub fn human_player_count(&self) -> usize {
+        self.players
+            .iter()
+            .filter(|p| !crate::simbots::is_simulated_player(p))
+            .count()
     }
 }
 
@@ -1087,8 +1291,8 @@ impl RoomManager {
         let region = default_region.into();
         let mut rooms = HashMap::new();
         rooms.insert(
-            "SSS:fyz64".to_string(),
-            Room::new("SSS:fyz64", region.clone(), tick_rate),
+            DEFAULT_LOBBY_GAME_ID.to_string(),
+            Room::new(DEFAULT_LOBBY_GAME_ID, region.clone(), tick_rate),
         );
         Self {
             default_region: region,
@@ -1137,11 +1341,24 @@ impl RoomManager {
     pub fn tick_all(&mut self, dt: f64) {
         for room in self.rooms.values_mut() {
             room.tick(dt);
+            room.expire_resumable();
         }
     }
 
+    /// Prewarm the default lobby room with server-driven simulated players so the map
+    /// has traffic before the first human connects.
+    pub fn prewarm_lobby(&mut self, cfg: &crate::simbots::SimConfig) {
+        let room = self.rooms.entry(DEFAULT_LOBBY_GAME_ID.to_string()).or_insert_with(|| {
+            Room::new(DEFAULT_LOBBY_GAME_ID, self.default_region.clone(), self.tick_rate)
+        });
+        room.enable_simulated_players(cfg);
+    }
+
+    /// The number of human players across all rooms. The server-driven simulated players
+    /// are not counted: they are server-side filler, not players a client can take a slot
+    /// from.
     pub fn total_players(&self) -> usize {
-        self.rooms.values().map(|r| r.player_count()).sum()
+        self.rooms.values().map(|r| r.human_player_count()).sum()
     }
 
     pub fn game_list_json(&self, data_query_v: &str) -> String {
