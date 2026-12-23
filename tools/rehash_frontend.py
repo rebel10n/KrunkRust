@@ -33,6 +33,7 @@ KR_FILES_RE = re.compile(
 # Processed in strict dependency order so downstream hashes include updated
 # upstream filenames. (logical_key, is_text)
 MUTABLE_ASSETS: List[Tuple[str, bool]] = [
+    ("frvr-config.js", True),
     ("glcache.js", True),
     ("netguard.js", True),
     ("pkg-gl/kr_app.js", True),

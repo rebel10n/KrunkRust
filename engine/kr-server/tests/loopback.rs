@@ -284,8 +284,8 @@ fn loopback_handshake_snapshot_input_and_hit_registration() {
     });
     let moved_z = sync_after_move[0].as_array().unwrap()[4].as_f64().unwrap();
     assert!(
-        moved_z < initial_z - 0.5,
-        "expected player to move forward along -Z: initial={initial_z}, moved={moved_z}"
+        moved_z < initial_z - 0.3,
+        "expected player to move forward along -Z (dt clamped to v10 dltMx=33ms): initial={initial_z}, moved={moved_z}"
     );
 
     // Also verify UPDATE_PLAYERS ("k", stride 13) arrives from tick loop
@@ -1366,7 +1366,7 @@ fn wire_byte_exactness_all_s2c_commands() {
             assert_eq!(st.len(), SYNC_PLAYER_MIN_FIELDS);
             assert!(matches!(st[23], MpValue::Nil), "l[23] grapple must be nil");
             assert_eq!(st[13].as_u64(), Some(0)); // onWall numeric 0..4
-            assert_eq!(st[15].as_f64(), Some(1.0)); // aimVal hip=1.0
+            assert_eq!(st[15].as_f64(), Some(0.0)); // aimVal wire hip=0.0 (ADS=1.0)
         }
 
         eprintln!("WIRE_HEX[{tag}] ({}B): {}", raw.len(), to_hex(raw));

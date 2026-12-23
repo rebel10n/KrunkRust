@@ -487,8 +487,8 @@ fn sync_player_encodes_velocity_in_units_per_ms_and_throttles_to_1hz() {
     let expected_vel_z_u_per_ms = -(kr_server::sim::GROUND_ACCEL
         * kr_server::sim::class_speed_mlt(1)
         * 0.95 // Sniper Rifle spdMlt
-        * 0.05
-        * kr_server::sim::GROUND_DECEL.powf(50.0))
+        * 0.033 // v10 dltMx clamp (33 ms)
+        * kr_server::sim::GROUND_DECEL.powf(33.0))
         / 1000.0;
     assert!(
         (vel_z - expected_vel_z_u_per_ms).abs() < 1e-6,
