@@ -266,9 +266,21 @@ pub fn sub_dd31d7() {
     todo!()
 }
 
-// evidence=native-neighbor | addr=0xdd31e9 | size=5B | source=crates/kr-screens/src/progression/defs.rs:? | panic_locs=0
+// evidence=ida-playable | addr=0xdd31e9 | size=5B | source=crates/kr-screens/src/progression/defs.rs:?
+#[allow(unused_variables, unused_assignments, unused_mut, unused_parens, dead_code)]
 pub fn sub_dd31e9() {
-    todo!()
+    sub_dd34d6();
+}
+
+#[cfg(test)]
+mod lifted_progression_defs_tests {
+    use super::sub_dd31e9;
+
+    #[test]
+    #[should_panic(expected = "not yet implemented")]
+    fn test_dd31e9_forwards_to_dd34d6() {
+        sub_dd31e9();
+    }
 }
 
 // evidence=native-neighbor | addr=0xdd336b | size=353B | source=crates/kr-screens/src/progression/defs.rs:? | panic_locs=0

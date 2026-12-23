@@ -35,6 +35,11 @@ fn main() {
         ..ServerConfig::default()
     };
 
+    let mut bot_weights_path: Option<String> = env::var("KR_BOT_WEIGHTS")
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
+
     let mut args = env::args().skip(1);
     while let Some(arg) = args.next() {
         match arg.as_str() {
@@ -85,16 +90,30 @@ fn main() {
                     cfg.session_file = Some(v);
                 }
             }
+            "--bot-weights" => {
+                if let Some(v) = args.next() {
+                    bot_weights_path = Some(v);
+                }
+            }
             "--help" | "-h" => {
                 println!(
                     "kr-server [--bind HOST:PORT] [--public-host HOST] [--public-port PORT] \
                      [--region REGION] [--tick-rate HZ] [--strict-ahnum] \
-                     [--lobby-bots N] [--no-lobby-bots] [--session-file PATH]"
+                     [--lobby-bots N] [--no-lobby-bots] [--session-file PATH] \
+                     [--bot-weights PATH]"
                 );
                 return;
             }
             _ => {}
         }
+    }
+
+    if let Some(ref weights_path) = bot_weights_path {
+        if let Err(e) = kr_server::init_global_policy_from_path(weights_path) {
+            eprintln!("kr-server failed to load bot weights {weights_path}: {e}");
+            std::process::exit(1);
+        }
+        println!("kr-server loaded bot weights from {weights_path}");
     }
 
     let server = match KrServer::spawn(cfg.clone()) {

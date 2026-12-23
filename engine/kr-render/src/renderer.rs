@@ -28575,143 +28575,93 @@ pub fn sub_c26570(a1: i64, a2: i64) -> i64 {
     0_i64
 }
 
+#[inline]
+fn panic_clamp_min_max(min_val: f32, max_val: f32) -> ! {
+    panic!("invalid clamp bounds: min={min_val} max={max_val}");
+}
+
+#[inline]
+fn fminf(a: f32, b: f32) -> f32 {
+    a.min(b)
+}
+
+#[inline]
+fn fmaxf(a: f32, b: f32) -> f32 {
+    a.max(b)
+}
+
 // evidence=retdec-exact | addr=0xc2a480 | size=392B | source=crates/kr-render/src/renderer.rs:349
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens)]
-pub fn sub_c2a480(a1: i64, a2: i64, a3: u64) -> i64 {
-    let mut result: i64 = 0_i64;
-    let mut v1: u32 = 0_u32;
-    let mut v10: i64 = 0_i64;
-    let mut v11: i64 = 0_i64;
-    let mut v12: i128 = 0_i128;
-    let mut v13: i64 = 0_i64;
-    let mut v14: i64 = 0_i64;
-    let mut v15: i128 = 0_i128;
-    let mut v16: i32 = 0_i32;
-    let mut v17: i64 = 0_i64;
-    let mut v18: i128 = 0_i128;
-    let mut v19: i128 = 0_i128;
-    let mut v2: i8 = 0_i8;
-    let mut v20: i128 = 0_i128;
-    let mut v21: i128 = 0_i128;
-    let mut v22: i128 = 0_i128;
-    let mut v23: i128 = 0_i128;
-    let mut v24: i128 = 0_i128;
-    let mut v25: i128 = 0_i128;
-    let mut v26: i128 = 0_i128;
-    let mut v27: i128 = 0_i128;
-    let mut v28: i128 = 0_i128;
-    let mut v29: i128 = 0_i128;
-    let mut v3: i64 = 0_i64;
-    let mut v30: i128 = 0_i128;
-    let mut v31: i128 = 0_i128;
-    let mut v4: u64 = 0_u64;
-    let mut v5: i64 = 0_i64;
-    let mut v6: i64 = 0_i64;
-    let mut v7: i64 = 0_i64;
-    let mut v8: i64 = 0_i64;
-    let mut v9: i32 = 0_i32;
-    #[derive(Copy, Clone)]
-    enum CfgBlock {
-        Entry,
-        Labc2a530,
-        Labc2a521,
+#[allow(unused_variables, unused_assignments, unused_mut)]
+pub unsafe fn sub_c2a480(
+    a1: *const u8,
+    a2: *const i32,
+    a3: i8,
+    mut a4: f32,
+    a5: f32,
+    _a6: u64,
+    a7: u64,
+    a8: u64,
+) -> *mut u8 {
+    use self::panic_clamp_min_max as sub_1724b0;
+    use self::panic_scene_dead_ren as sub_172730;
+    use self::panic_scene_oob_ren as sub_172658;
+
+    let v9 = *(a1.add(11380) as *const u32) as u64;
+    let mut v10: u64 = 0;
+    if *(a1.add(11376)) != 0 {
+        v10 = v9;
     }
-    let mut _block = CfgBlock::Entry;
-    let mut _steps: u32 = 0;
-    loop {
-        _steps = _steps.wrapping_add(1);
-        if _steps > 100_000 { break; }
-        match _block {
-            CfgBlock::Entry => {
-                v1 = (0_i64 as u32);
-                v2 = (0_i64 as i8);
-                v3 = 0_i64;
-                v4 = (0_i64 as u64);
-                if ((v4 as i64) <= v3) {
-                    v5 = (v4 as i64);
-                    panic!("index out of bounds");
-                }
-                v7 = 0_i64;
-                result = 0_i64;
-                if (0_i64 == -1_i64) {
-                    panic!("runtime panic");
-                    v8 = 0_i64;
-                    v5 = v7;
-                    panic!("index out of bounds");
-                }
-                v9 = (a2 as i32);
-                v10 = (result.wrapping_add(260_i64));
-                v11 = (result.wrapping_add(276_i64));
-                v12 = (0_i64 as i128);
-                // field: Frame::cam_pos ([f32; 4] @ +256)
-                v13 = (result.wrapping_add(256_i64));
-                v14 = (result.wrapping_add(280_i64));
-                v15 = (0_i64 as i128);
-                if (0_i64 == 0_i64) {
-                    v22 = (0_i64 as i128);
-                    v23 = (0_i64 as i128);
-                    v18 = ((v23 as i64) as i128);
-                    v20 = ((v22 as i64) as i128);
-                    v19 = ((v23 as i64) as i128);
-                    v21 = ((v22 as i64) as i128);
-                    v16 = (1065353216_i64 as i32);
-                    v17 = 4575657222473777152_i64;
-                    if ((v9 as i64) != 1_i64) {
-                        { _block = CfgBlock::Labc2a530; continue; }
-                    } else {
-                        { _block = CfgBlock::Labc2a521; continue; }
-                    }
-                } else {
-                    v18 = ((v15 as i64) as i128);
-                    v20 = ((v12 as i64) as i128);
-                    v19 = ((v15 as i64) as i128);
-                    v21 = ((v12 as i64) as i128);
-                    v16 = (0_i64 as i32);
-                    v17 = 0_i64;
-                    if ((v9 as i64) == 1_i64) {
-                        { _block = CfgBlock::Labc2a521; continue; }
-                    } else {
-                        { _block = CfgBlock::Labc2a530; continue; }
-                    }
-                }
-                _block = CfgBlock::Labc2a530;
-                continue;
-            }
-            CfgBlock::Labc2a530 => {
-                v24 = ((v21 as i64) as i128);
-                v25 = ((v19 as i64) as i128);
-                v27 = (0_i64 as i128);
-                if (({ let _d = 2_i64; if _d == 0 { 0_i64 } else { (a3 as i64).wrapping_rem(_d) } }) == 0_i64) {
-                    v30 = (0_i64 as i128);
-                    // __asm_ucomiss(v30, __asm_xorps(v24, v24));
-                    v29 = ((v30 as i64) as i128);
-                    v28 = (0_i64 as i128);
-                } else {
-                    // __asm_ucomiss(v27, __asm_xorps(v24, v24));
-                    v29 = ((v27 as i64) as i128);
-                }
-                v31 = (0_i64 as i128);
-                // *(int32_t *)v13 = 1;
-                // *(int32_t *)(result + 268) = v16;
-                // *(int64_t *)v10 = v17;
-                // field: Frame::fog_color ([f32; 4] @ +272) | *(int32_t *)(result + 272) = (int32_t)__asm_movss_94(v31);
-                // *v11 = (int32_t)__asm_movss_94(v29);
-                // *v14 = (int32_t)__asm_movss_94(v28);
-                return result;
-                _block = CfgBlock::Labc2a521;
-                continue;
-            }
-            CfgBlock::Labc2a521 => {
-                v19 = ((v18 as i64) as i128);
-                v21 = ((v20 as i64) as i128);
-                v16 = (0_i64 as i32);
-                v17 = 0_i64;
-                { _block = CfgBlock::Labc2a530; continue; }
-                break;
-            }
+    if *(a1.add(11264) as *const u64) <= v10 {
+        sub_172658(v10, *(a1.add(11264) as *const u64), 0x31BFD68);
+    }
+    let v11 = *(a1.add(11256) as *const *mut u8);
+    let v12 = 296 * v10;
+    if *(v11.add((296 * v10) as usize) as *const i64) == -1 {
+        sub_172730(b"Scene".as_ptr(), 5, 0x31BFD80, v12, a7, a8);
+    }
+    let result = v11.add(v12 as usize);
+    let v14 = result.add(260) as *mut i64;
+    let mut v15 = *(result.add(276) as *const f32);
+    let mut v16 = *(result.add(280) as *const f32);
+    let mut v18: i64 = 0x3F8000003F800000;
+    let mut v19: i32 = 1065353216;
+    if (*(result.add(256)) & 1) == 0 {
+        v15 = 15000.0;
+        v16 = 15000.0;
+        if *a2 == 1 {
+            v19 = *((a2 as *const u8).add(12) as *const i32);
+            v18 = core::ptr::read_unaligned((a2 as *const u8).add(4) as *const i64);
+        }
+    } else {
+        v19 = *(result.add(268) as *const i32);
+        v18 = core::ptr::read_unaligned(v14);
+        if *a2 == 1 {
+            v19 = *((a2 as *const u8).add(12) as *const i32);
+            v18 = core::ptr::read_unaligned((a2 as *const u8).add(4) as *const i64);
         }
     }
-    0_i64
+    let v17 = if (a3 & 1) != 0 {
+        if a4 < 0.0 {
+            sub_1724b0(0.0, a4);
+        }
+        a4
+    } else {
+        if v15 < 0.0 {
+            sub_1724b0(0.0, v15);
+        }
+        v15
+    };
+    if (a3 & 1) == 0 {
+        a4 = v16;
+    }
+    *(result.add(256) as *mut i32) = 1;
+    *(result.add(268) as *mut i32) = v19;
+    core::ptr::write_unaligned(v14, v18);
+    let clamped = fminf(v17, fmaxf(0.0, a5));
+    *(result.add(272) as *mut f32) = clamped;
+    *(result.add(276) as *mut f32) = v17;
+    *(result.add(280) as *mut f32) = a4;
+    result
 }
 
 // evidence=retdec-exact | addr=0xc2a610 | size=255B | source=crates/kr-render/src/renderer.rs:349
@@ -84250,4 +84200,34 @@ pub fn sub_c9a400() {
 // evidence=native-neighbor | addr=0xcc43d0 | size=622B | source=crates/kr-render/src/renderer.rs:? | panic_locs=0
 pub fn sub_cc43d0() {
     todo!()
+}
+
+#[cfg(test)]
+mod renderer_lifted_batch_tests {
+    use super::*;
+
+    #[test]
+    fn test_c2a480_set_scene_fog() {
+        let mut world = [0u8; 296];
+        let mut host = vec![0u8; 11392];
+        let mut color_opt = [0u8; 16];
+        unsafe {
+            *(color_opt.as_mut_ptr() as *mut i32) = 1;
+            *(color_opt.as_mut_ptr().add(4) as *mut f32) = 0.25;
+            *(color_opt.as_mut_ptr().add(8) as *mut f32) = 0.5;
+            *(color_opt.as_mut_ptr().add(12) as *mut f32) = 0.75;
+
+            *(host.as_mut_ptr().add(11256) as *mut *mut u8) = world.as_mut_ptr();
+            *(host.as_mut_ptr().add(11264) as *mut u64) = 1;
+            let res = sub_c2a480(host.as_ptr(), color_opt.as_ptr() as *const i32, 1, 100.0, 25.0, 0, 0, 0);
+            assert_eq!(res, world.as_mut_ptr());
+            assert_eq!(*(world.as_ptr().add(256) as *const i32), 1);
+            assert_eq!(*(world.as_ptr().add(260) as *const f32), 0.25);
+            assert_eq!(*(world.as_ptr().add(264) as *const f32), 0.5);
+            assert_eq!(*(world.as_ptr().add(268) as *const f32), 0.75);
+            assert_eq!(*(world.as_ptr().add(272) as *const f32), 25.0);
+            assert_eq!(*(world.as_ptr().add(276) as *const f32), 100.0);
+            assert_eq!(*(world.as_ptr().add(280) as *const f32), 100.0);
+        }
+    }
 }

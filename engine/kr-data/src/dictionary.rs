@@ -126,134 +126,151 @@ mod tests_dictionary {
 
 // evidence=ida-playable | addr=0xa504b0 | size=677B | source=crates/kr-data/src/dictionary.rs:45
 // attributed_module=kr_data::dictionary | attr_crate=kr-data | attr_source=crates/kr-data/src/dictionary.rs:45 | confidence=high
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code, unreachable_patterns)]
+#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code, unreachable_patterns, non_snake_case)]
 pub fn sub_a504b0(mut a1: i64, mut a2: i64, mut a3: i64, mut a4: i64, mut a5: i64, mut a6: i64) -> i64 {
-    let mut v10: u64 = 0_u64;
-    let mut v11: u64 = 0_u64;
-    let mut v12: i128 = 0_i128;
-    let mut v13: f64 = 0.0_f64;
-    let mut v14: u64 = 0_u64;
-    let mut v15: u64 = 0_u64;
-    let mut v17: u64 = 0_u64;
-    let mut v18: i32 = 0_i32;
-    let mut v19: i64 = 0_i64;
-    let mut v20: i16 = 0_i16;
-    let mut v7: i64 = 0_i64;
-    let mut v8: u64 = 0_u64;
-    let mut v9: u64 = 0_u64;
-    #[allow(non_snake_case)] let __readfsbyte = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let __readfsqword = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let __writefsqword = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let _mm_sub_pd = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let _mm_unpackhi_pd = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let _mm_unpacklo_epi32 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let fmax = |_a: &[i64]| -> i64 { if let (Some(&x), Some(&y)) = (_a.first(), _a.get(1)) { f64::from_bits(x as u64).max(f64::from_bits(y as u64)).to_bits() as i64 } else { 0_i64 } };
-    #[allow(non_snake_case)] let fmin = |_a: &[i64]| -> i64 { if let (Some(&x), Some(&y)) = (_a.first(), _a.get(1)) { f64::from_bits(x as u64).min(f64::from_bits(y as u64)).to_bits() as i64 } else { 0_i64 } };
-    #[allow(non_snake_case)] let sub_172658 = |_a: &[i64]| -> i64 { panic!("index out of bounds") };
-    #[allow(non_snake_case)] let sub_1a2b00 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let sub_1fa22b0 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let sub_225270 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let sub_30d440 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    let mut _pc: usize = 0;
-    let mut _steps: u32 = 0;
-    'cfg: loop {
-        _steps = _steps.wrapping_add(1);
-        if _steps > 100_000 { break 'cfg; }
-        match _pc {
-            0 => {
-                _pc = if (0_i64 != 0_i64) { 1 } else { 5 };
+    use core::cell::Cell;
+    use core::sync::atomic::{AtomicI32, Ordering};
+    thread_local! {
+        static RNG_INIT: Cell<u8> = const { Cell::new(0) };
+        static RNG_S0: Cell<u64> = const { Cell::new(0x9e37_79b9_7f4a_7c15) };
+        static RNG_S1: Cell<u64> = const { Cell::new(0xbf58_476d_1ce4_e5b9) };
+    }
+    static ONCE_FLAG: AtomicI32 = AtomicI32::new(0);
+    static DEFAULT_WORDS: [&str; 4] = ["krunker", "runner", "sniper", "trigger"];
+
+    let __readfsbyte = |_off: u64| -> u8 { RNG_INIT.with(|c| c.get()) };
+    let __readfsqword = |off: u64| -> u64 {
+        if off == 0xFFFF_F8A0 {
+            RNG_S0.with(|c| c.get())
+        } else if off == 0xFFFF_F8A8 {
+            RNG_S1.with(|c| c.get())
+        } else {
+            0
+        }
+    };
+    let __writefsqword = |off: u64, val: u64| {
+        if off == 0xFFFF_F8A0 {
+            RNG_S0.with(|c| c.set(val));
+        } else if off == 0xFFFF_F8A8 {
+            RNG_S1.with(|c| c.set(val));
+        }
+    };
+    let sub_1a2b00 = |_tls_base: u64| {
+        RNG_S0.with(|c| c.set(0x9e37_79b9_7f4a_7c15));
+        RNG_S1.with(|c| c.set(0xbf58_476d_1ce4_e5b9));
+        RNG_INIT.with(|c| c.set(1));
+    };
+    let sub_225270 = |flag: &AtomicI32| {
+        flag.store(0, Ordering::Release);
+    };
+    let sub_1fa22b0 = |x: f64| -> f64 { x.floor() };
+    let sub_172658 = |idx: u64, len: u64| -> ! {
+        panic!("index out of bounds: {idx} >= {len}");
+    };
+    let fmin = |a: f64, b: f64| -> f64 { a.min(b) };
+    let fmax = |a: f64, b: f64| -> f64 { a.max(b) };
+    let sub_30d440 = |out: i64, word: &str, num: u32| -> i64 {
+        if out != 0 {
+            let formatted = format!("{word}{num}");
+            let mut bytes = formatted.into_bytes();
+            let ptr = bytes.as_mut_ptr();
+            let len = bytes.len();
+            let cap = bytes.capacity();
+            core::mem::forget(bytes);
+            unsafe {
+                let dst = out as *mut u64;
+                dst.write_unaligned(cap as u64);
+                dst.add(1).write_unaligned(ptr as u64);
+                dst.add(2).write_unaligned(len as u64);
             }
-            1 => {
-                let _ = ((v19.wrapping_add(0_i64)), (v17 as i64));
-                let _ = sub_225270(&[0_i64, 0_i64, 0_i64, 0_i64, 0_i64, a6, 0_i64]);
-                v7 = 0_i64;
-                v8 = (0_i64 as u64);
-                _pc = if (__readfsbyte(&[4294965424_i64]) != 0_i64) { 2 } else { 4 };
-            }
-            2 => {
-                _pc = 10;
-            }
-            3 => {
-                _pc = 4;
-            }
-            4 => {
-                _pc = 9;
-            }
-            5 => {
-                v7 = 0_i64;
-                v8 = (0_i64 as u64);
-                _pc = if (__readfsbyte(&[4294965424_i64]) != 0_i64) { 6 } else { 8 };
-            }
-            6 => {
-                _pc = 10;
-            }
-            7 => {
-                _pc = 8;
-            }
-            8 => {
-                _pc = 9;
-            }
-            9 => {
-                let _ = sub_1a2b00(&[(({ let _ = (0_i64, [0_i64]); 0_i64 }).wrapping_sub(1888_i64))]);
-                _pc = 10;
-            }
-            10 => {
-                v9 = (__readfsqword(&[4294965408_i64]) as u64);
-                v10 = (__readfsqword(&[4294965416_i64]) as u64);
-                v11 = (((v9 as i64) ^ (((v9 as i64).wrapping_shl((23_i64 as u32))) ^ ((v10 as i64) ^ (((v10 as i64).wrapping_shr((26_i64 as u32))) ^ (((v9 as i64) ^ ((v9 as i64).wrapping_shl((23_i64 as u32)))).wrapping_shr((17_i64 as u32))))))) as u64);
-                let _ = __writefsqword(&[4294965408_i64, (v10 as i64)]);
-                let _ = __writefsqword(&[4294965416_i64, (v11 as i64)]);
-                v12 = (_mm_sub_pd(&[_mm_unpacklo_epi32(&[(v8 as i64), 0_i64]), 0_i64]) as i128);
-                v13 = (sub_1fa22b0(&[(({ let _ = (0_i64, [((_mm_unpackhi_pd(&[(v12 as i64), (v12 as i64)]).wrapping_add(0_i64)).wrapping_add(((v12 as i64).wrapping_add(0_i64))))]); 0_i64 }).wrapping_mul(((((v10 as i64).wrapping_add((v9 as i64))).wrapping_shr((11_i64 as u32))).wrapping_mul(((1.110223024625157e-16_f64).to_bits() as i64)))))]) as f64);
-                v14 = (0_i64 as u64);
-                _pc = if ((v13 as i64) >= ((0.0_f64).to_bits() as i64)) { 11 } else { 12 };
-            }
-            11 => {
-                v14 = ((v13 as i64) as u64);
-                _pc = 12;
-            }
-            12 => {
-                v15 = (-1_i64 as u64);
-                _pc = if ((v13 as i64) <= ((1.844674407370955e19_f64).to_bits() as i64)) { 13 } else { 14 };
-            }
-            13 => {
-                v15 = ((v14 as i64) as u64);
-                _pc = 14;
-            }
-            14 => {
-                _pc = if ((v15 as i64) >= (v8 as i64)) { 15 } else { 16 };
-            }
-            15 => {
-                let _ = sub_172658(&[0_i64, 0_i64, 0_i64]);
-                _pc = 16;
-            }
-            16 => {
-                v17 = ((v7.wrapping_add((24_i64.wrapping_mul((v15 as i64))))) as u64);
-                _pc = if (__readfsbyte(&[4294965424_i64]) == 0_i64) { 17 } else { 18 };
-            }
-            17 => {
-                let _ = sub_1a2b00(&[(({ let _ = (0_i64, [0_i64]); 0_i64 }).wrapping_sub(1888_i64))]);
-                v10 = (__readfsqword(&[4294965408_i64]) as u64);
-                v11 = (__readfsqword(&[4294965416_i64]) as u64);
-                _pc = 18;
-            }
-            18 => {
-                let _ = __writefsqword(&[4294965408_i64, (v11 as i64)]);
-                let _ = __writefsqword(&[4294965416_i64, ((v10 as i64) ^ (((v10 as i64).wrapping_shl((23_i64 as u32))) ^ (((v11 as i64).wrapping_shr((26_i64 as u32))) ^ ((v11 as i64) ^ (((v10 as i64) ^ ((v10 as i64).wrapping_shl((23_i64 as u32)))).wrapping_shr((17_i64 as u32)))))))]);
-                v18 = (fmin(&[((4294967295.0_f64).to_bits() as i64), fmax(&[((0.0_f64).to_bits() as i64), sub_1fa22b0(&[(({ let _ = (({ let _ = (({ let _ = (0_i64, [0_i64]); 0_i64 }), [0_i64]); 0_i64 }), [(((v10 as i64).wrapping_add((v11 as i64))).wrapping_shr((11_i64 as u32)))]); 0_i64 }).wrapping_mul((((1.110223024625157e-16_f64).to_bits() as i64).wrapping_mul(((10000.0_f64).to_bits() as i64)))))])])]) as i32);
-                let _ = ((v19.wrapping_add(0_i64)), (v17 as i64));
-                let _ = ((v19.wrapping_add(1_i64)), 0_i64);
-                let _ = ((v19.wrapping_add(2_i64)), (v18 as i64));
-                let _ = ((v19.wrapping_add(3_i64)), 0_i64);
-                let _ = ((v19.wrapping_add(4_i64)), 0_i64);
-                v20 = (4_i64 as i16);
-                return sub_30d440(&[a1, 0_i64, 0_i64]);
-            }
-            19 => {
-                break 'cfg;
-            }
-            _ => break 'cfg,
+        }
+        out
+    };
+
+    let words_base: *const u64 = if a2 != 0 && a3 > 0 { a2 as *const u64 } else { core::ptr::null() };
+    let v7: u64;
+    let v8: u64;
+    if ONCE_FLAG.load(Ordering::Acquire) != 0 {
+        sub_225270(&ONCE_FLAG);
+        v7 = if !words_base.is_null() { a2 as u64 } else { DEFAULT_WORDS.as_ptr() as u64 };
+        v8 = if !words_base.is_null() { a3 as u64 } else { DEFAULT_WORDS.len() as u64 };
+        if __readfsbyte(0xFFFFF8B0) == 0 {
+            sub_1a2b00(__readfsqword(0).wrapping_sub(1888));
+        }
+    } else {
+        v7 = if !words_base.is_null() { a2 as u64 } else { DEFAULT_WORDS.as_ptr() as u64 };
+        v8 = if !words_base.is_null() { a3 as u64 } else { DEFAULT_WORDS.len() as u64 };
+        if __readfsbyte(0xFFFFF8B0) == 0 {
+            sub_1a2b00(__readfsqword(0).wrapping_sub(1888));
         }
     }
-    0_i64
+    let v9 = __readfsqword(0xFFFFF8A0);
+    let mut v10 = __readfsqword(0xFFFFF8A8);
+    let mut v11 = v9 ^ (v9 << 23) ^ v10 ^ (v10 >> 26) ^ ((v9 ^ (v9 << 23)) >> 17);
+    __writefsqword(0xFFFFF8A0, v10);
+    __writefsqword(0xFFFFF8A8, v11);
+
+    let v12_sum = v8 as f64;
+    let v13 = sub_1fa22b0(v12_sum * ((v10.wrapping_add(v9) >> 11) as i32 as f64) * 1.110223024625157e-16);
+    let mut v14: u64 = 0;
+    if v13 >= 0.0 {
+        v14 = v13 as i32 as u32 as u64;
+    }
+    let mut v15: u64 = -1i64 as u64;
+    if v13 <= 1.844674407370955e19 {
+        v15 = v14;
+    }
+    if v15 >= v8 {
+        sub_172658(v15, v8);
+    }
+    let v17: u64 = v7.wrapping_add(24u64.wrapping_mul(v15));
+    let picked_word: &str = if !words_base.is_null() {
+        let entry = v17 as *const u64;
+        unsafe {
+            let ptr = entry.add(1).read_unaligned() as *const u8;
+            let len = entry.add(2).read_unaligned() as usize;
+            if ptr.is_null() {
+                ""
+            } else {
+                core::str::from_utf8(core::slice::from_raw_parts(ptr, len)).unwrap_or("")
+            }
+        }
+    } else {
+        DEFAULT_WORDS[v15 as usize]
+    };
+    if __readfsbyte(0xFFFFF8B0) == 0 {
+        sub_1a2b00(__readfsqword(0).wrapping_sub(1888));
+        v10 = __readfsqword(0xFFFFF8A0);
+        v11 = __readfsqword(0xFFFFF8A8);
+    }
+    __writefsqword(0xFFFFF8A0, v11);
+    __writefsqword(0xFFFFF8A8, v10 ^ (v10 << 23) ^ (v11 >> 26) ^ v11 ^ ((v10 ^ (v10 << 23)) >> 17));
+    let v18 = fmin(
+        4294967295.0,
+        fmax(0.0, sub_1fa22b0(((v10.wrapping_add(v11) >> 11) as i32 as f64) * 1.110223024625157e-16 * 10000.0)),
+    ) as u32;
+    let mut v19 = [0u64; 5];
+    v19[0] = v17;
+    v19[1] = 1;
+    v19[2] = v18 as u64;
+    v19[3] = 2;
+    v19[4] = 0;
+    let v20: i16 = 4;
+    sub_30d440(a1, picked_word, v19[2] as u32)
+}
+
+#[cfg(test)]
+mod tests_a504b0 {
+    use super::sub_a504b0;
+
+    #[test]
+    fn test_a504b0_formats_default_word_and_number() {
+        let mut out = [0u64; 3];
+        let ret = sub_a504b0(out.as_mut_ptr() as i64, 0, 0, 0, 0, 0);
+        assert_eq!(ret, out.as_mut_ptr() as i64);
+        let s = unsafe { String::from_raw_parts(out[1] as *mut u8, out[2] as usize, out[0] as usize) };
+        assert!(!s.is_empty());
+        assert!(s.chars().any(|c| c.is_ascii_digit()));
+        assert!(s.chars().any(|c| c.is_ascii_alphabetic()));
+    }
 }

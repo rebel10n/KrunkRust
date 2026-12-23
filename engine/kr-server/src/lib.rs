@@ -6,6 +6,7 @@
 //! simulation (`0xfe3030`, `0xff6c60`, `0xff7ef0`, `0xff8e80`, `0xfd60f0`, `0x1002680`,
 //! `0x100aa70`, `0x1010e10`, `0x1036050`, `0x10416b0`, `0x10566d0`).
 
+pub mod bot_nn;
 pub mod listener;
 pub mod protocol;
 pub mod replication;
@@ -14,6 +15,11 @@ pub mod scoring;
 pub mod session;
 pub mod sim;
 pub mod simbots;
+
+pub use bot_nn::{
+    global_policy, init_global_policy_from_path, BotAction, BotObservation, BotPolicyNet,
+    DemoRecorder, ACT_DIM, HIDDEN1, HIDDEN2, OBS_DIM,
+};
 
 pub use listener::{
     generate_validation_token, KrServer, NoTlsAcceptor, ServerConfig, ServerStream, TlsAcceptor,

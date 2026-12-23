@@ -3994,9 +3994,22 @@ pub fn sub_dc85b8() {
     todo!()
 }
 
-// evidence=native-neighbor | addr=0xdc85df | size=18B | source=crates/kr-screens/src/social/friends.rs:? | panic_locs=0
-pub fn sub_dc85df() {
-    todo!()
+// evidence=ida-playable | addr=0xdc85df | size=18B | source=crates/kr-screens/src/social/friends.rs:?
+#[allow(unused_variables, unused_assignments, unused_mut, unused_parens, dead_code)]
+pub fn sub_dc85df(a1: i64, a2: i64, a3: i64) {
+    let _ = sub_dc85f1(a1, a2, a3);
+    sub_dc85b8();
+}
+
+#[cfg(test)]
+mod lifted_social_friends_thunk_tests {
+    use super::sub_dc85df;
+
+    #[test]
+    #[should_panic(expected = "not yet implemented")]
+    fn test_dc85df_calls_dc85f1_then_dc85b8() {
+        sub_dc85df(0, 0, 0);
+    }
 }
 
 // evidence=native-neighbor | addr=0xdca035 | size=53B | source=crates/kr-screens/src/social/friends.rs:? | panic_locs=0

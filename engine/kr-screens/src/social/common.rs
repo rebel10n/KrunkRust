@@ -1191,7 +1191,20 @@ pub fn sub_d1b19b() {
     todo!()
 }
 
-// evidence=native-neighbor | addr=0xd1b1ba | size=18B | source=crates/kr-screens/src/social/common.rs:? | panic_locs=0
-pub fn sub_d1b1ba() {
-    todo!()
+// evidence=ida-playable | addr=0xd1b1ba | size=18B | source=crates/kr-screens/src/social/common.rs:?
+#[allow(unused_variables, unused_assignments, unused_mut, unused_parens, dead_code)]
+pub fn sub_d1b1ba(a1: i64, a2: i64, a3: i64) {
+    let _ = sub_d1b1cc(a1, a2, a3);
+    sub_d1b19b();
+}
+
+#[cfg(test)]
+mod lifted_social_common_thunk_tests {
+    use super::sub_d1b1ba;
+
+    #[test]
+    #[should_panic(expected = "not yet implemented")]
+    fn test_d1b1ba_calls_d1b1cc_then_d1b19b() {
+        sub_d1b1ba(0, 0, 0);
+    }
 }

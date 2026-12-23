@@ -1487,9 +1487,117 @@ pub fn sub_114b100(a1: i64, a2: u64, a3: u64, a4: i64, a5: i64, a6: i16, a7: i16
     l._ret
 }
 
-// evidence=native-exact | addr=0x10f8460 | size=582B | source=crates/kr-ui/src/draw.rs:649 | panic_locs=1
-pub fn sub_10f8460() {
-    todo!()
+// evidence=ida-hexrays | addr=0x10f8460 | size=582B | source=crates/kr-ui/src/draw.rs:649
+pub unsafe fn sub_10f8460(a1: *mut u8, a2: u8, a3: f32) -> u8 {
+    let v3 = if a2 >= 2 { a2 - 2 } else { 9 };
+    let vals = a1 as *mut f32;
+    let push_or_mul = |kind: u8, v5: f32| {
+        let len = *a1.add(30) as usize;
+        if len != 0 {
+            if len > 6 {
+                panic!("index out of bounds: the len is 6 but the index is {}", len - 1);
+            }
+            if *a1.add(len + 23) == kind {
+                let v11 = v5 * core::ptr::read_unaligned(vals.add(len - 1));
+                core::ptr::write_unaligned(vals.add(len - 1), v11);
+                if v11 == 1.0_f32 {
+                    *a1.add(30) -= 1;
+                }
+                return;
+            }
+            if len == 6 {
+                return;
+            }
+        }
+        *a1.add(len + 24) = kind;
+        core::ptr::write_unaligned(vals.add(len), v5);
+        *a1.add(30) += 1;
+    };
+    let push_clamped = |kind: u8, v: f32| {
+        let len = *a1.add(30) as usize;
+        if len != 0 {
+            if len > 6 {
+                panic!("index out of bounds: the len is 6 but the index is {}", len - 1);
+            }
+            if len == 6 {
+                return;
+            }
+        }
+        *a1.add(len + 24) = kind;
+        core::ptr::write_unaligned(vals.add(len), v);
+        *a1.add(30) += 1;
+    };
+    match v3 {
+        1 => {
+            let v5 = a3.max(0.0_f32);
+            if v5 != 1.0_f32 {
+                push_or_mul(3, v5);
+            }
+            1
+        }
+        2 => {
+            let v5 = a3.max(0.0_f32);
+            if v5 != 1.0_f32 {
+                push_or_mul(4, v5);
+            }
+            1
+        }
+        3 => {
+            let v5 = 1.0_f32 - 1.0_f32.min(0.0_f32.max(a3));
+            if v5 != 1.0_f32 {
+                push_or_mul(2, v5);
+            }
+            1
+        }
+        4 => {
+            let v10 = 1.0_f32.min(0.0_f32.max(a3));
+            if v10 != 0.0_f32 {
+                push_clamped(6, v10);
+            }
+            1
+        }
+        6 => {
+            let v5 = a3.max(0.0_f32);
+            if v5 != 1.0_f32 {
+                push_or_mul(2, v5);
+            }
+            1
+        }
+        7 => {
+            let v7 = 1.0_f32.min(0.0_f32.max(a3));
+            if v7 != 0.0_f32 {
+                push_clamped(5, v7);
+            }
+            1
+        }
+        8 => {
+            let v5 = a3 * 0.017453292_f32;
+            if v5 != 0.0_f32 {
+                let len = *a1.add(30) as usize;
+                if len != 0 {
+                    if len > 6 {
+                        panic!("index out of bounds: the len is 6 but the index is {}", len - 1);
+                    }
+                    if *a1.add(len + 23) == 7 {
+                        let v8 = v5 + core::ptr::read_unaligned(vals.add(len - 1));
+                        core::ptr::write_unaligned(vals.add(len - 1), v8);
+                        if v8 == 0.0_f32 {
+                            *a1.add(30) -= 1;
+                        }
+                        return 1;
+                    }
+                    if len == 6 {
+                        return 1;
+                    }
+                }
+                *a1.add(len + 24) = 7;
+                core::ptr::write_unaligned(vals.add(len), v5);
+                *a1.add(30) += 1;
+            }
+            1
+        }
+        _ => 0,
+    }
 }
 
 // evidence=native-exact | addr=0x10ff810 | size=1610B | source=crates/kr-ui/src/draw.rs:702 | panic_locs=1
@@ -1642,6 +1750,38 @@ mod draw_lifted_tests {
         unsafe {
             assert!(sub_11152f0(buf.as_ptr(), 4, 55));
             assert!(!sub_11152f0(buf.as_ptr(), 4, 7));
+        }
+    }
+
+    #[test]
+    fn test_10f8460_appends_and_coalesces_filters() {
+        let mut chain = [0_u8; 32];
+        unsafe {
+            // Unsupported filter tag returns 0.
+            assert_eq!(sub_10f8460(chain.as_mut_ptr(), 1, 0.5), 0);
+            assert_eq!(chain[30], 0);
+            // Identity brightness (1.0) is ignored.
+            assert_eq!(sub_10f8460(chain.as_mut_ptr(), 3, 1.0), 1);
+            assert_eq!(chain[30], 0);
+            // Two brightness filters coalesce by multiplication; returning to 1.0 pops.
+            assert_eq!(sub_10f8460(chain.as_mut_ptr(), 3, 2.0), 1);
+            assert_eq!(chain[30], 1);
+            assert_eq!(chain[24], 3);
+            assert_eq!(sub_10f8460(chain.as_mut_ptr(), 3, 0.5), 1);
+            assert_eq!(chain[30], 0);
+            // Hue rotate converts degrees to radians and cancels when summed to 0.
+            assert_eq!(sub_10f8460(chain.as_mut_ptr(), 10, 90.0), 1);
+            assert_eq!(chain[30], 1);
+            assert_eq!(chain[24], 7);
+            let angle = core::ptr::read_unaligned(chain.as_ptr() as *const f32);
+            assert!((angle - 90.0_f32 * 0.017453292_f32).abs() < 1e-6);
+            assert_eq!(sub_10f8460(chain.as_mut_ptr(), 10, -90.0), 1);
+            assert_eq!(chain[30], 0);
+            // Grayscale clamps to [0, 1] and pushes kind 6.
+            assert_eq!(sub_10f8460(chain.as_mut_ptr(), 6, 2.0), 1);
+            assert_eq!(chain[30], 1);
+            assert_eq!(chain[24], 6);
+            assert_eq!(core::ptr::read_unaligned(chain.as_ptr() as *const f32), 1.0_f32);
         }
     }
 }

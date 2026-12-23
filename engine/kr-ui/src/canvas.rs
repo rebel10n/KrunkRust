@@ -4,17 +4,13 @@
 
 // --- GENERATED STUBS (from _meta/FUNCTION-MANIFEST.json) ---
 
-// evidence=retdec-exact | addr=0x1307c10 | size=40B | source=crates/kr-ui/src/canvas.rs:898
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens)]
-pub fn sub_1307c10(a1: i64) -> i64 {
-    let mut v1: i64 = 0_i64;
-    v1 = (a1.wrapping_add(16_i64));
-    if (0_i64 != 0_i64) {
-        return 0_i64;
+// evidence=ida-hexrays | addr=0x1307c10 | size=40B | source=crates/kr-ui/src/canvas.rs:898
+pub unsafe fn sub_1307c10(a1: *mut u64) -> *mut u64 {
+    if *a1.add(2) != 0 {
+        panic!("canvas borrow check failed");
     }
-    // *v1 = -1;
-    return (a1.wrapping_add(32_i64));
-    0_i64
+    *a1.add(2) = u64::MAX;
+    a1.add(4)
 }
 
 // evidence=retdec-exact | addr=0x135fc60 | size=1740B | source=crates/kr-ui/src/canvas.rs:898
@@ -21616,6 +21612,31 @@ pub fn sub_112ea30(mut a1: i64, mut a2: i64, mut a3: u64, mut a4: i64, mut _r8: 
         match next {
             Some(n) => _pc = n,
             None => break 'cfg,
+        }
+    }
+}
+
+#[cfg(test)]
+mod canvas_lifted_tests {
+    use super::*;
+
+    #[test]
+    fn test_1307c10_marks_slot_and_advances() {
+        let mut buf = [0_u64; 6];
+        unsafe {
+            let out = sub_1307c10(buf.as_mut_ptr());
+            assert_eq!(out, buf.as_mut_ptr().add(4));
+            assert_eq!(buf[2], u64::MAX);
+        }
+    }
+
+    #[test]
+    #[should_panic]
+    fn test_1307c10_panics_when_nonzero() {
+        let mut buf = [0_u64; 6];
+        buf[2] = 1;
+        unsafe {
+            let _ = sub_1307c10(buf.as_mut_ptr());
         }
     }
 }

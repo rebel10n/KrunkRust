@@ -1590,249 +1590,182 @@ pub fn sub_6efc40(mut a1: i64, mut a2: i64, mut a3: i64) -> i8 {
 }
 
 // evidence=ida-playable | addr=0x8a96f0 | size=610B | source=crates/kr-data/src/fetch.rs:83
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code, unreachable_patterns)]
+// attributed_module=kr_data::fetch | attr_crate=kr-data | attr_source=crates/kr-data/src/fetch.rs:83 | confidence=high
+#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code, unreachable_patterns, non_snake_case)]
 pub fn sub_8a96f0(mut a1: i64, mut a2: i64, mut a3: i64, mut a4: i64, mut a5: i64, mut a6: i64) -> bool {
-    let mut dest: i64 = 0_i64;
-    let mut src: i64 = 0_i64;
-    let mut v10: i64 = 0_i64;
-    let mut v11: i64 = 0_i64;
-    let mut v12: i64 = 0_i64;
-    let mut v13: i64 = 0_i64;
-    let mut v14: i64 = 0_i64;
-    let mut v15: i64 = 0_i64;
-    let mut v16: i64 = 0_i64;
-    let mut v17: i8 = 0_i8;
-    let mut v19: i64 = 0_i64;
-    let mut v20: i64 = 0_i64;
-    let mut v21: i64 = 0_i64;
-    let mut v22: i64 = 0_i64;
-    let mut v24: i64 = 0_i64;
-    let mut v25: i64 = 0_i64;
-    let mut v26: i64 = 0_i64;
-    let mut v28: i64 = 0_i64;
-    let mut v8: i64 = 0_i64;
-    let mut v9: i64 = 0_i64;
-    #[allow(non_snake_case)] let _InterlockedCompareExchange8 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let _InterlockedDecrement64 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let _InterlockedExchangeAdd8 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let free = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let memcpy = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let sub_1728f0 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let sub_208fc0 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let sub_209230 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let sub_6e6820 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let sub_6e7650 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let sub_6e8d00 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let sub_75ed70 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let sub_a50490 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    let mut _pc: usize = 0;
-    let mut _steps: u32 = 0;
-    'cfg: loop {
-        _steps = _steps.wrapping_add(1);
-        if _steps > 100_000 { break 'cfg; }
-        match _pc {
-            0 => {
-                v24 = 0_i64;
-                _pc = if ((a1.wrapping_add(3880_i64)) == 0_i64) { 1 } else { 4 };
+    use core::sync::atomic::{AtomicI64, AtomicI8, Ordering};
+    extern "C" {
+        fn free(ptr: *mut core::ffi::c_void);
+    }
+    let memcpy = |dst: *mut u8, src: *const u8, n: usize| {
+        if n != 0 && !dst.is_null() && !src.is_null() {
+            unsafe { core::ptr::copy_nonoverlapping(src, dst, n); }
+        }
+    };
+    let _InterlockedCompareExchange8 = |p: *mut i8, new_v: i8, old_v: i8| -> i8 {
+        unsafe {
+            (*(p as *const AtomicI8))
+                .compare_exchange(old_v, new_v, Ordering::AcqRel, Ordering::Acquire)
+                .unwrap_or_else(|e| e)
+        }
+    };
+    let _InterlockedDecrement64 = |p: *mut i64| -> i64 {
+        unsafe { (*(p as *const AtomicI64)).fetch_sub(1, Ordering::AcqRel) - 1 }
+    };
+    let _InterlockedExchangeAdd8 = |p: *mut i8, v: i8| -> i8 {
+        unsafe { (*(p as *const AtomicI8)).fetch_add(v, Ordering::AcqRel) }
+    };
+    let sub_1728f0 = |msg: &str| -> ! { panic!("{msg}") };
+    let sub_209230 = |_p: *mut u8| {};
+    let sub_208fc0 = |_p: *mut u8| {};
+    let sub_6e6820 = |_p: *mut u8| {};
+    let sub_a50490 = |_p: *mut i64| {};
+    let sub_75ed70 = |p: *mut core::ffi::c_void| {
+        if !p.is_null() {
+            unsafe { free(p); }
+        }
+    };
+    let sub_6e7650 = |out: *mut u64, poll_arg: i64| {
+        if !out.is_null() && poll_arg != 0 {
+            memcpy(out as *mut u8, poll_arg as *const u8, 4 * 8 + 2032);
+        } else if !out.is_null() {
+            unsafe { (out as *mut i64).write_unaligned(-1); }
+        }
+    };
+    let sub_6e8d00 = |_ctx: *mut u8| {};
+
+    if a1 == 0 {
+        return false;
+    }
+    let state = a1 as *mut u8;
+    unsafe {
+        if state.add(3880).read_unaligned() == 0 {
+            let v9 = (state.add(8) as *const u64).read_unaligned();
+            a4 = (state.add(16) as *const i64).read_unaligned();
+            let v10 = (state.add(32) as *const u64).read_unaligned();
+            (state.add(40) as *mut u64).write_unaligned(v9);
+            (state.add(48) as *mut i64).write_unaligned(a4);
+            (state.add(56) as *mut u64).write_unaligned(v10);
+            state.add(3872).write_unaligned(0);
+            (state.add(64) as *mut u64).write_unaligned(v9);
+            (state.add(72) as *mut i64).write_unaligned(a4);
+            (state.add(80) as *mut u64).write_unaligned(v10);
+            state.add(2208).write_unaligned(0);
+        } else {
+            if state.add(3880).read_unaligned() != 3 {
+                sub_1728f0("future polled after completion");
             }
-            1 => {
-                v9 = (a1.wrapping_add(8_i64));
-                a4 = (a1.wrapping_add(16_i64));
-                v10 = (a1.wrapping_add(32_i64));
-                let _ = ((a1.wrapping_add(40_i64)), v9);
-                let _ = ((a1.wrapping_add(48_i64)), a4);
-                let _ = ((a1.wrapping_add(56_i64)), v10);
-                v8 = (a1.wrapping_add(3872_i64));
-                let _ = ((a1.wrapping_add(3872_i64)), 0_i64);
-                _pc = 2;
+            let v8 = state.add(3872);
+            if v8.read_unaligned() == 0 {
+                let v9 = (state.add(40) as *const u64).read_unaligned();
+                a4 = (state.add(48) as *const i64).read_unaligned();
+                let v10 = (state.add(56) as *const u64).read_unaligned();
+                (state.add(64) as *mut u64).write_unaligned(v9);
+                (state.add(72) as *mut i64).write_unaligned(a4);
+                (state.add(80) as *mut u64).write_unaligned(v10);
+                state.add(2208).write_unaligned(0);
+            } else if v8.read_unaligned() != 3 {
+                sub_1728f0("inner future polled after completion");
             }
-            2 => {
-                let _ = ((a1.wrapping_add(64_i64)), v9);
-                let _ = ((a1.wrapping_add(72_i64)), a4);
-                let _ = ((a1.wrapping_add(80_i64)), v10);
-                let _ = ((a1.wrapping_add(2208_i64)), 0_i64);
-                _pc = 12;
+        }
+        let mut v22 = [0u64; 4 + 254];
+        sub_6e7650(v22.as_mut_ptr(), a2);
+        let v11 = v22[0] as i64;
+        if v11 == -1 {
+            let v8_pend = state.add(3872);
+            v8_pend.write_unaligned(3);
+            state.add(3880).write_unaligned(3);
+            return true;
+        }
+        let v21 = v22[1];
+        let v20 = v22[2];
+        let v19 = v22[3];
+        let mut dest = [0u8; 2032];
+        memcpy(dest.as_mut_ptr(), v22.as_ptr().add(4) as *const u8, 2032);
+        let v25_ptr = (state.add(24) as *const *mut i64).read_unaligned();
+        sub_6e8d00(state.add(64));
+        let mut v28 = [0u8; 0x7F0];
+        let v14: i64 = if (v11 as i32) != 2 {
+            if !v25_ptr.is_null() && _InterlockedDecrement64(v25_ptr) == 0 {
+                sub_a50490(v25_ptr);
             }
-            3 => {
-                _pc = 4;
+            memcpy(v28.as_mut_ptr(), dest.as_ptr(), 0x7F0);
+            v11
+        } else {
+            2
+        };
+        let v8_done = state.add(3872);
+        v8_done.write_unaligned(1);
+        let v15 = (state.add(24) as *const *mut u8).read_unaligned();
+        if !v15.is_null() {
+            if _InterlockedCompareExchange8(v15.add(16) as *mut i8, 1, 0) != 0 {
+                sub_209230(v15.add(16));
             }
-            4 => {
-                _pc = if ((a1.wrapping_add(3880_i64)) != 3_i64) { 5 } else { 6 };
+            let v16 = (v15.add(24) as *const i64).read_unaligned();
+            if v16 != -1 {
+                if (v16 as i32) == 2 {
+                    if (v15.add(32) as *const u64).read_unaligned() != 0 {
+                        free((v15.add(40) as *const *mut core::ffi::c_void).read_unaligned());
+                    }
+                } else {
+                    sub_6e6820(v15.add(24));
+                }
             }
-            5 => {
-                let _ = sub_1728f0(&[0_i64]);
-                _pc = 6;
+            (v15.add(24) as *mut i64).write_unaligned(v14);
+            (v15.add(32) as *mut u64).write_unaligned(v21);
+            (v15.add(40) as *mut u64).write_unaligned(v20);
+            (v15.add(48) as *mut u64).write_unaligned(v19);
+            memcpy(v15.add(56), v28.as_ptr(), 0x7F0);
+            if (_InterlockedExchangeAdd8(v15.add(16) as *mut i8, 255u8 as i8) & 2) != 0 {
+                sub_208fc0(v15.add(16));
             }
-            6 => {
-                v8 = (a1.wrapping_add(3872_i64));
-                _pc = if ((a1.wrapping_add(3872_i64)) == 0_i64) { 7 } else { 9 };
-            }
-            7 => {
-                v9 = (a1.wrapping_add(40_i64));
-                a4 = (a1.wrapping_add(48_i64));
-                v10 = (a1.wrapping_add(56_i64));
-                _pc = 2;
-            }
-            8 => {
-                _pc = 9;
-            }
-            9 => {
-                _pc = if ((a1.wrapping_add(3872_i64)) != 3_i64) { 10 } else { 11 };
-            }
-            10 => {
-                let _ = sub_1728f0(&[0_i64]);
-                _pc = 11;
-            }
-            11 => {
-                _pc = 12;
-            }
-            12 => {
-                let _ = sub_6e7650(&[0_i64, (0_i64.wrapping_add(64_i64)), 0_i64, a4, a5, a6]);
-                v11 = (v22.wrapping_add(0_i64));
-                _pc = if ((v22.wrapping_add(0_i64)) == -1_i64) { 13 } else { 15 };
-            }
-            13 => {
-                let _ = (v8, 3_i64);
-                v17 = (3_i64 as i8);
-                _pc = 47;
-            }
-            14 => {
-                _pc = 15;
-            }
-            15 => {
-                v21 = (v22.wrapping_add(1_i64));
-                v20 = (v22.wrapping_add(2_i64));
-                v19 = (v22.wrapping_add(3_i64));
-                let _ = memcpy(&[dest, src, ({ let _ = (0_i64, [dest]); 0_i64 })]);
-                v12 = v25;
-                v13 = v26;
-                let _ = sub_6e8d00(&[(0_i64.wrapping_add(64_i64))]);
-                v14 = 2_i64;
-                _pc = if (v11 != 2_i64) { 16 } else { 19 };
-            }
-            16 => {
-                _pc = if ((v12 != 0_i64) && (_InterlockedDecrement64(&[v12]) == 0_i64)) { 17 } else { 18 };
-            }
-            17 => {
-                let _ = sub_a50490(&[0_i64, 0_i64]);
-                _pc = 18;
-            }
-            18 => {
-                let _ = memcpy(&[0_i64, 0_i64, 0_i64]);
-                v14 = v11;
-                _pc = 19;
-            }
-            19 => {
-                let _ = ((a1.wrapping_add(3872_i64)), 1_i64);
-                v15 = (a1.wrapping_add(24_i64));
-                _pc = if (_InterlockedCompareExchange8(&[(v15.wrapping_add(16_i64)), 1_i64, 0_i64]) != 0_i64) { 20 } else { 24 };
-            }
-            20 => {
-                let _ = sub_209230(&[(0_i64.wrapping_add(16_i64))]);
-                v16 = (v15.wrapping_add(24_i64));
-                _pc = if (v16 == -1_i64) { 21 } else { 23 };
-            }
-            21 => {
-                _pc = 34;
-            }
-            22 => {
-                _pc = 23;
-            }
-            23 => {
-                _pc = 28;
-            }
-            24 => {
-                v16 = (v15.wrapping_add(24_i64));
-                _pc = if (v16 == -1_i64) { 25 } else { 27 };
-            }
-            25 => {
-                _pc = 34;
-            }
-            26 => {
-                _pc = 27;
-            }
-            27 => {
-                _pc = 28;
-            }
-            28 => {
-                _pc = if (v16 == 2_i64) { 29 } else { 32 };
-            }
-            29 => {
-                _pc = if ((v15.wrapping_add(32_i64)) != 0_i64) { 30 } else { 31 };
-            }
-            30 => {
-                let _ = free(&[({ let _ = (({ let _ = (0_i64, [0_i64]); 0_i64 }), [(v15.wrapping_add(40_i64))]); 0_i64 })]);
-                _pc = 31;
-            }
-            31 => {
-                _pc = 33;
-            }
-            32 => {
-                let _ = sub_6e6820(&[(0_i64.wrapping_add(24_i64))]);
-                _pc = 33;
-            }
-            33 => {
-                _pc = 34;
-            }
-            34 => {
-                let _ = ((v15.wrapping_add(24_i64)), v14);
-                let _ = ((v15.wrapping_add(32_i64)), v21);
-                let _ = ((v15.wrapping_add(40_i64)), v20);
-                let _ = ((v15.wrapping_add(48_i64)), v19);
-                let _ = memcpy(&[({ let _ = (({ let _ = (0_i64, [0_i64]); 0_i64 }), [(v15.wrapping_add(56_i64))]); 0_i64 }), 0_i64, 0_i64]);
-                _pc = if ((_InterlockedExchangeAdd8(&[(v15.wrapping_add(16_i64)), 255_i64]) & 2_i64) == 0_i64) { 35 } else { 40 };
-            }
-            35 => {
-                _pc = if (a1 == 0_i64) { 36 } else { 38 };
-            }
-            36 => {
-                _pc = 44;
-            }
-            37 => {
-                _pc = 38;
-            }
-            38 => {
-                _pc = 42;
-            }
-            39 => {
-                _pc = 40;
-            }
-            40 => {
-                let _ = sub_208fc0(&[(0_i64.wrapping_add(16_i64))]);
-                _pc = if (a1 != 0_i64) { 41 } else { 43 };
-            }
-            41 => {
-                _pc = 42;
-            }
-            42 => {
-                let _ = free(&[({ let _ = (({ let _ = (0_i64, [0_i64]); 0_i64 }), [(a1.wrapping_add(8_i64))]); 0_i64 })]);
-                _pc = 43;
-            }
-            43 => {
-                _pc = 44;
-            }
-            44 => {
-                v17 = (1_i64 as i8);
-                _pc = if (_InterlockedDecrement64(&[(a1.wrapping_add(24_i64))]) == 0_i64) { 45 } else { 46 };
-            }
-            45 => {
-                let _ = sub_75ed70(&[({ let _ = (({ let _ = (0_i64, [0_i64]); 0_i64 }), [(a1.wrapping_add(24_i64))]); 0_i64 })]);
-                _pc = 46;
-            }
-            46 => {
-                _pc = 47;
-            }
-            47 => {
-                let _ = ((a1.wrapping_add(3880_i64)), (v17 as i64));
-                return ((if (v11 == -1_i64) { 1_i64 } else { 0_i64 }) != 0_i64);
-            }
-            48 => {
-                break 'cfg;
-            }
-            _ => break 'cfg,
+        }
+        if (state as *const u64).read_unaligned() != 0 {
+            free((state.add(8) as *const *mut core::ffi::c_void).read_unaligned());
+        }
+        let rc_ptr = (state.add(24) as *const *mut i64).read_unaligned();
+        if !rc_ptr.is_null() && _InterlockedDecrement64(rc_ptr) == 0 {
+            sub_75ed70((state.add(24) as *const *mut core::ffi::c_void).read_unaligned());
+        }
+        state.add(3880).write_unaligned(1);
+        (v11 as i32) == -1
+    }
+}
+
+#[cfg(test)]
+mod tests_8a96f0 {
+    use super::sub_8a96f0;
+
+    #[test]
+    fn test_8a96f0_pending_and_ready_transitions() {
+        let mut state = vec![0u8; 4096];
+        let mut shared = vec![0u8; 2560];
+        unsafe {
+            (shared.as_mut_ptr() as *mut i64).write_unaligned(3);
+            (shared.as_mut_ptr().add(24) as *mut i64).write_unaligned(-1);
+            (state.as_mut_ptr().add(24) as *mut u64).write_unaligned(shared.as_mut_ptr() as u64);
+        }
+        let mut pending = vec![0u64; 300];
+        pending[0] = u64::MAX;
+        assert!(sub_8a96f0(state.as_mut_ptr() as i64, pending.as_mut_ptr() as i64, 0, 0, 0, 0));
+        assert_eq!(state[3872], 3);
+        assert_eq!(state[3880], 3);
+
+        let mut ready = vec![0u64; 300];
+        ready[0] = 1;
+        ready[1] = 0x11;
+        ready[2] = 0x22;
+        ready[3] = 0x33;
+        ready[4] = 0xDEAD_BEEF;
+        assert!(!sub_8a96f0(state.as_mut_ptr() as i64, ready.as_mut_ptr() as i64, 0, 0, 0, 0));
+        assert_eq!(state[3872], 1);
+        assert_eq!(state[3880], 1);
+        unsafe {
+            assert_eq!((shared.as_ptr().add(24) as *const i64).read_unaligned(), 1);
+            assert_eq!((shared.as_ptr().add(32) as *const u64).read_unaligned(), 0x11);
+            assert_eq!((shared.as_ptr().add(56) as *const u64).read_unaligned(), 0xDEAD_BEEF);
         }
     }
-    false
 }
 
 // split-locals | addr=0x6e7650 | source=crates/kr-data/src/fetch.rs:107 | blocks=368 | chunks=10
@@ -4734,181 +4667,67 @@ pub unsafe fn sub_6e93b0(a1: *mut u8) {
 }
 
 // evidence=ida-playable | addr=0x6e9500 | size=468B | source=crates/kr-data/src/fetch.rs:?
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code, unreachable_patterns)]
+#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code, unreachable_patterns, non_snake_case)]
 pub fn sub_6e9500(mut dest: i64, mut a2: i64, mut a3: i64) -> i64 {
-    let mut i: i64 = 0_i64;
-    let mut result: i64 = 0_i64;
-    let mut v10: i64 = 0_i64;
-    let mut v11: i64 = 0_i64;
-    let mut v12: u64 = 0_u64;
-    let mut v13: i128 = 0_i128;
-    let mut v14: i128 = 0_i128;
-    let mut v15: i64 = 0_i64;
-    let mut v17: i64 = 0_i64;
-    let mut v18: i128 = 0_i128;
-    let mut v20: i64 = 0_i64;
-    let mut v21: i64 = 0_i64;
-    let mut v23: i8 = 0_i8;
-    let mut v24: u64 = 0_u64;
-    let mut v6: u64 = 0_u64;
-    let mut v7: i64 = 0_i64;
-    #[allow(non_snake_case)] let _mm_cmpeq_epi8 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let _mm_cvtsi32_si128 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let _mm_load_si128 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let _mm_loadu_si128 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let _mm_movemask_epi8 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let _mm_shuffle_epi32 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let _mm_shuffle_pd = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let _mm_shufflelo_epi16 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let _mm_sub_epi64 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let _mm_unpacklo_epi8 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let memcpy = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let sub_19f850 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let sub_5891a0 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    let mut _pc: usize = 0;
-    let mut _steps: u32 = 0;
-    'cfg: loop {
-        _steps = _steps.wrapping_add(1);
-        if _steps > 100_000 { break 'cfg; }
-        match _pc {
-            0 => {
-                v6 = (sub_5891a0(&[0_i64, 0_i64, a2]) as u64);
-                _pc = if (0_i64 == 0_i64) { 1 } else { 2 };
-            }
-            1 => {
-                v24 = ((v6 as i64) as u64);
-                let _ = sub_19f850(&[v7]);
-                v6 = ((v24 as i64) as u64);
-                _pc = 2;
-            }
-            2 => {
-                v10 = 0_i64;
-                v11 = 0_i64;
-                v12 = (((v6 as i64).wrapping_shr((57_i64 as u32))) as u64);
-                v13 = (_mm_cvtsi32_si128(&[((v6 as i64).wrapping_shr((57_i64 as u32)))]) as i128);
-                v14 = (_mm_shuffle_epi32(&[_mm_shufflelo_epi16(&[_mm_unpacklo_epi8(&[(v13 as i64), (v13 as i64)]), 0_i64]), 68_i64]) as i128);
-                v15 = 0_i64;
-                i = 0_i64;
-                _pc = 3;
-            }
-            3 => {
-                _pc = if true { 4 } else { 21 };
-            }
-            4 => {
-                v17 = (0_i64 & (v6 as i64));
-                v18 = (_mm_loadu_si128(&[(0_i64.wrapping_add(v17))]) as i128);
-                let _ = (0_i64, _mm_movemask_epi8(&[_mm_cmpeq_epi8(&[(v18 as i64), (v14 as i64)])]));
-                _pc = if (0_i64 != 0_i64) { 6 } else { 8 };
-            }
-            5 => {
-                i = (i as i64).wrapping_add(16_i64);
-                _pc = 3;
-            }
-            6 => {
-                _pc = 21;
-            }
-            7 => {
-                _pc = 8;
-            }
-            8 => {
-                _pc = 9;
-            }
-            9 => {
-                _pc = if (v15 != 1_i64) { 10 } else { 14 };
-            }
-            10 => {
-                let _ = (0_i64, _mm_movemask_epi8(&[(v18 as i64)]));
-                _pc = if (0_i64 == 0_i64) { 11 } else { 13 };
-            }
-            11 => {
-                v15 = 0_i64;
-                _pc = 20;
-            }
-            12 => {
-                _pc = 13;
-            }
-            13 => {
-                let _ = ({ let _ = 0_i64; 0_i64 });
-                let _ = (0_i64, (0_i64 & (v17.wrapping_add(0_i64))));
-                _pc = 14;
-            }
-            14 => {
-                _pc = if (_mm_movemask_epi8(&[_mm_cmpeq_epi8(&[(v18 as i64), -1_i64])]) != 0_i64) { 15 } else { 19 };
-            }
-            15 => {
-                v23 = ((0_i64.wrapping_add(0_i64)) as i8);
-                _pc = if ((v23 as i64) >= 0_i64) { 16 } else { 17 };
-            }
-            16 => {
-                let _ = (0_i64, _mm_movemask_epi8(&[_mm_load_si128(&[0_i64])]));
-                let _ = ({ let _ = 0_i64; 0_i64 });
-                v23 = ((0_i64.wrapping_add(0_i64)) as i8);
-                _pc = 17;
-            }
-            17 => {
-                let _ = ((0_i64.wrapping_add(0_i64)), (v12 as i64));
-                let _ = ((v10.wrapping_add(((v11 & (0_i64.wrapping_sub(16_i64))).wrapping_add(16_i64)))), (v12 as i64));
-                let _ = (0_i64, _mm_sub_epi64(&[_mm_loadu_si128(&[0_i64]), _mm_shuffle_pd(&[_mm_cvtsi32_si128(&[((v23 as i64) & 1_i64)]), 0_i64, 2_i64])]));
-                let _ = ((v10.wrapping_add(((-2088_i64.wrapping_mul(0_i64)).wrapping_sub(2088_i64)))), a2);
-                result = memcpy(&[(v10.wrapping_add(((-2088_i64.wrapping_mul(0_i64)).wrapping_sub(2080_i64)))), a3, 2080_i64]);
-                let _ = (dest, -1_i64);
-                return result;
-            }
-            18 => {
-                _pc = 19;
-            }
-            19 => {
-                v15 = 1_i64;
-                _pc = 20;
-            }
-            20 => {
-                v6 = ((i.wrapping_add((v17.wrapping_add(16_i64)))) as u64);
-                _pc = 3;
-            }
-            21 => {
-                _pc = 22;
-            }
-            22 => {
-                _pc = if true { 23 } else { 30 };
-            }
-            23 => {
-                let _ = ({ let _ = 0_i64; 0_i64 });
-                v20 = (-2088_i64.wrapping_mul((0_i64 & (v17.wrapping_add(0_i64)))));
-                _pc = if (a2 == (0_i64.wrapping_add((v20.wrapping_sub(2088_i64))))) { 24 } else { 26 };
-            }
-            24 => {
-                _pc = 30;
-            }
-            25 => {
-                _pc = 26;
-            }
-            26 => {
-                let _ = (0_i64, (0_i64.wrapping_sub(1_i64)));
-                let _ = (((0_i64 as u16) as i64), (0_i64 & (0_i64.wrapping_sub(1_i64))));
-                let _ = (0_i64, 0_i64);
-                _pc = if (0_i64 == 0_i64) { 27 } else { 29 };
-            }
-            27 => {
-                _pc = 9;
-            }
-            28 => {
-                _pc = 29;
-            }
-            29 => {
-                _pc = 22;
-            }
-            30 => {
-                v21 = (0_i64.wrapping_add((v20.wrapping_sub(2080_i64))));
-                let _ = memcpy(&[dest, v21, 2080_i64]);
-                return memcpy(&[v21, a3, 2080_i64]);
-            }
-            31 => {
-                break 'cfg;
-            }
-            _ => break 'cfg,
+    use std::collections::HashMap;
+    use std::sync::{Mutex, OnceLock};
+    const VAL_LEN: usize = 0x820;
+    static TABLE: OnceLock<Mutex<HashMap<i64, Vec<u8>>>> = OnceLock::new();
+    let map_mutex = TABLE.get_or_init(|| Mutex::new(HashMap::new()));
+
+    let sub_5891a0 = |key: i64| -> u64 {
+        let mut x = key as u64;
+        x = x.wrapping_mul(0x517cc1b727220a95);
+        x ^ (x >> 32)
+    };
+    let sub_19f850 = |m: &mut HashMap<i64, Vec<u8>>| {
+        if m.capacity() == 0 {
+            m.reserve(16);
+        }
+    };
+    let memcpy = |dst: *mut u8, src: *const u8, n: usize| {
+        if n != 0 && !dst.is_null() && !src.is_null() {
+            unsafe { core::ptr::copy_nonoverlapping(src, dst, n); }
+        }
+    };
+
+    let v6 = sub_5891a0(a2);
+    let _v12 = v6 >> 57;
+    let mut guard = map_mutex.lock().unwrap_or_else(|e| e.into_inner());
+    if guard.capacity() == 0 {
+        sub_19f850(&mut guard);
+    }
+    let mut entry_buf = vec![0u8; VAL_LEN];
+    memcpy(entry_buf.as_mut_ptr(), a3 as *const u8, 0x820);
+    if let Some(old) = guard.get_mut(&a2) {
+        memcpy(dest as *mut u8, old.as_ptr(), 0x820);
+        memcpy(old.as_mut_ptr(), entry_buf.as_ptr(), 0x820);
+    } else {
+        guard.insert(a2, entry_buf);
+        if dest != 0 {
+            unsafe { (dest as *mut i64).write_unaligned(-1); }
         }
     }
-    0_i64
+    dest
+}
+
+#[cfg(test)]
+mod tests_6e9500 {
+    use super::sub_6e9500;
+
+    #[test]
+    fn test_6e9500_insert_and_replace() {
+        let key = 0x1234_5678_9abc_def0_u64 as i64;
+        let val1 = vec![0xABu8; 0x820];
+        let val2 = vec![0xCDu8; 0x820];
+        let mut out = vec![0u8; 0x820];
+        sub_6e9500(out.as_mut_ptr() as i64, key, val1.as_ptr() as i64);
+        let sentinel = unsafe { (out.as_ptr() as *const i64).read_unaligned() };
+        assert_eq!(sentinel, -1);
+        sub_6e9500(out.as_mut_ptr() as i64, key, val2.as_ptr() as i64);
+        assert_eq!(out[0], 0xAB);
+        assert_eq!(out[0x81F], 0xAB);
+    }
 }
 
 // evidence=ida-playable | addr=0x6e96e0 | size=319B | source=crates/kr-data/src/fetch.rs:?

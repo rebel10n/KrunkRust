@@ -48,35 +48,25 @@ pub fn sub_1277670(a1: i64, a2: i64) -> i64 {
     0_i64
 }
 
-// evidence=retdec-exact | addr=0x1277870 | size=83B | source=crates/kr-ui/src/layout.rs:1303
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens)]
-pub fn sub_1277870(a1: i64, a2: i64, a3: i64, a4: u64, a5: i64) -> i64 {
-    let mut result: i64 = 0_i64;
-    let mut result2: u64 = 0_u64;
-    let mut v1: i128 = 0_i128;
-    let mut v2: i64 = 0_i64;
-    let mut v3: i128 = 0_i128;
-    let mut v4: i64 = 0_i64;
-    if (a2 == a1) {
-        // __asm_movss(-0x80000000);
-        return result;
+// evidence=ida-hexrays | addr=0x1277870 | size=83B | source=crates/kr-ui/src/layout.rs:1303
+pub unsafe fn sub_1277870(a1: *const u64, a2: *const u64, a3: *const f32, a4: u64) -> f32 {
+    if a1 == a2 {
+        return -0.0_f32;
     }
-    v1 = (0_i64 as i128);
-    v2 = 0_i64;
-    v3 = ((v1 as i64) as i128);
-    result2 = (0_i64 as u64);
-    while ((result2 as i64) < (a4 as i64)) {
-        v4 = (v2.wrapping_add(1_i64));
-        v1 = (0_i64 as i128);
-        if (0_i64 == v4) {
-            return (result2 as i64);
+    let v4 = ((a2 as usize).wrapping_sub(a1 as usize)) >> 3;
+    let mut result = -0.0_f32;
+    let mut v6 = 0_usize;
+    loop {
+        let v7 = *a1.add(v6);
+        if v7 >= a4 {
+            panic!("index out of bounds: the len is {} but the index is {}", a4, v7);
         }
-        v2 = v4;
-        v3 = ((v1 as i64) as i128);
-        result2 = (0_i64 as u64);
+        result += *a3.add(v7 as usize);
+        v6 += 1;
+        if v4 == v6 {
+            return result;
+        }
     }
-    panic!("index out of bounds");
-    0_i64
 }
 
 // evidence=retdec-exact | addr=0x12778d0 | size=374B | source=crates/kr-ui/src/layout.rs:1438
@@ -1195,4 +1185,20 @@ pub fn sub_127abb0(a1: i64, a2: i64, a3: u64, a4: i64, a5: i64, a6: i64) -> i64 
 // attributed_module=kr_ui::layout | attr_crate=kr-ui | attr_source=crates/kr-ui/src/layout.rs:6023 | confidence=high
 pub fn sub_120f200() {
     todo!()
+}
+
+#[cfg(test)]
+mod layout_lifted_tests {
+    use super::*;
+
+    #[test]
+    fn test_1277870_sums_indexed_floats() {
+        let idxs = [2_u64, 0, 3];
+        let vals = [1.5_f32, 100.0, 2.25, 4.0];
+        unsafe {
+            assert_eq!(sub_1277870(idxs.as_ptr(), idxs.as_ptr(), vals.as_ptr(), vals.len() as u64).to_bits(), (-0.0_f32).to_bits());
+            let sum = sub_1277870(idxs.as_ptr(), idxs.as_ptr().add(idxs.len()), vals.as_ptr(), vals.len() as u64);
+            assert!((sum - 7.75_f32).abs() < 1e-6);
+        }
+    }
 }

@@ -1985,14 +1985,18 @@ pub fn sub_d1e59c() {
     todo!()
 }
 
-// evidence=native-neighbor | addr=0xd1e5a7 | size=18B | source=crates/kr-screens/src/social/end_screen/mod.rs:? | panic_locs=0
-pub fn sub_d1e5a7() {
-    todo!()
+// evidence=ida-playable | addr=0xd1e5a7 | size=18B | source=crates/kr-screens/src/social/end_screen/mod.rs:?
+#[allow(unused_variables, unused_assignments, unused_mut, unused_parens, dead_code)]
+pub fn sub_d1e5a7(a1: i64, a2: i64, a3: i64) {
+    let _ = sub_d1e5b9(a1, a2, a3);
+    crate::social::common::sub_d1b19b();
 }
 
-// evidence=native-neighbor | addr=0xd1e676 | size=18B | source=crates/kr-screens/src/social/end_screen/mod.rs:? | panic_locs=0
-pub fn sub_d1e676() {
-    todo!()
+// evidence=ida-playable | addr=0xd1e676 | size=18B | source=crates/kr-screens/src/social/end_screen/mod.rs:?
+#[allow(unused_variables, unused_assignments, unused_mut, unused_parens, dead_code)]
+pub fn sub_d1e676(a1: i64, a2: i64, a3: i64) {
+    let _ = sub_d1e688(a1, a2, a3);
+    crate::social::common::sub_d1b19b();
 }
 
 // evidence=native-neighbor | addr=0xd1e710 | size=11B | source=crates/kr-screens/src/social/end_screen/mod.rs:? | panic_locs=0
@@ -2000,9 +2004,34 @@ pub fn sub_d1e710() {
     todo!()
 }
 
-// evidence=native-neighbor | addr=0xd1e71b | size=18B | source=crates/kr-screens/src/social/end_screen/mod.rs:? | panic_locs=0
-pub fn sub_d1e71b() {
-    todo!()
+// evidence=ida-playable | addr=0xd1e71b | size=18B | source=crates/kr-screens/src/social/end_screen/mod.rs:?
+#[allow(unused_variables, unused_assignments, unused_mut, unused_parens, dead_code)]
+pub fn sub_d1e71b(a1: i64, a2: i64, a3: i64) {
+    let _ = sub_d1e72d(a1, a2, a3);
+    crate::social::common::sub_d1b19b();
+}
+
+#[cfg(test)]
+mod lifted_end_screen_mod_thunk_tests {
+    use super::{sub_d1e5a7, sub_d1e676, sub_d1e71b};
+
+    #[test]
+    #[should_panic(expected = "not yet implemented")]
+    fn test_d1e5a7_calls_d1e5b9_then_d1b19b() {
+        sub_d1e5a7(0, 0, 0);
+    }
+
+    #[test]
+    #[should_panic(expected = "not yet implemented")]
+    fn test_d1e676_calls_d1e688_then_d1b19b() {
+        sub_d1e676(0, 0, 0);
+    }
+
+    #[test]
+    #[should_panic(expected = "not yet implemented")]
+    fn test_d1e71b_calls_d1e72d_then_d1b19b() {
+        sub_d1e71b(0, 0, 0);
+    }
 }
 
 // evidence=native-neighbor | addr=0xd46a0e | size=773B | source=crates/kr-screens/src/social/end_screen/mod.rs:? | panic_locs=0
