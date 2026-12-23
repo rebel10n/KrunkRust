@@ -1414,6 +1414,7 @@ version = "0.1.0"
 name = "kr-ui"
 version = "0.1.0"
 dependencies = [
+ "fontdue",
  "kr-platform",
  "kr-uijs",
 ]
