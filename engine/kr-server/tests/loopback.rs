@@ -999,8 +999,8 @@ fn round_end_countdown_and_next_round_flow() {
             eprintln!("ROUND_END_FRAME_END ({}B): {}", frame.len(), to_hex(frame));
             saw_end = true;
         } else if id == S2cPacketId::UpdateTimer && args[1].as_u64() == Some(1) {
-            assert_eq!(args[0].as_str(), Some("00:10"));
-            assert_eq!(args[2].as_u64(), Some(10_000));
+            assert_eq!(args[0].as_str(), Some("00:25"));
+            assert_eq!(args[2].as_u64(), Some(25_000));
             eprintln!("ROUND_END_FRAME_T1 ({}B): {}", frame.len(), to_hex(frame));
             saw_intermission_t = true;
         }
@@ -1008,10 +1008,12 @@ fn round_end_countdown_and_next_round_flow() {
     assert!(saw_end, "missing END_GAME at t=0");
     assert!(saw_intermission_t, "missing state=1 UPDATE_TIMER at t=0");
 
-    // Finish intermission -> triggers next round init + ready + t(04:00, state=0)
+    // Finish intermission -> triggers next round init("round-2") + ready + t(04:00, state=0)
+    // + ADD_PLAYERS("0") + CHANGE_HEALTH("h") + SYNC_PLAYER("l") + UPDATE_LEADERS("7")
     room.scoring.intermission_left_s = 0.05;
     room.tick(0.1);
     assert_eq!(room.scoring.phase, MatchPhase::Active);
+    assert_eq!(room.round_number, 2);
     let next_frames = room.drain_outbound(sid);
     let ids: Vec<S2cPacketId> = next_frames
         .iter()
@@ -1020,6 +1022,245 @@ fn round_end_countdown_and_next_round_flow() {
     assert!(ids.contains(&S2cPacketId::InitGame), "missing next-round init");
     assert!(ids.contains(&S2cPacketId::Ready), "missing next-round ready");
     assert!(ids.contains(&S2cPacketId::UpdateTimer), "missing next-round t");
+    assert!(ids.contains(&S2cPacketId::AddPlayers), "missing next-round 0");
+    assert!(ids.contains(&S2cPacketId::ChangeHealth), "missing next-round h");
+    assert!(ids.contains(&S2cPacketId::SyncPlayer), "missing next-round l");
+    assert!(ids.contains(&S2cPacketId::UpdateLeaders), "missing next-round 7");
+    let init_round_id = next_frames
+        .iter()
+        .find_map(|f| {
+            let (id, args, _) = decode_s2c_frame(f).unwrap();
+            (id == S2cPacketId::InitGame).then(|| args[18].as_str().map(str::to_string))
+        })
+        .flatten();
+    assert_eq!(init_round_id.as_deref(), Some("round-2"));
+}
+
+#[test]
+fn round_lifecycle_end_blocks_combat_per_player_win_no_dead_f_spam_and_clean_restart() {
+    use kr_server::protocol::{ClientPacket, UnpackedInputFrame};
+    use kr_server::scoring::{MatchPhase, DEFAULT_INTERMISSION_S, DEFAULT_SCORE_LIMIT};
+    use kr_server::Room;
+
+    if !has_official_map(0) {
+        eprintln!(
+            "skip: official map 0 (00_burg.json) missing under {}",
+            kr_assets::tex_loader::native_assets_dir().display()
+        );
+        return;
+    }
+    assert_eq!(DEFAULT_SCORE_LIMIT, 0, "FFA default matches shipped game.c:41");
+    assert_eq!(
+        DEFAULT_INTERMISSION_S, 25.0,
+        "end timer matches shipped GAME_END_TIMER = 25.0f"
+    );
+
+    let mut room = Room::new("SSS:fyz64", "sss", 20);
+    let sid_a = room.add_client(Some("loop-a"));
+    let sid_b = room.add_client(Some("loop-b"));
+    for (sid, name) in [(sid_a, "A"), (sid_b, "B")] {
+        room.handle_packet(sid, ClientPacket::Load);
+        room.handle_packet(
+            sid,
+            ClientPacket::EnterGame {
+                class_index: 1, // Hunter (Sniper Rifle)
+                team: None,
+                spectate: false,
+                name: Some(name.to_string()),
+            },
+        );
+    }
+
+    // Place A and B in clear line of sight at Burg spawn 0.
+    {
+        let pa = room.players.iter_mut().find(|p| p.id == sid_a).unwrap();
+        pa.x = -84.0;
+        pa.y = 14.0;
+        pa.z = 58.0;
+        pa.ground_y = 14.0;
+        pa.on_ground = true;
+        pa.fire_cooldown = 0.0;
+    }
+    {
+        let pb = room.players.iter_mut().find(|p| p.id == sid_b).unwrap();
+        pb.x = -84.0;
+        pb.y = 14.0;
+        pb.z = 38.0;
+        pb.ground_y = 14.0;
+        pb.on_ground = true;
+    }
+    // Tick 4 seconds in FFA: objective zones must NOT award score in mode 0.
+    for _ in 0..80 {
+        room.tick(0.05);
+    }
+    assert_eq!(
+        room.players.iter().find(|p| p.id == sid_a).unwrap().score,
+        0,
+        "FFA mode 0 must not run objective capture scoring"
+    );
+    let _ = room.drain_outbound(sid_a);
+    let _ = room.drain_outbound(sid_b);
+
+    // A shoots B in the head (yaw = 0 looks along -Z from z=58 toward z=38).
+    let make_input = |seq: u32, yaw: f64, move_dir: i64, shoot: bool| UnpackedInputFrame {
+        resync: false,
+        seq,
+        delta_ms: 50.0,
+        x_dire: 0.0,
+        y_dire: yaw,
+        move_dir,
+        shoot,
+        scope: false,
+        jump: false,
+        crouch: false,
+        reload: false,
+        scroll: 0,
+        weapon_swap: 0,
+        slowdown: 0.0,
+        reset: 0,
+        interact: false,
+        sync_tim_ms: None,
+        sync_prg: None,
+    };
+    room.handle_packet(sid_a, ClientPacket::InputBatch(vec![make_input(1, 0.0, -1, true)]));
+    room.tick(0.05);
+    let a_kill_frames = room.drain_outbound(sid_a);
+    let a_ids: Vec<S2cPacketId> = a_kill_frames
+        .iter()
+        .map(|f| decode_s2c_frame(f).unwrap().0)
+        .collect();
+    assert!(a_ids.contains(&S2cPacketId::DoDamage));
+    assert!(a_ids.contains(&S2cPacketId::GetKill));
+    assert!(a_ids.contains(&S2cPacketId::KillPlayer));
+    assert!(a_ids.contains(&S2cPacketId::GetScore));
+    assert!(a_ids.contains(&S2cPacketId::UpdateLeaders), "missing UPDATE_LEADERS after kill");
+    let leaders_payload = a_kill_frames
+        .iter()
+        .find_map(|f| {
+            let (id, args, _) = decode_s2c_frame(f).unwrap();
+            (id == S2cPacketId::UpdateLeaders).then(|| args[0].clone())
+        })
+        .unwrap();
+    assert_eq!(
+        leaders_payload,
+        MpValue::Array(vec![
+            MpValue::Uint(u64::from(sid_a)),
+            MpValue::Uint(150),
+            MpValue::Uint(u64::from(sid_b)),
+            MpValue::Uint(0),
+        ])
+    );
+
+    // Dead B sends 5 sequential "q" frames -> must emit ZERO "f" SYNC_FAILED packets.
+    let _ = room.drain_outbound(sid_b);
+    for seq in 1..=5 {
+        room.handle_packet(sid_b, ClientPacket::InputBatch(vec![make_input(seq, 0.0, -1, false)]));
+    }
+    let b_dead_frames = room.drain_outbound(sid_b);
+    let b_dead_f = b_dead_frames
+        .iter()
+        .filter(|f| decode_s2c_frame(f).unwrap().0 == S2cPacketId::SyncFailed)
+        .count();
+    assert_eq!(b_dead_f, 0, "dead player must not receive SYNC_FAILED [6] spam");
+
+    // Respawn B and verify seq=6 proceeds without desync.
+    room.tick(3.0);
+    let _ = room.drain_outbound(sid_b);
+    room.handle_packet(sid_b, ClientPacket::InputBatch(vec![make_input(6, 0.0, -1, false)]));
+    let b_respawn_f = room
+        .drain_outbound(sid_b)
+        .iter()
+        .filter(|f| decode_s2c_frame(f).unwrap().0 == S2cPacketId::SyncFailed)
+        .count();
+    assert_eq!(b_respawn_f, 0, "first input after respawn must not emit SYNC_FAILED");
+
+    // Place B back in front of A and verify a high score does NOT end FFA when score_limit=0.
+    {
+        let pa = room.players.iter_mut().find(|p| p.id == sid_a).unwrap();
+        pa.score = 10_000;
+        pa.fire_cooldown = 0.0;
+        let pb = room.players.iter_mut().find(|p| p.id == sid_b).unwrap();
+        pb.x = -84.0;
+        pb.y = 14.0;
+        pb.z = 38.0;
+        pb.ground_y = 14.0;
+        pb.on_ground = true;
+    }
+    room.tick(0.05);
+    assert_eq!(room.scoring.phase, MatchPhase::Active);
+
+    // Expire clock -> A gets didWin=1, B gets didWin=0.
+    let _ = room.drain_outbound(sid_a);
+    let _ = room.drain_outbound(sid_b);
+    room.scoring.time_left_s = 0.02;
+    room.tick(0.05);
+    assert_eq!(room.scoring.phase, MatchPhase::Ended);
+    let a_did_win = room
+        .drain_outbound(sid_a)
+        .iter()
+        .find_map(|f| {
+            let (id, args, _) = decode_s2c_frame(f).unwrap();
+            (id == S2cPacketId::EndGame).then(|| args[1].as_i64())
+        })
+        .flatten();
+    let b_did_win = room
+        .drain_outbound(sid_b)
+        .iter()
+        .find_map(|f| {
+            let (id, args, _) = decode_s2c_frame(f).unwrap();
+            (id == S2cPacketId::EndGame).then(|| args[1].as_i64())
+        })
+        .flatten();
+    assert_eq!(a_did_win, Some(1), "winner must receive didWin=1");
+    assert_eq!(b_did_win, Some(0), "loser must receive didWin=0");
+
+    // During post-match end timer, A firing and moving at B must do NOTHING.
+    let a_pos_before = {
+        let pa = room.players.iter().find(|p| p.id == sid_a).unwrap();
+        (pa.x, pa.y, pa.z, pa.score)
+    };
+    let b_hp_before = room.players.iter().find(|p| p.id == sid_b).unwrap().health;
+    room.handle_packet(sid_a, ClientPacket::InputBatch(vec![make_input(2, 0.0, 1, true)]));
+    room.tick(0.05);
+    let a_post = room.drain_outbound(sid_a);
+    assert!(
+        !a_post.iter().any(|f| matches!(
+            decode_s2c_frame(f).unwrap().0,
+            S2cPacketId::DoDamage | S2cPacketId::KillPlayer | S2cPacketId::GetScore
+        )),
+        "post-match end timer must block damage, kills, and score"
+    );
+    let pa_after = room.players.iter().find(|p| p.id == sid_a).unwrap();
+    let pb_after = room.players.iter().find(|p| p.id == sid_b).unwrap();
+    assert_eq!((pa_after.x, pa_after.y, pa_after.z, pa_after.score), a_pos_before);
+    assert_eq!(pb_after.health, b_hp_before);
+
+    // Finish 25 s post-match timer -> both A and B get round-2 init, 0, h, l, 7, and clean seq=3 input.
+    room.scoring.intermission_left_s = 0.02;
+    room.tick(0.05);
+    assert_eq!(room.scoring.phase, MatchPhase::Active);
+    assert_eq!(room.round_number, 2);
+    for sid in [sid_a, sid_b] {
+        let frames = room.drain_outbound(sid);
+        let ids: Vec<S2cPacketId> = frames
+            .iter()
+            .map(|f| decode_s2c_frame(f).unwrap().0)
+            .collect();
+        assert!(ids.contains(&S2cPacketId::InitGame));
+        assert!(ids.contains(&S2cPacketId::Ready));
+        assert!(ids.contains(&S2cPacketId::UpdateTimer));
+        assert!(ids.contains(&S2cPacketId::AddPlayers));
+        assert!(ids.contains(&S2cPacketId::ChangeHealth));
+        assert!(ids.contains(&S2cPacketId::SyncPlayer));
+        assert!(ids.contains(&S2cPacketId::UpdateLeaders));
+    }
+    room.handle_packet(sid_a, ClientPacket::InputBatch(vec![make_input(3, 0.0, -1, false)]));
+    let a_restart_f = room
+        .drain_outbound(sid_a)
+        .iter()
+        .filter(|f| decode_s2c_frame(f).unwrap().0 == S2cPacketId::SyncFailed)
+        .count();
+    assert_eq!(a_restart_f, 0, "first input after new round must not emit SYNC_FAILED");
 }
 
 #[test]

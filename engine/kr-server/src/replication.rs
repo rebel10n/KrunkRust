@@ -36,9 +36,30 @@ pub fn encode_io_init(socket_id: &str) -> Vec<u8> {
 pub fn encode_init_load(
     map_index: u32,
     mode_index: u32,
+    map_name: &str,
+    tick_rate: u32,
+    game_id: &str,
+) -> Vec<u8> {
+    encode_init_load_round(
+        map_index,
+        mode_index,
+        map_name,
+        tick_rate,
+        game_id,
+        "round-1",
+        240_000,
+    )
+}
+
+/// Encode `"init"` (`INIT_GAME`, `0x0D`) with explicit `round_id` and `game_timer_ms`.
+pub fn encode_init_load_round(
+    map_index: u32,
+    mode_index: u32,
     _map_name: &str,
     tick_rate: u32,
     game_id: &str,
+    round_id: &str,
+    game_timer_ms: u64,
 ) -> Vec<u8> {
     let net_map = MpValue::Map(vec![
         (MpValue::Str("snf".to_string()), MpValue::Uint(u64::from(tick_rate))),
@@ -67,8 +88,8 @@ pub fn encode_init_load(
             MpValue::Bool(false),                    // [15] is_comp
             MpValue::Bool(false),                    // [16] is_ranked
             MpValue::Str(game_id.to_string()),       // [17] sessionId
-            MpValue::Str("round-1".to_string()),     // [18] roundId
-            MpValue::Uint(240_000),                  // [19] gameTimer (ms)
+            MpValue::Str(round_id.to_string()),      // [18] roundId
+            MpValue::Uint(game_timer_ms),            // [19] gameTimer (ms)
             MpValue::Nil,                            // [20] overrideScripts
             MpValue::Uint(1),                        // [21] gameState (1 = active)
         ],
@@ -467,9 +488,45 @@ pub fn encode_end_game(summary: &MatchEndSummary) -> Vec<u8> {
     )
 }
 
+/// Encode `"7"` (`UPDATE_LEADERS`, `0x28`) flat array `[sid, score, ...]` sorted descending
+/// by score then kills (default `leaderStats = ["score"]`, `krunker_link.c:1237`).
+pub fn encode_update_leaders(players: &[&PlayerSim]) -> Vec<u8> {
+    let mut sorted: Vec<&PlayerSim> = players.to_vec();
+    sorted.sort_by(|a, b| {
+        b.score
+            .cmp(&a.score)
+            .then_with(|| b.kills.cmp(&a.kills))
+            .then_with(|| a.id.cmp(&b.id))
+    });
+    let mut flat = Vec::with_capacity(sorted.len() * 2);
+    for p in sorted {
+        flat.push(MpValue::Uint(u64::from(p.id)));
+        flat.push(MpValue::Int(i64::from(p.score)));
+    }
+    encode_s2c_with_trailer(&S2cPacketId::UpdateLeaders, &[MpValue::Array(flat)])
+}
+
 /// Encode `"end"` (`END_GAME`, `0x78`) full 8-arg shipped shape (`krunker_link.c:1636`):
 /// `[type(0), didWin, endData, winTeam(0), endIndex(0), reward(0), bpData(nil), items([])]`.
 pub fn encode_end_game_full(summary: &MatchEndSummary) -> Vec<u8> {
+    let did_win = if summary.winner_id > 0 { 1 } else { -1 };
+    encode_end_game_with_did_win(summary, did_win)
+}
+
+/// Encode `"end"` (`END_GAME`, `0x78`) with per-viewer `didWin` (`game.c:638-648`):
+/// `1` for winner, `0` for loser, `-1` for draw (`winner_id == 0`).
+pub fn encode_end_game_for_player(summary: &MatchEndSummary, viewer_sid: u32) -> Vec<u8> {
+    let did_win = if summary.winner_id == 0 {
+        -1
+    } else if summary.winner_id == viewer_sid {
+        1
+    } else {
+        0
+    };
+    encode_end_game_with_did_win(summary, did_win)
+}
+
+fn encode_end_game_with_did_win(summary: &MatchEndSummary, did_win: i64) -> Vec<u8> {
     let mut ed = Vec::with_capacity(summary.scoreboard.len() * 6);
     for e in &summary.scoreboard {
         ed.push(MpValue::Uint(u64::from(e.player_id)));
@@ -494,14 +551,14 @@ pub fn encode_end_game_full(summary: &MatchEndSummary) -> Vec<u8> {
     encode_s2c_with_trailer(
         &S2cPacketId::EndGame,
         &[
-            MpValue::Uint(0),                                         // [0] type
-            MpValue::Int(if summary.winner_id > 0 { 1 } else { -1 }), // [1] didWin (-1 = draw)
-            end_data,                                                 // [2] endData
-            MpValue::Uint(0),                                         // [3] winTeam
-            MpValue::Uint(0),                                         // [4] endIndex
-            MpValue::Uint(0),                                         // [5] reward
-            MpValue::Nil,                                             // [6] bpData
-            MpValue::Array(Vec::new()),                               // [7] items
+            MpValue::Uint(0),           // [0] type
+            MpValue::Int(did_win),      // [1] didWin (1 = win, 0 = loss, -1 = draw)
+            end_data,                   // [2] endData
+            MpValue::Uint(0),           // [3] winTeam
+            MpValue::Uint(0),           // [4] endIndex
+            MpValue::Uint(0),           // [5] reward
+            MpValue::Nil,               // [6] bpData
+            MpValue::Array(Vec::new()), // [7] items
         ],
     )
 }

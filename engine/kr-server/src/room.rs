@@ -6,12 +6,16 @@ use crate::protocol::{
 };
 use crate::replication::{
     encode_add_players, encode_change_health, encode_chat, encode_do_damage,
-    encode_enter_ack, encode_get_kill, encode_get_score, encode_init_load, encode_init_load_signal,
-    encode_io_init, encode_kill_player, encode_ready, encode_remove_player, encode_socket_ping,
-    encode_speech_bubble, encode_start_game, encode_sync_failed, encode_sync_player_v27,
+    encode_end_game_for_player, encode_enter_ack, encode_get_kill, encode_get_score,
+    encode_init_load_round, encode_init_load_signal, encode_io_init, encode_kill_player,
+    encode_ready, encode_remove_player, encode_socket_ping, encode_speech_bubble,
+    encode_start_game, encode_sync_failed, encode_sync_player_v27, encode_update_leaders,
     encode_update_players, encode_update_timer, ReplicationTracker,
 };
-use crate::scoring::{MatchPhase, ScoringState, HEADSHOT_BONUS, KILL_SCORE};
+use crate::scoring::{
+    MatchPhase, ScoringState, DEFAULT_MATCH_DURATION_S, HEADSHOT_BONUS, KILL_SCORE,
+    OBJECTIVE_CAPTURE_SCORE,
+};
 use crate::sim::{
     default_weapon_table, proc_inputs_step, resolve_hitscan_at, set_player_loadout,
     step_vertical, tick_objectives, weapon_fire_direction, PlayerInputStep, PlayerSim,
@@ -40,6 +44,8 @@ pub struct Room {
     pub game_id: String,
     pub region: String,
     pub max_players: usize,
+    pub mode_index: u32,
+    pub round_number: u32,
     pub tick_rate: u32,
     pub tick_count: u32,
     pub world: SpatialWorld,
@@ -50,6 +56,7 @@ pub struct Room {
     pub clients: HashMap<u32, ClientSlot>,
     next_sid: u32,
     last_timer_sec: i64,
+    leaders_dirty: bool,
     /// Two most recent `"k"` (`UPDATE_PLAYERS`) emission timestamps (`prev_k_ms` = `last_sync`,
     /// `last_k_ms` = `new_sync`) for computing the real `span = new_sync - last_sync` (`krunker_link.c:3473`).
     prev_k_ms: Option<u64>,
@@ -62,6 +69,8 @@ impl Room {
             game_id: game_id.into(),
             region: region.into(),
             max_players: 8,
+            mode_index: 0,
+            round_number: 1,
             tick_rate: tick_rate.max(1),
             tick_count: 0,
             world: SpatialWorld::load_default_burg(),
@@ -76,6 +85,7 @@ impl Room {
             clients: HashMap::new(),
             next_sid: 1,
             last_timer_sec: -1,
+            leaders_dirty: false,
             prev_k_ms: None,
             last_k_ms: None,
         }
@@ -127,6 +137,7 @@ impl Room {
         self.players.retain(|p| p.id != sid);
         self.replication.remove_player(sid);
         if was_player {
+            self.leaders_dirty = true;
             self.broadcast(encode_remove_player(sid));
         }
     }
@@ -218,18 +229,25 @@ impl Room {
 
                 // Acknowledge en ("frs"), start life ("start"), broadcast ADD_PLAYERS ("0", stride 53),
                 // and send initial SYNC_PLAYER ("l") + UPDATE_TIMER ("t")
-                let sec = self.scoring.time_left_s as i64;
+                self.leaders_dirty = true;
+                let (sec, timer_state) = match self.scoring.phase {
+                    MatchPhase::Ended => (self.scoring.intermission_left_s.ceil() as i64, 1),
+                    _ => (self.scoring.time_left_s as i64, 0),
+                };
                 self.send_to(sid, encode_enter_ack());
                 self.send_to(sid, encode_start_game(sec, false));
                 let add_frame = encode_add_players(&[(&sock, &player)]);
                 self.broadcast(add_frame);
                 self.send_to(sid, encode_sync_player_v27(&player, 0));
-                self.send_to(sid, encode_update_timer(sec, 0));
+                self.send_to(sid, encode_update_timer(sec, timer_state));
             }
             ClientPacket::InputBatch(frames) => {
                 if frames.is_empty() {
                     return;
                 }
+                // Match shipped game.c:1118: no player sim, shots, or death while end_timer > 0.
+                // Also skip dead players so their queued "q" frames do not trigger "f" [6] spam.
+                let phase_active = self.scoring.phase == MatchPhase::Active;
                 // When client sends resync=1, it is already resyncing in reply to "f" — do NOT re-emit "f"!
                 let mut emit_sync_failed = false;
                 let mut fell_to_death = false;
@@ -242,6 +260,14 @@ impl Room {
                         && p.last_input_seq > 0
                         && frames[0].seq <= p.last_input_seq
                     {
+                        return;
+                    }
+                    if !phase_active || !p.alive {
+                        if let Some(last) = frames.last() {
+                            if last.resync || last.seq >= p.last_input_seq {
+                                p.last_input_seq = last.seq;
+                            }
+                        }
                         return;
                     }
                     // Expected firstIsn is last_input_seq + 1 unless client is explicitly resyncing (resync=1)
@@ -354,12 +380,19 @@ impl Room {
                     interact,
                 };
 
+                let phase_active = self.scoring.phase == MatchPhase::Active;
                 let mut shot_info: Option<(i64, [f64; 3], [f64; 3])> = None;
                 let mut synced_player: Option<PlayerSim> = None;
                 let mut needs_resync = resync;
                 let mut fell_to_death = false;
 
                 if let Some(p) = self.players.iter_mut().find(|p| p.id == sid) {
+                    if !phase_active || !p.alive {
+                        if resync || seq >= p.last_input_seq {
+                            p.last_input_seq = seq;
+                        }
+                        return;
+                    }
                     if p.last_input_seq > 0 && seq != p.last_input_seq.wrapping_add(1) {
                         needs_resync = true;
                     }
@@ -458,19 +491,29 @@ impl Room {
                         slot.last_ping_sent_ms = now;
                         slot.next_ping_at_ms = now + HEARTBEAT_INTERVAL_MS;
                     }
-                    let sec = self.scoring.time_left_s as i64;
-                    let init_frame = encode_init_load(
+                    let (sec, timer_state) = match self.scoring.phase {
+                        MatchPhase::Ended => (self.scoring.intermission_left_s.ceil() as i64, 1),
+                        _ => (self.scoring.time_left_s as i64, 0),
+                    };
+                    let round_id = format!("round-{}", self.round_number);
+                    let init_frame = encode_init_load_round(
                         self.world.map_index,
-                        0,
+                        self.mode_index,
                         &self.world.map_name,
                         self.tick_rate,
                         &self.game_id,
+                        &round_id,
+                        (DEFAULT_MATCH_DURATION_S * 1000.0) as u64,
                     );
                     self.send_to(sid, init_frame);
                     self.send_to(sid, encode_ready());
-                    self.send_to(sid, encode_update_timer(sec, 0));
+                    self.send_to(sid, encode_update_timer(sec, timer_state));
                     self.send_to(sid, encode_socket_ping());
                     self.send_to(sid, existing_frame);
+                    if !self.players.is_empty() {
+                        let refs: Vec<&PlayerSim> = self.players.iter().collect();
+                        self.send_to(sid, encode_update_leaders(&refs));
+                    }
                 }
             }
             ClientPacket::SpeechBubble { kind, arg } => {
@@ -502,6 +545,9 @@ impl Room {
         sync_tim_ms: Option<u64>,
         sync_prg: Option<f64>,
     ) {
+        if self.scoring.phase != MatchPhase::Active {
+            return;
+        }
         let wdef = self
             .weapon_table
             .get(wid.max(0) as usize)
@@ -575,6 +621,7 @@ impl Room {
                 rec.killer_id,
                 encode_get_score(delta, false, rec.killer_score, killer_class),
             );
+            self.leaders_dirty = true;
         }
     }
 
@@ -583,6 +630,9 @@ impl Room {
     /// packet precedes `"3"`, `killer_sid` is `0` (`krunker_link.c:786-789`), and `wId` is `-1`
     /// (`player.c:3859`). Broadcasts `"3"` to the entire room (`NET_TARGET_ALL`, `player.c:3964`).
     fn kill_player_by_world(&mut self, sid: u32) {
+        if self.scoring.phase != MatchPhase::Active {
+            return;
+        }
         let Some(p) = self.players.iter_mut().find(|p| p.id == sid) else {
             return;
         };
@@ -616,32 +666,50 @@ impl Room {
         self.tick_count = self.tick_count.wrapping_add(1);
         let now = now_ms();
 
-        // Objectives
-        let capturers = tick_objectives(&mut self.world, &self.players, dt);
-        for pid in capturers {
-            self.scoring.award_objective(&mut self.players, pid);
+        // Objectives run only in objective modes (shipped FFA mode 0 has objective = 0, modes.c:92)
+        // and only while the match is active (game.c:1118).
+        if self.scoring.phase == MatchPhase::Active && self.mode_index != 0 {
+            let capturers = tick_objectives(&mut self.world, &self.players, dt);
+            for pid in capturers {
+                self.scoring.award_objective(&mut self.players, pid);
+                if let Some((score, class_index)) = self
+                    .players
+                    .iter()
+                    .find(|p| p.id == pid)
+                    .map(|p| (p.score, p.class_index))
+                {
+                    self.send_to(
+                        pid,
+                        encode_get_score(OBJECTIVE_CAPTURE_SCORE, false, score, class_index),
+                    );
+                }
+                self.leaders_dirty = true;
+            }
         }
 
-        // Advance airborne gravity, kill plane, and cooldowns even between client "q" frames
-        let mut fell_sids = Vec::new();
-        for p in &mut self.players {
-            if !p.alive {
-                continue;
+        // Advance airborne gravity, kill plane, and cooldowns while active (game.c:1118).
+        if self.scoring.phase == MatchPhase::Active {
+            let mut fell_sids = Vec::new();
+            for p in &mut self.players {
+                if !p.alive {
+                    continue;
+                }
+                if (!p.on_ground && step_vertical(p, &self.world, dt)) || p.y <= self.world.death_y
+                {
+                    fell_sids.push(p.id);
+                    continue;
+                }
+                if p.fire_cooldown > 0.0 {
+                    p.fire_cooldown = (p.fire_cooldown - dt).max(0.0);
+                }
+                if p.reload_timer > 0.0 {
+                    p.reload_timer = (p.reload_timer - dt).max(0.0);
+                }
+                p.record_state(now);
             }
-            if (!p.on_ground && step_vertical(p, &self.world, dt)) || p.y <= self.world.death_y {
-                fell_sids.push(p.id);
-                continue;
+            for sid in fell_sids {
+                self.kill_player_by_world(sid);
             }
-            if p.fire_cooldown > 0.0 {
-                p.fire_cooldown = (p.fire_cooldown - dt).max(0.0);
-            }
-            if p.reload_timer > 0.0 {
-                p.reload_timer = (p.reload_timer - dt).max(0.0);
-            }
-            p.record_state(now);
-        }
-        for sid in fell_sids {
-            self.kill_player_by_world(sid);
         }
 
         // Scoring / respawns / match end
@@ -656,24 +724,69 @@ impl Room {
             self.scoring
                 .tick(&mut self.players, &self.world, &self.weapon_table, dt)
         {
-            self.broadcast(crate::replication::encode_end_game_full(&summary));
+            if self.leaders_dirty && !self.players.is_empty() {
+                self.leaders_dirty = false;
+                let refs: Vec<&PlayerSim> = self.players.iter().collect();
+                self.broadcast(encode_update_leaders(&refs));
+            }
+            let recipients: Vec<u32> = self
+                .clients
+                .values()
+                .filter(|c| c.load_received)
+                .map(|c| c.sid)
+                .collect();
+            for sid in recipients {
+                self.send_to(sid, encode_end_game_for_player(&summary, sid));
+            }
             let inter_sec = self.scoring.intermission_left_s.ceil() as i64;
             self.last_timer_sec = inter_sec;
             self.broadcast(encode_update_timer(inter_sec, 1));
         } else if prev_phase == MatchPhase::Ended && self.scoring.phase == MatchPhase::Active {
-            // New round started after intermission: re-init clients
-            let init_frame = encode_init_load(
+            // New round started after post-match timer: advance roundId, reset objectives,
+            // re-init clients, and emit ADD_PLAYERS ("0") + CHANGE_HEALTH ("h") + SYNC_PLAYER ("l").
+            self.round_number = self.round_number.wrapping_add(1).max(1);
+            for zone in &mut self.world.objectives {
+                zone.owner_player = None;
+                zone.capture_progress = 0.0;
+            }
+            let round_id = format!("round-{}", self.round_number);
+            let init_frame = encode_init_load_round(
                 self.world.map_index,
-                0,
+                self.mode_index,
                 &self.world.map_name,
                 self.tick_rate,
                 &self.game_id,
+                &round_id,
+                (DEFAULT_MATCH_DURATION_S * 1000.0) as u64,
             );
             let sec = self.scoring.time_left_s.ceil() as i64;
             self.last_timer_sec = sec;
             self.broadcast(init_frame);
             self.broadcast(encode_ready());
             self.broadcast(encode_update_timer(sec, 0));
+            let restarted: Vec<PlayerSim> = self
+                .players
+                .iter_mut()
+                .map(|p| {
+                    p.record_state(now);
+                    p.clone()
+                })
+                .collect();
+            for p in &restarted {
+                let sock = self
+                    .clients
+                    .get(&p.id)
+                    .map(|c| c.socket_id.clone())
+                    .unwrap_or_default();
+                let ping_ms = self.clients.get(&p.id).map(|c| c.ping_ms).unwrap_or(0);
+                self.broadcast(encode_add_players(&[(&sock, p)]));
+                self.send_to(
+                    p.id,
+                    encode_change_health(p.health, None, p.x, p.z, true, true),
+                );
+                self.send_to(p.id, encode_sync_player_v27(p, ping_ms));
+            }
+            self.leaders_dirty = true;
         } else {
             // Emit ADD_PLAYERS ("0") + CHANGE_HEALTH ("h") + SYNC_PLAYER ("l") for respawned players
             let respawned: Vec<PlayerSim> = self
@@ -718,6 +831,13 @@ impl Room {
                 }
             }
             MatchPhase::Waiting => {}
+        }
+
+        // Flush dirty leaderboard snapshot ("7" UPDATE_LEADERS, game.c:1143)
+        if self.leaders_dirty && !self.players.is_empty() {
+            self.leaders_dirty = false;
+            let refs: Vec<&PlayerSim> = self.players.iter().collect();
+            self.broadcast(encode_update_leaders(&refs));
         }
 
         // Delta UPDATE_PLAYERS ("k", stride 13)

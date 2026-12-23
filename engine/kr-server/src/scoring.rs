@@ -11,9 +11,14 @@ pub const HEADSHOT_BONUS: i32 = 50;
 pub const OBJECTIVE_CAPTURE_SCORE: i32 = 25;
 /// Matches shipped `GAME_DEATH_DELAY` (`KrunkNative/shared/include/shared.h:2155`: `2.8f`).
 pub const DEFAULT_RESPAWN_DELAY_S: f64 = 2.8;
+/// Matches shipped default `config.gameTime = 4` minutes (`KrunkNative/shared/src/game.c:37,596`).
 pub const DEFAULT_MATCH_DURATION_S: f64 = 240.0;
-pub const DEFAULT_SCORE_LIMIT: i32 = 2500;
-pub const DEFAULT_INTERMISSION_S: f64 = 10.0;
+/// Matches shipped v10 FFA default `config.score_limit = 0` (time-only, no score cap;
+/// `KrunkNative/shared/src/game.c:41`). Non-zero limits can still be configured per room.
+pub const DEFAULT_SCORE_LIMIT: i32 = 0;
+/// Matches shipped `GAME_END_TIMER` (`KrunkNative/shared/include/shared.h:2154`: `25.0f`,
+/// `ruleset.h:29`, `deob-10.0.3.js:22540` `config.endTimer = 25`).
+pub const DEFAULT_INTERMISSION_S: f64 = 25.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MatchPhase {
@@ -226,7 +231,8 @@ impl ScoringState {
                     self.try_respawn(&mut players[i], &snapshot, world, weapon_table, true);
                 }
 
-                let score_reached = players.iter().any(|p| p.score >= self.score_limit);
+                let score_reached =
+                    self.score_limit > 0 && players.iter().any(|p| p.score >= self.score_limit);
                 if self.time_left_s <= 0.0 || score_reached {
                     self.phase = MatchPhase::Ended;
                     self.intermission_left_s = DEFAULT_INTERMISSION_S;

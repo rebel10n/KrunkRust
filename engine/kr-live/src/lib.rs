@@ -24,8 +24,9 @@ pub use protocol::{
     SYNC_PLAYER_MIN_FIELDS, UPDATE_PLAYERS_STRIDE,
 };
 pub use r#match::{
-    DamageEvent, HealthEvent, InputFrame, JoinParams, KillEvent, MatchClient, MatchError,
-    MatchEvent, MatchState, PlayerState, ScoreEvent,
+    parse_timer_seconds, DamageEvent, EndGameRow, EndGameSummary, HealthEvent, InputFrame,
+    JoinParams, KillEvent, MatchClient, MatchError, MatchEvent, MatchState, PlayerState,
+    ScoreEvent,
 };
 pub use session::{
     http_request, http_request_with_tls, AuthChallenge, AuthSession, HttpResponse, LoginOutcome,

@@ -257,6 +257,25 @@ pub enum MatchEvent {
     Other { wire: String, args: Vec<MpValue> },
 }
 
+/// Parsed scoreboard row from S2C `"end"` (`END_GAME`, `endData.ed`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EndGameRow {
+    pub sid: u32,
+    pub name: String,
+    pub score: i64,
+    pub kills: u32,
+    pub deaths: u32,
+}
+
+/// Parsed S2C `"end"` (`END_GAME`, `krunker_link.c:1642`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EndGameSummary {
+    pub end_type: u64,
+    pub did_win: i64,
+    pub win_team: u64,
+    pub rows: Vec<EndGameRow>,
+}
+
 /// Authoritative in-match state tracked by `MatchClient`.
 #[derive(Debug, Clone, Default)]
 pub struct MatchState {
@@ -266,7 +285,12 @@ pub struct MatchState {
     /// Integer map index from `init[0]` (`Uint`), e.g. 0 = Burg, 1 = Littletown, 2 = Sandstorm.
     pub map_index: Option<u32>,
     pub mode_name: Option<String>,
+    /// Integer mode index from `init[1]` (`Uint`), e.g. 0 = Free for All.
+    pub mode_index: Option<u32>,
     pub time_left_s: f64,
+    /// Timer state from `"t"[1]` (`0` active countdown, `1` next round, `2` match over, `3` abandoned).
+    pub timer_state: u64,
+    pub last_end_game: Option<EndGameSummary>,
     pub last_input_sn: u32,
     pub ping_ms: u32,
     pub players: BTreeMap<u32, PlayerState>,
@@ -457,6 +481,16 @@ impl MatchClient {
                 if map_index.is_some() {
                     self.state.map_index = map_index;
                 }
+                let mode_index = args
+                    .get(1)
+                    .and_then(|v| {
+                        v.as_u64()
+                            .or_else(|| v.as_i64().and_then(|i| u64::try_from(i).ok()))
+                    })
+                    .and_then(|v| u32::try_from(v).ok());
+                if mode_index.is_some() {
+                    self.state.mode_index = mode_index;
+                }
                 let mode = args
                     .get(1)
                     .and_then(MpValue::as_str)
@@ -467,6 +501,8 @@ impl MatchClient {
                 if mode.is_some() {
                     self.state.mode_name = mode.clone();
                 }
+                self.state.last_end_game = None;
+                self.state.score_total = 0;
                 Ok(MatchEvent::InitGame { map, map_index, mode })
             }
             S2cPacketId::AddPlayers => {
@@ -646,10 +682,15 @@ impl MatchClient {
                 Ok(MatchEvent::Damage(ev))
             }
             S2cPacketId::GetScore => {
-                // KRUNKER_SCORE_ARG_DELTA=0, RELAY=1, ABSOLUTE=2, CLASS_INDEX=3
+                // KRUNKER_SCORE_ARG_DELTA=0, RELAY=1, ABSOLUTE=2 (bool on wire, krunker_link.c:1209), CLASS_INDEX=3
                 let delta = args.first().and_then(MpValue::as_i64).unwrap_or(0);
                 let relay = args.get(1).and_then(MpValue::as_bool).unwrap_or(false);
-                let absolute = args.get(2).and_then(MpValue::as_i64);
+                let absolute = match args.get(2) {
+                    Some(MpValue::Bool(true)) => Some(delta),
+                    Some(MpValue::Bool(false)) => None,
+                    Some(v) => v.as_i64(),
+                    None => None,
+                };
                 let class_index = args.get(3).and_then(MpValue::as_u64).map(|v| v as u8);
                 if !relay {
                     if let Some(abs) = absolute {
@@ -693,9 +734,30 @@ impl MatchClient {
                     reset_max,
                 }))
             }
+            S2cPacketId::UpdateLeaders => {
+                // Default leaderStats = ["score"] -> flat [sid, score, ...] (krunker_link.c:1237-1267).
+                if let Some(list) = args.first().and_then(MpValue::as_array) {
+                    for pair in list.chunks_exact(2) {
+                        let sid = pair[0].as_u64().unwrap_or(0) as u32;
+                        let score = pair[1].as_i64().unwrap_or(0);
+                        if Some(sid) == self.state.self_sid {
+                            continue;
+                        }
+                        if let Some(p) = self.state.players.get_mut(&sid) {
+                            p.score = score;
+                        }
+                    }
+                }
+                Ok(MatchEvent::Other {
+                    wire: "7".to_string(),
+                    args,
+                })
+            }
             S2cPacketId::UpdateTimer => {
-                let seconds_left = args.first().and_then(MpValue::as_f64).unwrap_or(0.0);
+                // Shipped "t" is [formatted_mmss, state, raw_ms] (krunker_link.c:2011-2048).
+                let seconds_left = parse_timer_seconds(&args);
                 self.state.time_left_s = seconds_left;
+                self.state.timer_state = args.get(1).and_then(MpValue::as_u64).unwrap_or(0);
                 Ok(MatchEvent::Timer { seconds_left })
             }
             S2cPacketId::SocketPing => {
@@ -703,8 +765,18 @@ impl MatchClient {
                 Ok(MatchEvent::SocketPing)
             }
             S2cPacketId::AddChat => {
-                let sender = args.first().and_then(MpValue::as_str).unwrap_or("").to_string();
-                let message = args.get(1).and_then(MpValue::as_str).unwrap_or("").to_string();
+                // Shipped "ch" is [team, sender, message, kind, color] (krunker_link.c:878).
+                let (sender, message) = if args.len() >= 3 && args[0].as_u64().is_some() {
+                    (
+                        args[1].as_str().unwrap_or("").to_string(),
+                        args[2].as_str().unwrap_or("").to_string(),
+                    )
+                } else {
+                    (
+                        args.first().and_then(MpValue::as_str).unwrap_or("").to_string(),
+                        args.get(1).and_then(MpValue::as_str).unwrap_or("").to_string(),
+                    )
+                };
                 Ok(MatchEvent::Chat { sender, message })
             }
             S2cPacketId::ConsoleLog | S2cPacketId::ScriptLog => {
@@ -712,7 +784,56 @@ impl MatchClient {
                 self.state.console_logs.push(text.clone());
                 Ok(MatchEvent::ConsoleLog { text })
             }
-            S2cPacketId::EndGame => Ok(MatchEvent::EndGame),
+            S2cPacketId::EndGame => {
+                let end_type = args.first().and_then(MpValue::as_u64).unwrap_or(0);
+                let did_win = args.get(1).and_then(MpValue::as_i64).unwrap_or(-1);
+                let win_team = args.get(3).and_then(MpValue::as_u64).unwrap_or(0);
+                let mut rows = Vec::new();
+                if let Some(ed) = args
+                    .get(2)
+                    .and_then(|v| v.map_get("ed"))
+                    .and_then(MpValue::as_array)
+                {
+                    for chunk in ed.chunks_exact(6) {
+                        let sid = chunk[0].as_u64().unwrap_or(0) as u32;
+                        let name = chunk[1]
+                            .as_array()
+                            .and_then(|a| {
+                                let alias = a.get(1).and_then(MpValue::as_str).unwrap_or("");
+                                if !alias.is_empty() {
+                                    Some(alias)
+                                } else {
+                                    a.first().and_then(MpValue::as_str)
+                                }
+                            })
+                            .or_else(|| chunk[1].as_str())
+                            .unwrap_or("")
+                            .to_string();
+                        let score = chunk[2].as_i64().unwrap_or(0);
+                        let kills = chunk[3].as_u64().unwrap_or(0) as u32;
+                        let deaths = chunk[4].as_u64().unwrap_or(0) as u32;
+                        if let Some(p) = self.state.players.get_mut(&sid) {
+                            p.score = score;
+                            p.kills = kills;
+                            p.deaths = deaths;
+                        }
+                        rows.push(EndGameRow {
+                            sid,
+                            name,
+                            score,
+                            kills,
+                            deaths,
+                        });
+                    }
+                }
+                self.state.last_end_game = Some(EndGameSummary {
+                    end_type,
+                    did_win,
+                    win_team,
+                    rows,
+                });
+                Ok(MatchEvent::EndGame)
+            }
             S2cPacketId::SyncFailed => {
                 // Ground truth: krunker_link.c:3121-3144 + IDA 0x20218a5 ("Input Failed ").
                 // Reset input encoder + drop pending inputs (`tmpInpts`), set `resync = 1`
@@ -1048,6 +1169,239 @@ mod tests {
         assert_eq!(me_after_add.pos, [-84.0, 14.0, 58.0]);
         assert_eq!(me_after_add.vel, [0.0, 0.0, 0.0]);
     }
+
+    #[test]
+    fn wire_s2c_timer_chat_score_leaders_and_end_game_parse() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let _accept = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut req = [0u8; 1024];
+            let n = std::io::Read::read(&mut stream, &mut req).unwrap();
+            let head = String::from_utf8_lossy(&req[..n]);
+            let key = head
+                .lines()
+                .find_map(|l| {
+                    let (k, v) = l.split_once(':')?;
+                    k.trim()
+                        .eq_ignore_ascii_case("sec-websocket-key")
+                        .then(|| v.trim().to_string())
+                })
+                .unwrap();
+            let accept_key = crate::ws::compute_accept_key(&key);
+            let resp = format!(
+                "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: {accept_key}\r\n\r\n"
+            );
+            std::io::Write::write_all(&mut stream, resp.as_bytes()).unwrap();
+            let mut sink = [0u8; 256];
+            let _ = std::io::Read::read(&mut stream, &mut sink);
+        });
+        let ws = WsClient::connect(&format!("ws://{addr}/ws"), &[]).unwrap();
+        let mut client = MatchClient {
+            ws,
+            ah: AhNumState::new(),
+            state: MatchState::default(),
+            last_sync_failed_at: None,
+        };
+
+        client
+            .apply_s2c(S2cPacketId::IoInit, vec![MpValue::Str("sock-a".into())])
+            .unwrap();
+        client
+            .apply_s2c(
+                S2cPacketId::InitGame,
+                vec![MpValue::Uint(0), MpValue::Uint(0)],
+            )
+            .unwrap();
+        assert_eq!(client.state().map_index, Some(0));
+        assert_eq!(client.state().mode_index, Some(0));
+
+        // Add self (sid=1) and rival (sid=2)
+        let mut slot_a = vec![MpValue::Nil; ADD_PLAYERS_STRIDE];
+        slot_a[0] = MpValue::Str("sock-a".into());
+        slot_a[1] = MpValue::Uint(1);
+        slot_a[5] = MpValue::Str("A".into());
+        slot_a[7] = MpValue::Int(100);
+        slot_a[8] = MpValue::Int(100);
+        let mut slot_b = vec![MpValue::Nil; ADD_PLAYERS_STRIDE];
+        slot_b[0] = MpValue::Str("sock-b".into());
+        slot_b[1] = MpValue::Uint(2);
+        slot_b[5] = MpValue::Str("B".into());
+        slot_b[7] = MpValue::Int(100);
+        slot_b[8] = MpValue::Int(100);
+        let mut flat = slot_a;
+        flat.extend(slot_b);
+        client
+            .apply_s2c(S2cPacketId::AddPlayers, vec![MpValue::Array(flat)])
+            .unwrap();
+
+        // UpdateTimer with [mmss, state, raw_ms]
+        let ev = client
+            .apply_s2c(
+                S2cPacketId::UpdateTimer,
+                vec![
+                    MpValue::Str("03:59".into()),
+                    MpValue::Uint(0),
+                    MpValue::Uint(239_000),
+                ],
+            )
+            .unwrap();
+        assert_eq!(ev, MatchEvent::Timer { seconds_left: 239.0 });
+        assert_eq!(client.state().time_left_s, 239.0);
+        assert_eq!(client.state().timer_state, 0);
+
+        // Fallback to MM:SS string when raw_ms is omitted
+        assert_eq!(
+            parse_timer_seconds(&[MpValue::Str("00:25".into())]),
+            25.0
+        );
+
+        // AddChat with [team, sender, message, kind, color]
+        let chat = client
+            .apply_s2c(
+                S2cPacketId::AddChat,
+                vec![
+                    MpValue::Uint(0),
+                    MpValue::Str("vida".into()),
+                    MpValue::Str("gg".into()),
+                    MpValue::Uint(0),
+                    MpValue::Nil,
+                ],
+            )
+            .unwrap();
+        assert_eq!(
+            chat,
+            MatchEvent::Chat {
+                sender: "vida".into(),
+                message: "gg".into()
+            }
+        );
+
+        // GetScore with bool absolute flag
+        client
+            .apply_s2c(
+                S2cPacketId::GetScore,
+                vec![
+                    MpValue::Int(150),
+                    MpValue::Bool(false),
+                    MpValue::Bool(false),
+                    MpValue::Uint(1),
+                ],
+            )
+            .unwrap();
+        assert_eq!(client.state().score_total, 150);
+        client
+            .apply_s2c(
+                S2cPacketId::GetScore,
+                vec![
+                    MpValue::Int(75),
+                    MpValue::Bool(false),
+                    MpValue::Bool(true),
+                    MpValue::Uint(1),
+                ],
+            )
+            .unwrap();
+        assert_eq!(client.state().score_total, 75);
+
+        // UpdateLeaders updates rival (sid=2) without overwriting self (sid=1)
+        client
+            .apply_s2c(
+                S2cPacketId::UpdateLeaders,
+                vec![MpValue::Array(vec![
+                    MpValue::Uint(2),
+                    MpValue::Int(300),
+                    MpValue::Uint(1),
+                    MpValue::Int(999),
+                ])],
+            )
+            .unwrap();
+        assert_eq!(client.state().players.get(&2).unwrap().score, 300);
+        assert_eq!(client.state().players.get(&1).unwrap().score, 75);
+
+        // EndGame parses did_win and endData.ed rows
+        let end_data = MpValue::Map(vec![(
+            MpValue::Str("ed".into()),
+            MpValue::Array(vec![
+                MpValue::Uint(2),
+                MpValue::Array(vec![MpValue::Str("B".into()), MpValue::Str(String::new())]),
+                MpValue::Int(300),
+                MpValue::Uint(2),
+                MpValue::Uint(0),
+                MpValue::Uint(0),
+                MpValue::Uint(1),
+                MpValue::Array(vec![MpValue::Str("A".into()), MpValue::Str(String::new())]),
+                MpValue::Int(75),
+                MpValue::Uint(0),
+                MpValue::Uint(2),
+                MpValue::Uint(0),
+            ]),
+        )]);
+        client
+            .apply_s2c(
+                S2cPacketId::EndGame,
+                vec![
+                    MpValue::Uint(0),
+                    MpValue::Int(0),
+                    end_data,
+                    MpValue::Uint(0),
+                ],
+            )
+            .unwrap();
+        let summary = client.state().last_end_game.as_ref().expect("end summary");
+        assert_eq!(summary.did_win, 0);
+        assert_eq!(summary.rows.len(), 2);
+        assert_eq!(
+            summary.rows[0],
+            EndGameRow {
+                sid: 2,
+                name: "B".into(),
+                score: 300,
+                kills: 2,
+                deaths: 0,
+            }
+        );
+        assert_eq!(client.state().players.get(&2).unwrap().kills, 2);
+        assert_eq!(client.state().players.get(&1).unwrap().deaths, 2);
+
+        // New-round InitGame clears end state and resets score_total
+        client
+            .apply_s2c(
+                S2cPacketId::InitGame,
+                vec![MpValue::Uint(0), MpValue::Uint(0)],
+            )
+            .unwrap();
+        assert!(client.state().last_end_game.is_none());
+        assert_eq!(client.state().score_total, 0);
+    }
+}
+
+/// Parses S2C `"t"` (`UPDATE_TIMER`) `[formatted_mmss, state, raw_ms]` matching
+/// `krunker_link.c:2017-2033` (with fallback for bare numeric seconds).
+pub fn parse_timer_seconds(args: &[MpValue]) -> f64 {
+    if let Some(ms) = args.get(2).and_then(MpValue::as_f64) {
+        return (ms / 1000.0).max(0.0);
+    }
+    if let Some(s) = args.first().and_then(MpValue::as_str) {
+        let mut total = 0.0f64;
+        let mut field = 0.0f64;
+        let mut saw = false;
+        for ch in s.bytes() {
+            if ch == b'.' {
+                break;
+            } else if ch.is_ascii_digit() {
+                field = field * 10.0 + f64::from(ch - b'0');
+                saw = true;
+            } else if ch == b':' {
+                total = total * 60.0 + field;
+                field = 0.0;
+                saw = false;
+            }
+        }
+        if saw || total > 0.0 {
+            return total * 60.0 + field;
+        }
+    }
+    args.first().and_then(MpValue::as_f64).unwrap_or(0.0)
 }
 
 /// Applies S2C `"f"` (`SYNC_FAILED`, `krunker_link.c:3121-3144`) to `MatchState`.
