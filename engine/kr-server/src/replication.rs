@@ -717,13 +717,17 @@ pub struct ReplicationTracker {
 }
 
 impl ReplicationTracker {
-    /// Emit all active players at the authoritative 20 Hz tick rate so the client's
-    /// `on_update_players` clock (`Game.servTim`, `lastSync`, `newSync`) advances every 50 ms.
+    /// Return players whose quantized state changed since the previous call, plus a full
+    /// keyframe of all alive players every 20 ticks (1 Hz at 20 Hz tick rate) so a client
+    /// that missed frames resyncs. Dead players are dropped from `last_sent` so respawns
+    /// always emit on the first alive tick.
     pub fn select_delta<'a>(&mut self, players: &'a [PlayerSim]) -> Vec<&'a PlayerSim> {
+        let is_keyframe = self.keyframe_counter % 20 == 0;
         self.keyframe_counter = self.keyframe_counter.wrapping_add(1);
         let mut out = Vec::with_capacity(players.len());
         for p in players {
             if !p.alive {
+                self.last_sent.remove(&p.id);
                 continue;
             }
             let sig = [
@@ -732,10 +736,18 @@ impl ReplicationTracker {
                 (p.z * 100.0) as i64,
                 (p.yaw * 1000.0) as i64,
                 (p.pitch * 1000.0) as i64,
-                i64::from(p.health) | ((p.alive as i64) << 16) | ((p.weapon_slot as i64) << 24),
+                i64::from(p.health)
+                    | ((p.alive as i64) << 16)
+                    | ((p.weapon_slot as i64) << 24)
+                    | ((p.crouching as i64) << 32)
+                    | ((p.on_ground as i64) << 33)
+                    | ((((p.aim_val * 100.0).round() as i64) & 0xff) << 34),
             ];
-            self.last_sent.insert(p.id, sig);
-            out.push(p);
+            let unchanged = self.last_sent.get(&p.id) == Some(&sig);
+            if is_keyframe || !unchanged {
+                self.last_sent.insert(p.id, sig);
+                out.push(p);
+            }
         }
         out
     }

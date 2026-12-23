@@ -951,17 +951,18 @@ impl Room {
             self.broadcast(encode_update_leaders(&refs));
         }
 
-        // Delta UPDATE_PLAYERS ("k", stride 13). With 0 players in the room, shipped v10
-        // (`deob-10.0.3.js:222350`, `v10_bridge.c:728-733`) still emits empty `["k", [], snf, t]`
-        // at `snf` Hz rather than repeating `ADD_PLAYERS` ("0").
-        if !self.players.is_empty() {
+        // Delta UPDATE_PLAYERS ("k", stride 13). Always emit the frame while any player is alive
+        // or the room is empty with loaded clients so `Game.servTim` advances at `snf` Hz
+        // (`deob-10.0.3.js:222350`, `v10_bridge.c:728-733`), even when `changed` is empty (16 B).
+        // When every player in the room is dead, suppress `"k"` (checked by `kill_plane`).
+        if self.players.iter().any(|p| p.alive) {
             let changed = self.replication.select_delta(&self.players);
-            if !changed.is_empty() {
-                self.prev_k_ms = self.last_k_ms;
-                self.last_k_ms = Some(now);
-                let frame = encode_update_players(&changed, self.tick_rate, now);
-                self.broadcast(frame);
-            }
+            self.prev_k_ms = self.last_k_ms;
+            self.last_k_ms = Some(now);
+            let frame = encode_update_players(&changed, self.tick_rate, now);
+            self.broadcast(frame);
+        } else if !self.players.is_empty() {
+            let _ = self.replication.select_delta(&self.players);
         } else if self.clients.values().any(|c| c.load_received) {
             self.prev_k_ms = self.last_k_ms;
             self.last_k_ms = Some(now);

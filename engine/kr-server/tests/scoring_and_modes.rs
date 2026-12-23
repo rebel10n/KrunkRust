@@ -375,3 +375,61 @@ fn empty_room_emits_k_at_snf_and_never_repeats_add_players() {
         "tick must not repeat ADD_PLAYERS"
     );
 }
+
+#[test]
+fn delta_skips_unchanged_players_emits_empty_k_and_1hz_keyframe() {
+    let mut room = Room::new("DELTA:1", "sss", 20);
+    room.world = empty_world();
+    let sid = room.add_client(Some("idle"));
+    room.handle_packet(sid, ClientPacket::Load);
+    room.handle_packet(
+        sid,
+        ClientPacket::EnterGame {
+            class_index: 1,
+            team: None,
+            spectate: false,
+            name: None,
+        },
+    );
+    let _ = room.drain_outbound(sid);
+
+    // Tick 0 (keyframe): emits the alive player (13 values)
+    room.tick(0.05);
+    let f0 = room.drain_outbound(sid);
+    let k0 = f0
+        .iter()
+        .find_map(|f| {
+            let (id, args, _) = decode_s2c_frame(f).unwrap();
+            (id == S2cPacketId::UpdatePlayers).then_some(args)
+        })
+        .expect("tick 0 must emit k");
+    assert_eq!(k0[0].as_array().unwrap().len(), 13);
+    let ts0 = k0[2].as_u64().unwrap();
+
+    // Ticks 1..19 (unchanged): still emits k with fresh servTim, empty player list
+    for _ in 1..20 {
+        room.tick(0.05);
+        let fi = room.drain_outbound(sid);
+        let ki = fi
+            .iter()
+            .find_map(|f| {
+                let (id, args, _) = decode_s2c_frame(f).unwrap();
+                (id == S2cPacketId::UpdatePlayers).then_some(args)
+            })
+            .expect("unchanged tick must still emit empty k for servTim");
+        assert_eq!(ki[0].as_array().unwrap().len(), 0);
+        assert!(ki[2].as_u64().unwrap() >= ts0);
+    }
+
+    // Tick 20 (1 Hz keyframe): re-emits the unchanged alive player
+    room.tick(0.05);
+    let f20 = room.drain_outbound(sid);
+    let k20 = f20
+        .iter()
+        .find_map(|f| {
+            let (id, args, _) = decode_s2c_frame(f).unwrap();
+            (id == S2cPacketId::UpdatePlayers).then_some(args)
+        })
+        .expect("tick 20 keyframe must emit k");
+    assert_eq!(k20[0].as_array().unwrap().len(), 13);
+}
