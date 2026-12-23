@@ -32,8 +32,34 @@ where
     panic!("timed out waiting for expected S2C frame");
 }
 
+fn has_official_map(index: u32) -> bool {
+    let Some(stem) = kr_assets::map_loader::official_map_stem(index) else {
+        return false;
+    };
+    let rel = std::path::Path::new("maps")
+        .join("official")
+        .join(format!("{stem}.json"));
+    if kr_assets::tex_loader::native_assets_dir().join(&rel).is_file() {
+        return true;
+    }
+    if std::env::var_os("KRUNKER_NATIVE_ASSETS_DIR").is_some() {
+        return false;
+    }
+    std::env::current_exe()
+        .ok()
+        .and_then(|p| p.parent().map(|d| d.join("assets").join(&rel).is_file()))
+        .unwrap_or(false)
+}
+
 #[test]
 fn matchmaker_rest_contract_matches_captured_beta_format() {
+    if !has_official_map(0) {
+        eprintln!(
+            "skip: official map 0 (00_burg.json) missing under {}",
+            kr_assets::tex_loader::native_assets_dir().display()
+        );
+        return;
+    }
     let server = KrServer::spawn(ServerConfig {
         bind_addr: "127.0.0.1:0".to_string(),
         public_host: "127.0.0.1".to_string(),
@@ -125,6 +151,13 @@ fn matchmaker_rest_contract_matches_captured_beta_format() {
 
 #[test]
 fn loopback_handshake_snapshot_input_and_hit_registration() {
+    if !has_official_map(0) {
+        eprintln!(
+            "skip: official map 0 (00_burg.json) missing under {}",
+            kr_assets::tex_loader::native_assets_dir().display()
+        );
+        return;
+    }
     assert_eq!(HEARTBEAT_INTERVAL_MS, 5_000);
     // Verify all 125 slots (0x08..=0x84) of kr_services_ingame_sub_863ca0 are present
     for op in 0x08u8..=0x84u8 {
@@ -450,6 +483,13 @@ fn batched_60hz_q_window_persists_held_keys_without_false_f_spam() {
     };
     use kr_server::Room;
 
+    if !has_official_map(0) {
+        eprintln!(
+            "skip: official map 0 (00_burg.json) missing under {}",
+            kr_assets::tex_loader::native_assets_dir().display()
+        );
+        return;
+    }
     let mut room = Room::new("SSS:fyz64", "sss", 20);
     let sid = room.add_client(Some("batch-60hz"));
     room.handle_packet(sid, ClientPacket::Load);
@@ -525,6 +565,13 @@ fn q_batch_sizes_1_2_6_13_dropped_frame_synctimes_and_oob_field() {
     };
     use kr_server::Room;
 
+    if !has_official_map(0) {
+        eprintln!(
+            "skip: official map 0 (00_burg.json) missing under {}",
+            kr_assets::tex_loader::native_assets_dir().display()
+        );
+        return;
+    }
     let mut room = Room::new("SSS:fyz64", "sss", 20);
     let sid = room.add_client(Some("batch-sizes"));
     room.handle_packet(sid, ClientPacket::Load);
@@ -684,6 +731,13 @@ fn lag_comp_rewind_with_synctimes_and_fractional_prg() {
         default_weapon_table, resolve_hitscan_at, weapon_fire_direction, PlayerSim, SpatialWorld,
     };
 
+    if !has_official_map(0) {
+        eprintln!(
+            "skip: official map 0 (00_burg.json) missing under {}",
+            kr_assets::tex_loader::native_assets_dir().display()
+        );
+        return;
+    }
     let world = SpatialWorld::load_default_burg();
     let weapons = default_weapon_table();
     let sniper = &weapons[0];
@@ -753,6 +807,13 @@ fn small_5_mrad_aim_in_both_paths_yields_0_005_rad_not_286_deg() {
     use kr_server::replication::encode_update_players;
     use kr_server::Room;
 
+    if !has_official_map(0) {
+        eprintln!(
+            "skip: official map 0 (00_burg.json) missing under {}",
+            kr_assets::tex_loader::native_assets_dir().display()
+        );
+        return;
+    }
     // Exact flat frame G sent in live browser sweep: ["q", [1, 50, 5, 5, 1, 0, 0, 0, 0, 0, 0]]
     let mut ah_enc = AhNumState::new();
     let frame = encode_c2s_frame(
@@ -838,6 +899,13 @@ fn dump_raw_join_and_tick_hex_frames() {
     use kr_server::protocol::ClientPacket;
     use kr_server::Room;
 
+    if !has_official_map(0) {
+        eprintln!(
+            "skip: official map 0 (00_burg.json) missing under {}",
+            kr_assets::tex_loader::native_assets_dir().display()
+        );
+        return;
+    }
     let mut room = Room::new("SSS:fyz64", "sss", 20);
     let sid = room.add_client(Some("74a7f1b4-74dc-4b75-aaf5-aa6dca0758b9"));
     let bootstrap = room.drain_outbound(sid);
@@ -893,6 +961,13 @@ fn round_end_countdown_and_next_round_flow() {
     use kr_server::scoring::MatchPhase;
     use kr_server::Room;
 
+    if !has_official_map(0) {
+        eprintln!(
+            "skip: official map 0 (00_burg.json) missing under {}",
+            kr_assets::tex_loader::native_assets_dir().display()
+        );
+        return;
+    }
     let mut room = Room::new("SSS:fyz64", "sss", 20);
     let sid = room.add_client(Some("round-end-client"));
     room.handle_packet(sid, ClientPacket::Load);
@@ -1137,6 +1212,13 @@ fn shipped_format_a_synctimes_rewinds_target_to_older_position() {
     };
     use kr_server::room::{now_ms, Room};
 
+    if !has_official_map(0) {
+        eprintln!(
+            "skip: official map 0 (00_burg.json) missing under {}",
+            kr_assets::tex_loader::native_assets_dir().display()
+        );
+        return;
+    }
     let mut room = Room::new("SSS:syncA", "sss", 20);
     let sid_a = room.add_client(Some("sock-a"));
     let sid_b = room.add_client(Some("sock-b"));
@@ -1302,6 +1384,13 @@ fn shipped_format_a_synctimes_rewinds_target_to_older_position() {
 
 #[test]
 fn format_b_with_third_element_refused_with_invalid_protocol_000003() {
+    if !has_official_map(0) {
+        eprintln!(
+            "skip: official map 0 (00_burg.json) missing under {}",
+            kr_assets::tex_loader::native_assets_dir().display()
+        );
+        return;
+    }
     let server = KrServer::spawn(ServerConfig {
         bind_addr: "127.0.0.1:0".to_string(),
         public_host: "127.0.0.1".to_string(),
@@ -1468,6 +1557,13 @@ fn server_world_loads_real_official_burg_and_matches_physics_semantics() {
     }
 
     // 2. Real official Burg loaded via kr_assets::map_loader.
+    if !has_official_map(0) || !has_official_map(2) {
+        eprintln!(
+            "skip: official maps 0/2 (00_burg.json, 02_sandstorm.json) missing under {}",
+            kr_assets::tex_loader::native_assets_dir().display()
+        );
+        return;
+    }
     let world = SpatialWorld::load_default_burg();
     assert_eq!(world.map_index, 0);
     assert_eq!(world.map_name, "Burg");

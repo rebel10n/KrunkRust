@@ -643,6 +643,69 @@ mod tests {
         kr_render::KrRenderer::save_png(&d.join("flash_off.png"), 1280, 720, &rgba_off).expect("png");
     }
 
+    /// Mounts a console exactly like `kr-console` does (absolute, class `debugInfo`, plain text
+    /// log joined with newlines) and checks no line starts left of the box. With
+    /// `KR_CONSOLE2_DIR` set it also renders the long and the short-first-word variants.
+    #[test]
+    fn real_console_mount_lines_are_not_clipped_left() {
+        let long = "kr-console mounted on #uiBase (33 commands loaded)";
+        let short = "dev mounted on #uiBase (33 commands loaded)";
+        for (name, first) in [("long", long), ("short", short)] {
+            let mut ui_doc = base_document().clone();
+            let base_id = ui_doc.doc.by_id("uiBase").expect("uiBase");
+            let root = ui_doc.doc.create_element(
+                base_id,
+                "div",
+                vec![
+                    ("id".to_string(), "krDevConsole".to_string()),
+                    ("class".to_string(), "frvr-dev-tools-ui__commands-list debugInfo".to_string()),
+                ],
+            );
+            for (k, v) in [
+                ("position", "absolute"), ("left", "12px"), ("top", "210px"), ("width", "540px"),
+                ("height", "280px"), ("background", "rgba(20, 20, 24, 0.88)"), ("color", "#ffffff"),
+                ("padding", "8px"), ("text-align", "left"),
+            ] {
+                ui_doc.doc.set_style(root, k, v);
+            }
+            let log = ui_doc.doc.create_element(root, "div", vec![("id".to_string(), "krDevConsoleLog".to_string())]);
+            ui_doc.doc.set_text_content(
+                log,
+                format!("{first}\n> status\nmap sandstorm | class Hunter | fps 60\nhelp: map, class, bots, fps, ping, kick, ban, clear"),
+            );
+            let inp = ui_doc.doc.create_element(root, "div", vec![("id".to_string(), "krDevConsoleInput".to_string())]);
+            ui_doc.doc.set_text_content(inp, "> ");
+            for id in [
+                "loadingBg1", "loadingBg", "errorNotification", "aHider", "consentBlock", "infoHider",
+                "purchaseHolder", "purchaseResponse", "menuHolder", "menuPopHider", "menuWindowHider",
+                "endUI", "aimRecticle", "aimDot", "chatUIHolder", "blockerDiv", "jumpSIMG",
+                "jumpSVIDHolder", "spectateUI", "gameUI", "chargeModal", "mobileUI",
+            ] {
+                ui_doc.set_id_style(id, "display", "none");
+            }
+            ui_doc.set_id_style("uiBase", "display", "block");
+            let cmds = ui_doc.layout_and_paint(1280.0, 720.0);
+            let ui = paint_cmds_to_draw_list(&cmds);
+            let lines: Vec<_> = ui.texts.iter().filter(|t| t.y >= 210.0 && t.x < 600.0).collect();
+            for t in &lines {
+                eprintln!("CON {name} x={:.1} y={:.1} {:?}", t.x, t.y, t.text);
+            }
+            assert!(lines.iter().all(|t| t.x >= 12.0), "a console line starts left of the box");
+            let joined = format!("{} {}", lines[0].text, lines[1].text);
+            assert!(joined.eq_ignore_ascii_case(first), "first line intact (wrapped at a space): {joined}");
+            assert!(lines.len() >= 5, "all log lines render");
+            if let Ok(dir) = std::env::var("KR_CONSOLE2_DIR") {
+                let data = Arc::new(GameData::load_default().expect("data"));
+                let sim = SimEngine::new(data, load_map_by_name("sandstorm"), GameMode::Ffa, 0, 1);
+                let mut combined = build_hud_draw_list(&sim, 1280.0, 720.0, 60.0, false);
+                combined.extend(ui);
+                let mut r = kr_render::KrRenderer::new_headless(1280, 720).expect("renderer");
+                let rgba = r.render_frame_to_rgba8(&sim, &combined, false, 0.0).expect("render");
+                kr_render::KrRenderer::save_png(&std::path::Path::new(&dir).join(format!("console_{name}.png")), 1280, 720, &rgba).expect("png");
+            }
+        }
+    }
+
     #[test]
     fn renders_dev_console_dom_subtree_to_png_when_env_set() {
         let mut ui_doc = base_document().clone();

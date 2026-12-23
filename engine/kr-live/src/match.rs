@@ -235,7 +235,7 @@ pub struct HealthEvent {
 pub enum MatchEvent {
     IoInit { socket_id: String },
     InitLoad,
-    InitGame { map: Option<String>, mode: Option<String> },
+    InitGame { map: Option<String>, map_index: Option<u32>, mode: Option<String> },
     PlayersAdded(Vec<u32>),
     PlayersUpdated { count: usize, server_time: Option<f64> },
     PlayerRemoved { sid: u32 },
@@ -263,6 +263,8 @@ pub struct MatchState {
     pub self_socket_id: Option<String>,
     pub self_sid: Option<u32>,
     pub map_name: Option<String>,
+    /// Integer map index from `init[0]` (`Uint`), e.g. 0 = Burg, 1 = Littletown, 2 = Sandstorm.
+    pub map_index: Option<u32>,
     pub mode_name: Option<String>,
     pub time_left_s: f64,
     pub last_input_sn: u32,
@@ -446,6 +448,15 @@ impl MatchClient {
                     .first()
                     .and_then(|v| v.as_str().or_else(|| v.map_get("name").and_then(MpValue::as_str)))
                     .map(str::to_string);
+                // The shipped server sends `init[0]` as an integer map index (kr-server
+                // replication.rs `[0] map_index`); string and map forms stay supported.
+                let map_index = args
+                    .first()
+                    .and_then(|v| v.as_u64().or_else(|| v.as_i64().and_then(|i| u64::try_from(i).ok())))
+                    .and_then(|v| u32::try_from(v).ok());
+                if map_index.is_some() {
+                    self.state.map_index = map_index;
+                }
                 let mode = args
                     .get(1)
                     .and_then(MpValue::as_str)
@@ -456,7 +467,7 @@ impl MatchClient {
                 if mode.is_some() {
                     self.state.mode_name = mode.clone();
                 }
-                Ok(MatchEvent::InitGame { map, mode })
+                Ok(MatchEvent::InitGame { map, map_index, mode })
             }
             S2cPacketId::AddPlayers => {
                 let mut added = Vec::new();

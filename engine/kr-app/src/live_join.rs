@@ -216,6 +216,8 @@ pub fn apply_k_stride_player(
     sim: Option<&mut SimEngine>,
 ) -> CameraPlayerTransform {
     let pos = Vec3::new(p.pos[0], p.pos[1], p.pos[2]);
+    // Ingest matches shipped `sub_1020320`: degrees * 0.0174532925199433 with NO wrap.
+    // Keep it that way; the shortest-arc wrap belongs to rendering (app.rs `interp_angle`).
     let yaw_rad = p.x_dire.to_radians();
     let pitch_rad = p.y_dire.to_radians();
     if let Some(engine) = sim {

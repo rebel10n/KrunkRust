@@ -365,7 +365,17 @@ fn main() {
     // KrRenderer::new_with_target, SimEngine fixed-step, HUD draw list and input.
     let app_cfg = {
         let mut c = kr_app::app::AppConfig::default();
-        c.map = sub_7b0cc0(&args, "--map").unwrap_or_else(|| "sandstorm".to_string());
+        // Offline default is sandstorm; with --live the map comes from the server's `init[0]`
+        // (kr-app sets it via `sim.set_map` on init), so only an explicit --map is honored.
+        let live_requested = args.iter().skip(1).any(|a| a == "--live")
+            || sub_7b0cc0(&args, "--live-game-id").is_some();
+        c.map = sub_7b0cc0(&args, "--map").unwrap_or_else(|| {
+            if live_requested {
+                c.map.clone()
+            } else {
+                "sandstorm".to_string()
+            }
+        });
         c.class = sub_7b0cc0(&args, "--class").unwrap_or_else(|| "Hunter".to_string());
         c.connect = sub_7b0cc0(&args, "--connect");
         c.matchmaker = sub_7b0cc0(&args, "--matchmaker");

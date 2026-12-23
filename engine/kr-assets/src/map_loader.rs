@@ -1119,6 +1119,16 @@ mod tests {
 
     #[test]
     fn loads_real_krunker_311_maps() {
+        if ["burg", "sandstorm", "littletown"]
+            .iter()
+            .any(|name| map_json_path(name).is_none())
+        {
+            eprintln!(
+                "skip: local Krunker map assets missing under {}",
+                native_assets_dir().join("maps").display()
+            );
+            return;
+        }
         for name in ["burg", "sandstorm", "littletown"] {
             let map = load_map_by_name(name);
             assert!(!map.boxes.is_empty(), "{name} should have real boxes");
@@ -1196,6 +1206,16 @@ mod tests {
 
     #[test]
     fn loads_real_obj_models_and_png_textures() {
+        let assets = native_assets_dir();
+        if !assets.join("models").join("weapon_2.obj").is_file()
+            || !assets.join("textures").join("wall_0.png").is_file()
+        {
+            eprintln!(
+                "skip: local KrunkNative model/texture assets missing under {}",
+                assets.display()
+            );
+            return;
+        }
         let wep2 = load_weapon_obj(2).expect("load real weapon_2.obj");
         assert!(!wep2.vertices.is_empty());
         assert!(wep2.indices.len() >= 3 && wep2.indices.len() % 3 == 0);
@@ -1239,6 +1259,16 @@ mod tests {
 
     #[test]
     fn official_burg_and_sandstorm_expand_xyz_si_matching_gapi_mapdata() {
+        let official_dir = native_assets_dir().join("maps").join("official");
+        if !official_dir.join("00_burg.json").is_file()
+            || !official_dir.join("02_sandstorm.json").is_file()
+        {
+            eprintln!(
+                "skip: official map JSON assets missing under {}",
+                official_dir.display()
+            );
+            return;
+        }
         let burg = try_load_map_by_index(0).expect("load official 00_burg.json");
         let sand = try_load_map_by_index(2).expect("load official 02_sandstorm.json");
         assert_eq!(burg.name, "Burg");

@@ -430,6 +430,7 @@ fn loopback_live_match_ws_msgpack_and_ahnum_framing() {
         client.poll_once().unwrap(),
         MatchEvent::InitGame {
             map: Some("Burg".to_string()),
+            map_index: None,
             mode: Some("FFA".to_string()),
         }
     );

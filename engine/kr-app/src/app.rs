@@ -6,6 +6,9 @@ use kr_audio::synth::AudioSynth;
 use kr_data::game_data::GameData;
 use kr_entity::world_types::{GameMode, SimInput};
 use kr_hud::overlay::build_hud_draw_list;
+use kr_console::DevConsole;
+use kr_hud::overlay::dom_hud::{paint_cmds_to_draw_list, UiDrawList};
+use kr_ui::kr_document::KrUiDocument;
 use kr_input::controller::InputController;
 use kr_net::client::{seek_game, MatchmakerConfig, NetClient};
 use kr_protocol::wire::{ClientPacket, ServerPacket};
@@ -376,6 +379,60 @@ pub fn run_headless_screenshots(cfg: &AppConfig, out_dir: &Path) -> Result<(), S
     Ok(())
 }
 
+/// Sync the console DOM and show the input-row state (active caret vs hint).
+fn console_sync(console: &DevConsole, doc: &mut KrUiDocument, active: bool) {
+    console.sync_dom(doc);
+    let row = if active {
+        format!("> {}_", console.input_buffer)
+    } else {
+        "[Enter] type, [` / F10] close".to_string()
+    };
+    doc.set_id_text(kr_console::console::CONSOLE_INPUT_ID, row);
+}
+
+/// One buffered remote `k` sample (arrival time in seconds since app start, radians).
+#[derive(Debug, Clone, Copy)]
+struct RemoteSample {
+    t: f64,
+    pos: Vec3,
+    vel: Vec3,
+    yaw: f32,
+    pitch: f32,
+    health: f32,
+}
+
+/// Shortest-arc angle lerp exactly as shipped `sub_1013960` does for remote yaw/pitch:
+/// `if |a-b| > PI { if b <= a { b += 2PI } else { a += 2PI } }`, `r = (b-a)*t + a`, then
+/// `if 0 <= r <= 2PI { r } else { fmod(r, 2PI) }` (`sub_1FA2670` is the fmod wrapper, so a
+/// negative result keeps its sign: Rust `%` on f64 is fmod).
+fn interp_angle(a: f64, b: f64, t: f64) -> f64 {
+    use std::f64::consts::{PI, TAU};
+    let (mut a, mut b) = (a, b);
+    if (a - b).abs() > PI {
+        if b <= a {
+            b += TAU;
+        } else {
+            a += TAU;
+        }
+    }
+    let r = (b - a) * t + a;
+    if (0.0..=TAU).contains(&r) {
+        r
+    } else {
+        r % TAU
+    }
+}
+
+/// Shipped client sends yaw wrapped to (-2pi, 2pi) (`xDr % Math.PI2`, krunker `controls.js`;
+/// server twin `player_wrap_yaw`, KrunkNative `shared/src/player.c:2220`): `fmod` keeps the sign of
+/// the dividend (Rust `%` on f64 does the same), a non-finite yaw becomes 0.0.
+fn wrap_yaw_send(yaw: f64) -> f64 {
+    if !yaw.is_finite() {
+        return 0.0;
+    }
+    yaw % std::f64::consts::TAU
+}
+
 /// Local input published to the live wire thread (20 Hz `"q"` window source).
 #[derive(Debug, Clone, Copy, Default)]
 struct LiveInput {
@@ -392,6 +449,7 @@ struct LiveInput {
 
 enum LiveMsg {
     Joined { c2s: Vec<String>, s2c: Vec<String> },
+    Map { index: u32 },
     Players { self_sid: Option<u32>, players: Vec<kr_live::PlayerState> },
     Failed(String),
 }
@@ -401,6 +459,7 @@ struct LiveLink {
     input: Arc<std::sync::Mutex<LiveInput>>,
     stop: Arc<std::sync::atomic::AtomicBool>,
     handle: Option<std::thread::JoinHandle<()>>,
+    cmd_tx: std::sync::mpsc::Sender<String>,
 }
 
 impl Drop for LiveLink {
@@ -441,6 +500,7 @@ fn spawn_live_link(game_id: String, class_index: u8) -> LiveLink {
     use std::sync::atomic::Ordering;
     use std::time::Duration;
     let (tx, rx) = std::sync::mpsc::channel();
+    let (cmd_tx, cmd_rx) = std::sync::mpsc::channel::<String>();
     let input = Arc::new(std::sync::Mutex::new(LiveInput::default()));
     let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
     let (input_t, stop_t) = (Arc::clone(&input), Arc::clone(&stop));
@@ -475,18 +535,26 @@ fn spawn_live_link(game_id: String, class_index: u8) -> LiveLink {
             }
         };
         let _ = tx.send(LiveMsg::Joined { c2s, s2c });
+        if let Some(i) = client.state().map_index {
+            let _ = tx.send(LiveMsg::Map { index: i });
+        }
         let mut enc = InputWindowEncoder::default();
         let mut resync = false;
         let mut errs = 0u32;
         let mut last_q = std::time::Instant::now() - Duration::from_millis(INPUT_INTERVAL_MS);
         while !stop_t.load(Ordering::SeqCst) {
+            while let Ok(m) = cmd_rx.try_recv() {
+                if let Err(e) = client.send_chat(&m) {
+                    let _ = tx.send(LiveMsg::Failed(format!("send chat failed: {e}")));
+                }
+            }
             if last_q.elapsed() >= Duration::from_millis(INPUT_INTERVAL_MS) {
                 let inp = input_t.lock().map(|g| *g).unwrap_or_default();
                 let args = enc.encode_single_frame_with_resync(
                     resync,
                     INPUT_INTERVAL_MS as u32,
                     f64::from(inp.pitch),
-                    f64::from(inp.yaw),
+                    wrap_yaw_send(f64::from(inp.yaw)),
                     live_move_dir(inp.forward, inp.right),
                     inp.shoot,
                     inp.aim,
@@ -509,6 +577,9 @@ fn spawn_live_link(game_id: String, class_index: u8) -> LiveLink {
                     let _ = client.send_sync_pong(input_sn);
                 }
                 Ok(MatchEvent::SyncFailed { .. }) => resync = true,
+                Ok(MatchEvent::InitGame { map_index: Some(i), .. }) => {
+                    let _ = tx.send(LiveMsg::Map { index: i });
+                }
                 Ok(MatchEvent::PlayersUpdated { .. }) => {
                     errs = 0;
                     let st = client.state();
@@ -538,6 +609,7 @@ fn spawn_live_link(game_id: String, class_index: u8) -> LiveLink {
         input,
         stop,
         handle: Some(handle),
+        cmd_tx,
     }
 }
 
@@ -559,7 +631,13 @@ struct InteractiveApp {
     net: Option<NetClient>,
     net_seq: u32,
     live: Option<LiveLink>,
+    ui_doc: Option<KrUiDocument>,
+    console_active: bool,
+    console: DevConsole,
+    console_ui: Option<(u32, u32, UiDrawList)>,
     live_k_count: u64,
+    remote_buf: std::collections::HashMap<u32, std::collections::VecDeque<RemoteSample>>,
+    clock0: Instant,
     fps_frames: u32,
     fps_t0: Instant,
     window: Option<Arc<Window>>,
@@ -605,6 +683,30 @@ impl InteractiveApp {
             });
         }
 
+        let mut ui_doc = KrUiDocument::load_default().ok();
+        let mut console = DevConsole::new();
+        match ui_doc.as_mut() {
+            Some(doc) => {
+                if let Err(e) = console.mount(doc) {
+                    eprintln!("console: mount failed: {e}");
+                } else {
+                    // Same isolation as the kr-hud console PNG test: paint only #uiBase.
+                    for id in [
+                        "loadingBg1", "loadingBg", "errorNotification", "aHider", "consentBlock",
+                        "infoHider", "purchaseHolder", "purchaseResponse", "menuHolder",
+                        "menuPopHider", "menuWindowHider", "endUI", "aimRecticle", "aimDot",
+                        "chatUIHolder", "blockerDiv", "jumpSIMG", "jumpSVIDHolder", "spectateUI",
+                        "gameUI", "chargeModal", "mobileUI",
+                    ] {
+                        doc.set_id_style(id, "display", "none");
+                    }
+                    doc.set_id_style("uiBase", "display", "block");
+                    console_sync(&console, doc, false);
+                    eprintln!("console: mounted on #uiBase (Backquote/F10 toggles)");
+                }
+            }
+            None => eprintln!("console: body.html KrUiDocument failed to load"),
+        }
         let live = cfg
             .live
             .clone()
@@ -624,7 +726,13 @@ impl InteractiveApp {
             net,
             net_seq: 0,
             live,
+            ui_doc,
+            console_active: false,
+            console,
+            console_ui: None,
             live_k_count: 0,
+            remote_buf: Default::default(),
+            clock0: Instant::now(),
             fps_frames: 0,
             fps_t0: Instant::now(),
             window: None,
@@ -636,6 +744,135 @@ impl InteractiveApp {
             fps_smooth: 60.0,
             fatal_error: None,
         })
+    }
+
+    /// Keyboard input while the dev console is open: typed text, Backspace, Up/Down history,
+    /// Enter runs the line through the real `kr-console` registry (`DevConsole::submit`).
+    fn console_key(&mut self, key_ev: &winit::event::KeyEvent) {
+        use winit::keyboard::{Key, NamedKey};
+        if key_ev.state != ElementState::Pressed {
+            return;
+        }
+        let Some(doc) = self.ui_doc.as_mut() else {
+            return;
+        };
+        // Explicit capture: while the console is open but not ACTIVE, keys go to the game.
+        // Enter activates the input row, Escape releases it.
+        if !self.console_active {
+            if matches!(&key_ev.logical_key, Key::Named(NamedKey::Enter)) {
+                self.console_active = true;
+                self.input.clear_keys();
+                console_sync(&self.console, doc, true);
+                self.console_ui = None;
+            }
+            return;
+        }
+        if matches!(&key_ev.logical_key, Key::Named(NamedKey::Escape)) {
+            self.console_active = false;
+            console_sync(&self.console, doc, false);
+            self.console_ui = None;
+            return;
+        }
+        match &key_ev.logical_key {
+            Key::Named(NamedKey::Enter) => {
+                let line = std::mem::take(&mut self.console.input_buffer);
+                let outcome = self.console.submit(&line, doc);
+                use kr_console::commands::CommandOutcome;
+                // The registry only prints for local commands. Say plainly what this client
+                // does with the rest instead of pretending.
+                match outcome {
+                    CommandOutcome::ServerAction { command, args } => {
+                        // Slash commands are chat (`ct`) in the shipped client: forward them
+                        // over the live wire. Dev-tools commands need the `_0` RPC, which the
+                        // tree has no schema or server handler for, so they stay NOT EXECUTED.
+                        let sent = command.starts_with('/')
+                            && self.live.as_ref().is_some_and(|l| {
+                                l.cmd_tx
+                                    .send(format!("{command} {}", args.join(" ")).trim().to_string())
+                                    .is_ok()
+                            });
+                        if sent {
+                            self.console.log(
+                                kr_console::console::ConsoleLogLevel::Server,
+                                format!("{command}: sent as chat (ct) over the live kr-live wire"),
+                            );
+                        } else {
+                            self.console.log(
+                                kr_console::console::ConsoleLogLevel::Warn,
+                                format!("{command}: NOT EXECUTED (no dev-tools RPC `_0` schema/handler in this tree{})",
+                                    if command.starts_with('/') { "; slash commands need --live" } else { "" }),
+                            );
+                        }
+                    }
+                    CommandOutcome::ClientToggle { key, .. } => {
+                        self.console.log(
+                            kr_console::console::ConsoleLogLevel::Warn,
+                            format!("{key}: flag recorded only, no renderer hook in kr-app yet"),
+                        );
+                    }
+                    _ => {}
+                }
+                console_sync(&self.console, doc, true);
+                // Echo the console log to stderr so output is capturable (the DOM log pane
+                // currently renders only one line, a kr-ui layout defect).
+                let n = self.console.logs.len();
+                for l in &self.console.logs[n.saturating_sub(4)..] {
+                    eprintln!("console[{:?}]: {}", l.level, l.text);
+                }
+                eprintln!("console: ---");
+            }
+            Key::Named(NamedKey::Backspace) => {
+                self.console.input_buffer.pop();
+                console_sync(&self.console, doc, true);
+            }
+            Key::Named(NamedKey::ArrowUp) => {
+                if let Some(h) = self.console.history.prev() {
+                    self.console.input_buffer = h.to_string();
+                    console_sync(&self.console, doc, true);
+                }
+            }
+            Key::Named(NamedKey::ArrowDown) => {
+                self.console.input_buffer = self.console.history.next().unwrap_or("").to_string();
+                console_sync(&self.console, doc, true);
+            }
+            _ => {
+                if let Some(text) = &key_ev.text {
+                    let printable: String = text.chars().filter(|c| !c.is_control()).collect();
+                    if !printable.is_empty() {
+                        self.console.input_buffer.push_str(&printable);
+                        console_sync(&self.console, doc, true);
+                    }
+                }
+            }
+        }
+        self.console_ui = None;
+    }
+
+    /// Remote-player interpolation, mirroring shipped `sub_1013960` (lines 1060-1125 of
+    /// `0x1013960_kr_sim_game_client_sub_1013960.c`): render time = now - 1000/updateRate (one
+    /// `k` interval, 20 Hz => 50 ms); drop buffered samples while render_t >= buf[1].t; when
+    /// buf[0].t <= render_t <= buf[1].t lerp position by t = (render_t - t0)/(t1 - t0) and
+    /// yaw/pitch with the shortest-arc rule in `interp_angle`; otherwise leave the previous value.
+    fn step_remote_interp(&mut self) {
+        let render_t = self.clock0.elapsed().as_secs_f64() - 1.0 / 20.0;
+        for (sid, buf) in self.remote_buf.iter_mut() {
+            while buf.len() > 2 && render_t >= buf[1].t {
+                buf.pop_front();
+            }
+            if buf.len() < 2 {
+                continue;
+            }
+            let (a, b) = (buf[0], buf[1]);
+            if !(render_t >= a.t && b.t >= render_t) || b.t <= a.t {
+                continue;
+            }
+            let t = (render_t - a.t) / (b.t - a.t);
+            let pos = a.pos + (b.pos - a.pos) * t as f32;
+            let yaw = interp_angle(f64::from(a.yaw), f64::from(b.yaw), t);
+            let pitch = interp_angle(f64::from(a.pitch), f64::from(b.pitch), t);
+            self.sim
+                .apply_network_state(*sid, pos, b.vel, yaw as f32, pitch as f32, b.health);
+        }
     }
 
     /// Publishes local input to the live wire thread and applies decoded `"k"` states.
@@ -661,6 +898,27 @@ impl InteractiveApp {
                 LiveMsg::Joined { c2s, s2c } => {
                     eprintln!("live: joined c2s={c2s:?} s2c={s2c:?}");
                 }
+                LiveMsg::Map { index } => {
+                    let stem = kr_assets::map_loader::official_map_stem(index);
+                    match kr_assets::map_loader::try_load_map_by_index(index) {
+                        Ok(map) => {
+                            let path = kr_assets::tex_loader::native_assets_dir()
+                                .join("maps")
+                                .join("official")
+                                .join(format!("{}.json", stem.unwrap_or("?")));
+                            eprintln!(
+                                "live: server init map index {index} -> {} (spawns={}, boxes={}, first_spawn={:?}), sim.set_map",
+                                path.display(),
+                                map.spawns.len(),
+                                map.boxes.len(),
+                                map.spawns.first().map(|s| s.pos)
+                            );
+                            self.selected_map = map.name.clone();
+                            self.sim.set_map(map);
+                        }
+                        Err(e) => eprintln!("live: map index {index} failed to load: {e}"),
+                    }
+                }
                 LiveMsg::Failed(e) => eprintln!("live: failed: {e}"),
                 LiveMsg::Players { self_sid, players } => {
                     self.live_k_count += 1;
@@ -671,10 +929,29 @@ impl InteractiveApp {
                             players.len()
                         );
                     }
+                    // Buffer remote samples; `step_remote_interp` renders them the way the
+                    // shipped client does (sub_1013960: buffered samples, delay of one update
+                    // interval, linear lerp, shortest-arc yaw/pitch).
+                    let now_s = self.clock0.elapsed().as_secs_f64();
                     for p in players.iter().filter(|p| Some(p.sid) != self_sid) {
-                        crate::live_join::apply_k_stride_player(p, Some(&mut self.sim));
+                        let buf = self.remote_buf.entry(p.sid).or_default();
+                        buf.push_back(RemoteSample {
+                            t: now_s,
+                            pos: Vec3::from_array(p.pos),
+                            vel: Vec3::from_array(p.vel),
+                            yaw: p.x_dire.to_radians(), // ingest: degrees * 0.0174532925, NO wrap (sub_1020320)
+                            pitch: p.y_dire.to_radians(),
+                            health: p.health as f32,
+                        });
+                        while buf.len() > 32 {
+                            buf.pop_front();
+                        }
                     }
                     // Server-authoritative self: the `"k"` stride carries our own sid, so the
+                    // KNOWN DEFECT (coordinate spaces differ, see _meta/KR_APP_COORD_SPACE.md):
+                    // server world spawns at (0,0,-40); the built-in Sandstorm floor is y=13
+                    // with spawn (0,13,-3). With this reconcile ON the camera renders below
+                    // the map floor. Behaviour is intentional; the map must come from the server.
                     // local entity takes position and velocity from the server. Look angles
                     // stay local (mouse), health stays local unless the server reports it.
                     if let Some(me) = players.iter().find(|p| Some(p.sid) == self_sid) {
@@ -688,7 +965,18 @@ impl InteractiveApp {
                             local.pitch,
                             hp,
                         );
-                        if self.live_k_count == 1 || self.live_k_count % 200 == 0 {
+                        if self.live_k_count == 1 || self.live_k_count % 20 == 0 {
+                            let post = self.sim.local_player().pos;
+                            let srv = Vec3::from_array(me.pos);
+                            eprintln!(
+                                "live: self pos client_pre={:?} server={:?} client_post={:?} diff_post_vs_server={:.6}",
+                                local.pos,
+                                srv,
+                                post,
+                                (post - srv).length()
+                            );
+                        }
+                        if self.live_k_count == 1 || self.live_k_count % 20 == 0 {
                             eprintln!(
                                 "live: self k pos={:?} vel={:?} x_dire={:.4} y_dire={:.4}",
                                 me.pos, me.vel, me.x_dire, me.y_dire
@@ -758,6 +1046,7 @@ impl InteractiveApp {
     // ADAPTER wrapping IDA 0x8379a0, 0x1020320 (network sync)
     fn sync_network(&mut self, sim_input: &SimInput) {
         self.sync_live(sim_input);
+        self.step_remote_interp();
         let Some(ref client) = self.net else {
             return;
         };
@@ -848,7 +1137,7 @@ impl InteractiveApp {
         let w = w_u32 as f32;
         let h = h_u32 as f32;
 
-        let ui = match self.screen {
+        let mut ui = match self.screen {
             AppScreen::Lobby => {
                 build_lobby_draw_list(&self.sim, w, h, self.selected_class, &self.selected_map)
             }
@@ -857,6 +1146,51 @@ impl InteractiveApp {
             }
             AppScreen::Paused => build_pause_draw_list(&self.sim, w, h),
         };
+
+        // Dev console (mounted on real body.html #uiBase at boot, toggled with Backquote/F10).
+        if self.console.open && self.ui_doc.is_some() {
+            {
+                let stale = !matches!(&self.console_ui, Some((cw, ch, _)) if *cw == w_u32 && *ch == h_u32);
+                if stale {
+                    if let Some(doc) = self.ui_doc.as_mut() {
+                        // Size-aware box: keep the bottom edge above the bottom-left boxes
+                        // (measured tops: play HUD 593 px @720p, 473 px @600p; lobby chat box
+                        // 570 px @720p, 429 px @600p => 0.68 * h clears all four); top stays
+                        // 210 px; height clamps to the original 280 px.
+                        let height = (h * 0.68 - 210.0 - 6.0).clamp(120.0, 280.0);
+                        if let Some(root) = doc.doc.by_id(kr_console::console::CONSOLE_ROOT_ID) {
+                            doc.doc.set_style(root, "height", &format!("{height:.0}px"));
+                        }
+                        let cmds = self.console.layout_and_paint(doc, w, h);
+                        let list = paint_cmds_to_draw_list(&cmds);
+                        // Overlap from bounding boxes: console quads vs HUD quads bottom-left.
+                        let cb = list.quads.iter().fold(None::<(f32, f32, f32, f32)>, |a, q| {
+                            let r = (q.x, q.y, q.x + q.w, q.y + q.h);
+                            Some(match a {
+                                None => r,
+                                Some(b) => (b.0.min(r.0), b.1.min(r.1), b.2.max(r.2), b.3.max(r.3)),
+                            })
+                        });
+                        let hud_top = ui
+                            .quads
+                            .iter()
+                            .filter(|q| q.x < 440.0 && q.y > h * 0.6 && q.w > 20.0)
+                            .map(|q| q.y)
+                            .fold(f32::INFINITY, f32::min);
+                        if let Some(cb) = cb {
+                            eprintln!(
+                                "console: layout {w_u32}x{h_u32} console_bbox=(x{:.0},y{:.0})-(x{:.0},y{:.0}) hud_bottom_left_top_y={hud_top:.0} overlap_px={:.0}",
+                                cb.0, cb.1, cb.2, cb.3, (cb.3 - hud_top).max(0.0)
+                            );
+                        }
+                        self.console_ui = Some((w_u32, h_u32, list));
+                    }
+                }
+                if let Some((_, _, list)) = &self.console_ui {
+                    ui.extend(list.clone());
+                }
+            }
+        }
 
         let lobby_mode = self.screen == AppScreen::Lobby;
         if let Err(err) = renderer.render_frame_to_surface(&self.sim, &ui, lobby_mode, self.lobby_angle) {
@@ -968,6 +1302,36 @@ impl ApplicationHandler for InteractiveApp {
         event: WindowEvent,
     ) {
         match &event {
+            WindowEvent::KeyboardInput { event: key_ev, .. }
+                if key_ev.state == ElementState::Pressed
+                    && matches!(
+                        key_ev.physical_key,
+                        PhysicalKey::Code(KeyCode::Backquote) | PhysicalKey::Code(KeyCode::F10)
+                    ) =>
+            {
+                if let Some(doc) = self.ui_doc.as_mut() {
+                    self.console.toggle(doc);
+                    self.console_active = false;
+                    console_sync(&self.console, doc, false);
+                    self.console_ui = None;
+                    self.input.clear_keys();
+                }
+                return;
+            }
+            WindowEvent::KeyboardInput { event: key_ev, .. }
+                if self.console.open
+                    && self.ui_doc.is_some()
+                    && (self.console_active
+                        || (key_ev.state == ElementState::Pressed
+                            && matches!(
+                                &key_ev.logical_key,
+                                winit::keyboard::Key::Named(winit::keyboard::NamedKey::Enter)
+                            ))) =>
+            {
+                // Dev console input row is active (or being activated): it owns the keyboard.
+                self.console_key(key_ev);
+                return;
+            }
             WindowEvent::CloseRequested => {
                 event_loop.exit();
                 return;
@@ -1084,6 +1448,515 @@ pub fn run_from_env() -> Result<(), String> {
 mod tests {
     use super::*;
 
+    /// Network test (`--ignored`): two live clients on the deployed server. Reports sids/spawns,
+    /// remote yaw as seen by B while A turns through the 0/360 boundary (with the shipped
+    /// shortest-arc interpolation applied to the received samples), an aimed shot A -> B, and
+    /// renders B's view of A with the real renderer using the live remote state.
+    #[test]
+    #[ignore = "network: joins wss://coordinator.krunk.io/ws with two clients"]
+    fn live_two_clients() {
+        use crate::live_join::*;
+        use kr_live::{C2sPacketId, MatchClient, MatchEvent};
+        use std::time::Duration;
+
+        struct Cl {
+            c: MatchClient,
+            enc: InputWindowEncoder,
+            next_q: Instant,
+            yaw: f64,
+            pitch: f64,
+            shoot: bool,
+            events: Vec<String>,
+            t0: Instant,
+        }
+        impl Cl {
+            fn pump(&mut self, name: &str) -> bool {
+                if Instant::now() >= self.next_q {
+                    let args = self.enc.encode_single_frame(
+                        50,
+                        self.pitch,
+                        wrap_yaw_send(self.yaw),
+                        -1,
+                        self.shoot,
+                        false,
+                        false,
+                        false,
+                        false,
+                    );
+                    self.c.send_packet(&C2sPacketId::Input, &args).expect("send q");
+                    self.next_q += Duration::from_millis(50);
+                }
+                let ms = self.t0.elapsed().as_millis();
+                match self.c.poll_once() {
+                    Ok(MatchEvent::SocketPing) => {
+                        let _ = self.c.send_ping_reply();
+                        false
+                    }
+                    Ok(MatchEvent::SelfSynced { input_sn, .. }) => {
+                        let _ = self.c.send_sync_pong(input_sn);
+                        false
+                    }
+                    Ok(MatchEvent::PlayersUpdated { .. }) => true,
+                    Ok(MatchEvent::Damage(d)) => {
+                        self.events.push(format!("{name} t={ms}ms DAMAGE {d:?}"));
+                        false
+                    }
+                    Ok(MatchEvent::Health(h)) => {
+                        self.events.push(format!("{name} t={ms}ms HEALTH {h:?}"));
+                        false
+                    }
+                    Ok(MatchEvent::Kill(k)) => {
+                        self.events.push(format!("{name} t={ms}ms KILL {k:?}"));
+                        false
+                    }
+                    _ => false,
+                }
+            }
+        }
+        let join = |key: &str| {
+            let (c, _, _) = connect_and_join_live(
+                DEFAULT_MATCHMAKER_BASE,
+                DEFAULT_COORDINATOR_WS_BASE,
+                DEFAULT_GAME_ID,
+                key,
+                &UiLoadoutState::default(),
+            )
+            .expect("join");
+            Cl {
+                c,
+                enc: InputWindowEncoder::default(),
+                next_q: Instant::now(),
+                yaw: 0.0,
+                pitch: 0.0,
+                shoot: false,
+                events: Vec::new(),
+                t0: Instant::now(),
+            }
+        };
+        let mut a = join("aaaaaaaa-0000-4000-8000-00000000000a");
+        let mut b = join("bbbbbbbb-0000-4000-8000-00000000000b");
+        let run = |a: &mut Cl, b: &mut Cl, ms: u64| {
+            let end = Instant::now() + Duration::from_millis(ms);
+            while Instant::now() < end {
+                a.pump("A");
+                b.pump("B");
+            }
+        };
+        run(&mut a, &mut b, 2000);
+        let sid_a = a.c.state().self_sid.expect("A sid");
+        let sid_b = b.c.state().self_sid.expect("B sid");
+        let pos_of = |c: &MatchClient, sid: u32| c.state().players.get(&sid).map(|p| p.pos);
+        eprintln!("TWO sid_a={sid_a} sid_b={sid_b}");
+        eprintln!("TWO A self pos={:?}  A sees B pos={:?}", pos_of(&a.c, sid_a), pos_of(&a.c, sid_b));
+        eprintln!("TWO B self pos={:?}  B sees A pos={:?}", pos_of(&b.c, sid_b), pos_of(&b.c, sid_a));
+
+        // --- remote yaw across the 0/360 boundary, as seen by B ---
+        let mut samples: Vec<(u128, f32)> = Vec::new();
+        let mut rad = 6.0f64;
+        while rad <= 6.6001 {
+            a.yaw = rad;
+            let end = Instant::now() + Duration::from_millis(350);
+            while Instant::now() < end {
+                a.pump("A");
+                if b.pump("B") {
+                    if let Some(p) = b.c.state().players.get(&sid_a) {
+                        samples.push((b.t0.elapsed().as_millis(), p.x_dire));
+                    }
+                }
+            }
+            eprintln!(
+                "TWO A sent yaw={rad:.2} rad (wire {:.4} rad) -> B sees A x_dire={:?}",
+                wrap_yaw_send(rad),
+                samples.last().map(|s| s.1)
+            );
+            rad += 0.1;
+        }
+        let mut crossings = 0;
+        for w in samples.windows(2) {
+            let (ya, yb) = (f64::from(w[0].1.to_radians()), f64::from(w[1].1.to_radians()));
+            if (ya - yb).abs() > std::f64::consts::PI {
+                crossings += 1;
+                eprintln!(
+                    "TWO WRAP ENGAGED a={:.4}deg b={:.4}deg  interp(t=0.25/0.5/0.75) rad = {:.4}/{:.4}/{:.4} (naive lerp 0.5 = {:.4})",
+                    w[0].1, w[1].1,
+                    interp_angle(ya, yb, 0.25), interp_angle(ya, yb, 0.5), interp_angle(ya, yb, 0.75),
+                    (ya + yb) * 0.5
+                );
+            }
+        }
+        eprintln!("TWO yaw samples={} wrap_crossings={crossings}", samples.len());
+
+        // --- aimed shot A -> B ---
+        let (pa, pb) = (pos_of(&a.c, sid_a).unwrap(), pos_of(&a.c, sid_b).unwrap());
+        let d = [pb[0] - pa[0], (pb[1] + 6.0) - (pa[1] + 9.5), pb[2] - pa[2]];
+        let len = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
+        a.yaw = f64::from(d[0]).atan2(f64::from(-d[2]));
+        a.pitch = f64::from(d[1] / len).asin();
+        eprintln!("TWO A aims at B: dist={len:.1} yaw={:.4} pitch={:.4}", a.yaw, a.pitch);
+        let hp_before = b.c.state().players.get(&sid_b).map(|p| p.health);
+        a.shoot = true;
+        run(&mut a, &mut b, 1500);
+        a.shoot = false;
+        run(&mut a, &mut b, 500);
+        eprintln!(
+            "TWO B health before={hp_before:?} after={:?}",
+            b.c.state().players.get(&sid_b).map(|p| p.health)
+        );
+        for e in a.events.iter().chain(b.events.iter()) {
+            eprintln!("TWO EVENT {e}");
+        }
+        eprintln!("TWO events A={} B={}", a.events.len(), b.events.len());
+
+        // --- B's view of A with the real renderer, driven by the live remote state ---
+        let ap = b.c.state().players.get(&sid_a).cloned().expect("A in B view");
+        let data = load_game_data(None).expect("data");
+        let out = std::path::PathBuf::from(
+            std::env::var("KR_TWO_OUT").unwrap_or_else(|_| "/home/dev/src/.kr-play/shots/two".into()),
+        );
+        fs::create_dir_all(&out).unwrap();
+        let mk = |remote_yaw_deg: Option<f32>| {
+            let map = kr_assets::map_loader::try_load_map_by_index(0).expect("burg");
+            let mut sim = SimEngine::new(data.clone(), map, GameMode::Ffa, 0, 1);
+            let local = sim.local_player();
+            // camera 20 u in front of A (A spawn faces +z free space), looking back at A
+            let cam = Vec3::new(ap.pos[0], ap.pos[1], ap.pos[2] + 20.0);
+            sim.apply_network_state(local.id, cam, Vec3::ZERO, 0.0, 0.0, 100.0);
+            if let Some(deg) = remote_yaw_deg {
+                sim.apply_network_state(
+                    sid_a,
+                    Vec3::from_array(ap.pos),
+                    Vec3::ZERO,
+                    deg.to_radians(),
+                    ap.y_dire.to_radians(),
+                    100.0,
+                );
+            }
+            for _ in 0..2 {
+                sim.step(FIXED_DT, &SimInput { yaw: 0.0, ..SimInput::default() });
+            }
+            sim
+        };
+        let mut renderer = KrRenderer::new_headless(1280, 720).expect("headless");
+        let mut shot = |name: &str, deg: Option<f32>| -> Vec<u8> {
+            let sim = mk(deg);
+            let ui = build_hud_draw_list(&sim, 1280.0, 720.0, 60.0, false);
+            let rgba = renderer.render_frame_to_rgba8(&sim, &ui, false, 0.0).expect("render");
+            KrRenderer::save_png(&out.join(name), 1280, 720, &rgba).expect("png");
+            rgba
+        };
+        let none = shot("B_view_no_remote.png", None);
+        let seen = shot("B_sees_A.png", Some(ap.x_dire));
+        let diff = |x: &[u8], y: &[u8]| x.chunks(4).zip(y.chunks(4)).filter(|(p, q)| p != q).count();
+        eprintln!("TWO RENDER remote A at {:?} yaw_deg={} : px changed vs no-remote = {}", ap.pos, ap.x_dire, diff(&none, &seen));
+        let pre = shot("B_sees_A_yaw_355.png", Some(355.0));
+        let post = shot("B_sees_A_yaw_007.png", Some(7.0));
+        let mid_rad = interp_angle(355f64.to_radians(), 7f64.to_radians(), 0.5);
+        let mid = shot("B_sees_A_yaw_mid.png", Some(mid_rad.to_degrees() as f32));
+        eprintln!(
+            "TWO RENDER crossing 355->7deg: px diff pre/post={} pre/mid={} mid/post={} (shortest-arc mid = {:.2} deg)",
+            diff(&pre, &post), diff(&pre, &mid), diff(&mid, &post), mid_rad.to_degrees()
+        );
+        let _ = a.c.close();
+        let _ = b.c.close();
+    }
+
+    /// Network test (`--ignored`): nine live clients (one per Burg spawn). Every shooter aims at
+    /// every other spawn in turn with an aimed `q` shot; the first server-registered damage is
+    /// reported from both the shooter's and the victim's side.
+    #[test]
+    #[ignore = "network: joins wss://coordinator.krunk.io/ws with nine clients"]
+    fn live_nine_clients_hits() {
+        use crate::live_join::*;
+        use kr_live::{C2sPacketId, MatchEvent};
+        use std::sync::atomic::{AtomicBool, Ordering};
+        use std::sync::{Arc as A, Mutex};
+        use std::time::Duration;
+
+        #[derive(Default)]
+        struct Sh {
+            yaw: f64,
+            pitch: f64,
+            shoot: bool,
+            sid: u32,
+            pos: [f32; 3],
+            others: Vec<(u32, [f32; 3], i32)>,
+            events: Vec<String>,
+        }
+        let stop = A::new(AtomicBool::new(false));
+        let t0 = Instant::now();
+        let mut shared: Vec<A<Mutex<Sh>>> = Vec::new();
+        let mut handles = Vec::new();
+        for i in 0..9u32 {
+            let sh = A::new(Mutex::new(Sh::default()));
+            shared.push(A::clone(&sh));
+            let stop_t = A::clone(&stop);
+            let key = format!("cccccccc-0000-4000-8000-0000000000{i:02x}");
+            let (c, _, _) = connect_and_join_live(
+                DEFAULT_MATCHMAKER_BASE,
+                DEFAULT_COORDINATOR_WS_BASE,
+                DEFAULT_GAME_ID,
+                &key,
+                &UiLoadoutState::default(),
+            )
+            .expect("join");
+            handles.push(std::thread::spawn(move || {
+                let mut c = c;
+                let mut enc = InputWindowEncoder::default();
+                let mut next_q = Instant::now();
+                while !stop_t.load(Ordering::SeqCst) {
+                    if Instant::now() >= next_q {
+                        let (yaw, pitch, shoot) = {
+                            let g = sh.lock().unwrap();
+                            (g.yaw, g.pitch, g.shoot)
+                        };
+                        let args = enc.encode_single_frame(50, pitch, wrap_yaw_send(yaw), -1, shoot, false, false, false, false);
+                        if c.send_packet(&C2sPacketId::Input, &args).is_err() {
+                            return;
+                        }
+                        next_q += Duration::from_millis(50);
+                    }
+                    let ms = t0.elapsed().as_millis();
+                    match c.poll_once() {
+                        Ok(MatchEvent::SocketPing) => {
+                            let _ = c.send_ping_reply();
+                        }
+                        Ok(MatchEvent::SelfSynced { input_sn, .. }) => {
+                            let _ = c.send_sync_pong(input_sn);
+                        }
+                        Ok(MatchEvent::PlayersUpdated { .. }) => {
+                            let st = c.state();
+                            let mut g = sh.lock().unwrap();
+                            g.sid = st.self_sid.unwrap_or(0);
+                            if let Some(me) = st.players.get(&g.sid) {
+                                g.pos = me.pos;
+                            }
+                            g.others = st.players.values().map(|p| (p.sid, p.pos, p.health)).collect();
+                        }
+                        Ok(MatchEvent::Damage(d)) => sh.lock().unwrap().events.push(format!("t={ms}ms DAMAGE {d:?}")),
+                        Ok(MatchEvent::Health(h)) => sh.lock().unwrap().events.push(format!("t={ms}ms HEALTH {h:?}")),
+                        Ok(MatchEvent::Kill(k)) => sh.lock().unwrap().events.push(format!("t={ms}ms KILL {k:?}")),
+                        _ => {}
+                    }
+                }
+                let _ = c.close();
+            }));
+        }
+        std::thread::sleep(Duration::from_millis(2500));
+        let snap: Vec<(u32, [f32; 3])> = shared.iter().map(|s| {
+            let g = s.lock().unwrap();
+            (g.sid, g.pos)
+        }).collect();
+        for (i, (sid, pos)) in snap.iter().enumerate() {
+            eprintln!("NINE client {i}: sid={sid} spawn={pos:?}");
+        }
+        let mut first_hit: Option<(usize, usize)> = None;
+        'outer: for i in 0..9 {
+            let mut order: Vec<usize> = (0..9).filter(|j| *j != i).collect();
+            let dist = |j: usize| {
+                let (a, b) = (snap[i].1, snap[j].1);
+                ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)).sqrt()
+            };
+            order.sort_by(|x, y| dist(*x).partial_cmp(&dist(*y)).unwrap());
+            for j in order {
+                let (pa, pb) = (snap[i].1, snap[j].1);
+                let d = [pb[0] - pa[0], (pb[1] + 6.0) - (pa[1] + 9.5), pb[2] - pa[2]];
+                let len = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
+                {
+                    let mut g = shared[i].lock().unwrap();
+                    // Server convention (kr-server weapon_fire_direction: sincos(yaw + PI)):
+                    // dir = (-sin yaw, sin pitch, -cos yaw) => yaw = atan2(-dx, -dz).
+                    g.yaw = f64::from(-d[0]).atan2(f64::from(-d[2]));
+                    g.pitch = f64::from(d[1] / len).asin();
+                    g.shoot = true;
+                }
+                std::thread::sleep(Duration::from_millis(700));
+                shared[i].lock().unwrap().shoot = false;
+                std::thread::sleep(Duration::from_millis(150));
+                let hit = shared[i].lock().unwrap().events.iter().any(|e| e.contains("DAMAGE"))
+                    || shared[j].lock().unwrap().events.iter().any(|e| e.contains("HEALTH"));
+                if hit {
+                    eprintln!("NINE HIT shooter={i} (sid {}) -> target={j} (sid {}) dist={len:.1}", snap[i].0, snap[j].0);
+                    first_hit = Some((i, j));
+                    break 'outer;
+                }
+            }
+            eprintln!("NINE shooter {i}: no hit on any of the 8 spawns");
+        }
+        std::thread::sleep(Duration::from_millis(800));
+        if let Some((i, j)) = first_hit {
+            for (who, k) in [("SHOOTER", i), ("VICTIM", j)] {
+                let g = shared[k].lock().unwrap();
+                for e in g.events.iter().take(12) {
+                    eprintln!("NINE {who} client {k}: {e}");
+                }
+                eprintln!("NINE {who} client {k} sees roster (sid,pos,health): {:?}", g.others);
+            }
+            for k in (0..9).filter(|k| *k != i && *k != j).take(1) {
+                let g = shared[k].lock().unwrap();
+                eprintln!("NINE BYSTANDER client {k} events: {}", g.events.len());
+            }
+        } else {
+            eprintln!("NINE no hit registered from any shooter at any spawn");
+        }
+        stop.store(true, Ordering::SeqCst);
+        for h in handles {
+            let _ = h.join();
+        }
+    }
+
+    /// Offline: line of sight between every pair of official Burg spawns (eye to chest segment vs
+    /// every collidable box, slab test). Explains why aimed shots between spawns cannot land.
+    #[test]
+    fn burg_spawn_line_of_sight() {
+        let burg_path = kr_assets::tex_loader::native_assets_dir()
+            .join("maps")
+            .join("official")
+            .join("00_burg.json");
+        if !burg_path.is_file() {
+            eprintln!(
+                "skip: official map 0 (00_burg.json) missing at {}",
+                burg_path.display()
+            );
+            return;
+        }
+        let map = kr_assets::map_loader::try_load_map_by_index(0).expect("burg");
+        let sp: Vec<Vec3> = map.spawns.iter().map(|s| s.pos).collect();
+        let mut clear = 0;
+        let mut pairs = 0;
+        for i in 0..sp.len() {
+            for j in (i + 1)..sp.len() {
+                pairs += 1;
+                let o = sp[i] + Vec3::new(0.0, 9.5, 0.0);
+                let t = sp[j] + Vec3::new(0.0, 6.0, 0.0);
+                let d = t - o;
+                let blocked = map.boxes.iter().filter(|b| b.collidable).any(|b| {
+                    let (mut t0, mut t1) = (0.0f32, 1.0f32);
+                    for ax in 0..3 {
+                        let (oo, dd, lo, hi) = (o[ax], d[ax], b.min[ax], b.max[ax]);
+                        if dd.abs() < 1e-6 {
+                            if oo < lo || oo > hi {
+                                return false;
+                            }
+                        } else {
+                            let (mut a, mut c) = ((lo - oo) / dd, (hi - oo) / dd);
+                            if a > c {
+                                std::mem::swap(&mut a, &mut c);
+                            }
+                            t0 = t0.max(a);
+                            t1 = t1.min(c);
+                            if t0 > t1 {
+                                return false;
+                            }
+                        }
+                    }
+                    true
+                });
+                if !blocked {
+                    clear += 1;
+                    eprintln!("LOS clear: spawn {i} {:?} <-> spawn {j} {:?} dist={:.1}", sp[i], sp[j], d.length());
+                }
+            }
+        }
+        eprintln!("LOS summary: {clear} of {pairs} spawn pairs have a clear segment (collidable boxes only, ramps ignored)");
+    }
+
+    /// Network test (`--ignored`): which world direction does the server move for yaw = +PI/2?
+    #[test]
+    #[ignore = "network: joins wss://coordinator.krunk.io/ws"]
+    fn live_yaw_direction_probe() {
+        use crate::live_join::*;
+        use kr_live::{C2sPacketId, MatchEvent};
+        let (mut client, _, _) = connect_and_join_live(
+            DEFAULT_MATCHMAKER_BASE,
+            DEFAULT_COORDINATOR_WS_BASE,
+            DEFAULT_GAME_ID,
+            "dddddddd-0000-4000-8000-0000000000dd",
+            &UiLoadoutState::default(),
+        )
+        .expect("join");
+        let mut enc = InputWindowEncoder::default();
+        let t0 = std::time::Instant::now();
+        let mut next_q = t0;
+        let mut first = None;
+        let mut last = None;
+        while t0.elapsed() < std::time::Duration::from_millis(3500) {
+            if std::time::Instant::now() >= next_q {
+                let moving = t0.elapsed() > std::time::Duration::from_millis(1500);
+                let args = enc.encode_single_frame(50, 0.0, std::f64::consts::FRAC_PI_2, if moving { 1 } else { -1 }, false, false, false, false, false);
+                client.send_packet(&C2sPacketId::Input, &args).expect("q");
+                next_q += std::time::Duration::from_millis(50);
+            }
+            match client.poll_once() {
+                Ok(MatchEvent::SocketPing) => {
+                    let _ = client.send_ping_reply();
+                }
+                Ok(MatchEvent::SelfSynced { input_sn, .. }) => {
+                    let _ = client.send_sync_pong(input_sn);
+                }
+                Ok(MatchEvent::PlayersUpdated { .. }) => {
+                    let st = client.state();
+                    if let Some(me) = st.self_sid.and_then(|s| st.players.get(&s)) {
+                        if t0.elapsed() > std::time::Duration::from_millis(1400) && first.is_none() {
+                            first = Some(me.pos);
+                        }
+                        last = Some(me.pos);
+                    }
+                }
+                _ => {}
+            }
+        }
+        let (f, l) = (first.unwrap(), last.unwrap());
+        eprintln!("YAWDIR yaw=+PI/2 forward: pos {:?} -> {:?}  delta=({:+.2},{:+.2})", f, l, l[0] - f[0], l[2] - f[2]);
+        let _ = client.close();
+    }
+
+    /// Network test (`--ignored`): walks forward on the live server and prints our own `"k"` position.
+    #[test]
+    #[ignore = "network: joins wss://coordinator.krunk.io/ws"]
+    fn live_move_probe() {
+        use crate::live_join::*;
+        use kr_live::{C2sPacketId, MatchEvent};
+        let (mut client, _c2s, _s2c) = connect_and_join_live(
+            DEFAULT_MATCHMAKER_BASE,
+            DEFAULT_COORDINATOR_WS_BASE,
+            DEFAULT_GAME_ID,
+            "aaaaaaaa-bbbb-4ccc-8ddd-ffffffffffff",
+            &UiLoadoutState::default(),
+        )
+        .expect("join");
+        let mut enc = InputWindowEncoder::default();
+        let t0 = std::time::Instant::now();
+        let mut next_q = t0;
+        let mut next_log = t0;
+        while t0.elapsed() < std::time::Duration::from_millis(6000) {
+            if std::time::Instant::now() >= next_q {
+                let walking = t0.elapsed() > std::time::Duration::from_millis(1500);
+                let args = enc.encode_single_frame(50, 0.0, 0.0, if walking { 1 } else { -1 }, false, false, false, false, false);
+                client.send_packet(&C2sPacketId::Input, &args).expect("send q");
+                next_q += std::time::Duration::from_millis(50);
+            }
+            match client.poll_once() {
+                Ok(MatchEvent::SocketPing) => {
+                    let _ = client.send_ping_reply();
+                }
+                Ok(MatchEvent::SelfSynced { input_sn, .. }) => {
+                    let _ = client.send_sync_pong(input_sn);
+                }
+                Ok(MatchEvent::PlayersUpdated { .. }) => {
+                    if std::time::Instant::now() >= next_log {
+                        next_log += std::time::Duration::from_millis(500);
+                        let st = client.state();
+                        if let Some(me) = st.self_sid.and_then(|s| st.players.get(&s)) {
+                            eprintln!("MOVE t={}ms pos={:?} vel={:?} on_ground={}", t0.elapsed().as_millis(), me.pos, me.vel, me.on_ground);
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+        let _ = client.close();
+    }
+
     /// Network test (`--ignored`): sends known yaw/pitch in `"q"` windows to the live
     /// coordinator and prints what the server's `"k"` broadcast reports back for our own sid.
     #[test]
@@ -1101,8 +1974,19 @@ mod tests {
         .expect("join");
         let mut enc = InputWindowEncoder::default();
         // (pitch_rad, yaw_rad) sent, in the order the encoder takes them.
-        let cases: [(f64, f64); 8] = [
-            (0.0, 0.001),
+        let cases: [(f64, f64); 20] = [
+            (0.0, 7.0),
+            (0.0, 12.0),
+            (0.0, 1.571),
+            (0.0, 3.142),
+            (0.0, 4.712),
+            (0.0, 6.283),
+            (0.0, 0.0),
+            (0.0, 1.0),
+            (0.0, 2.0),
+            (0.0, 3.0),
+            (0.0, 4.0),
+            (-2.0, 0.0),            (0.0, 0.001),
             (0.0, 0.005),
             (0.0, 0.1),
             (0.0, -0.5),
@@ -1117,7 +2001,8 @@ mod tests {
             let mut next_q = std::time::Instant::now();
             while std::time::Instant::now() < end {
                 if std::time::Instant::now() >= next_q {
-                    let args = enc.encode_single_frame(50, pitch, yaw, -1, false, false, false, false, false);
+                    let wire_yaw = if std::env::var("KR_ANGLE_NOWRAP").is_ok() { yaw } else { wrap_yaw_send(yaw) };
+                    let args = enc.encode_single_frame(50, pitch, wire_yaw, -1, false, false, false, false, false);
                     client.send_packet(&C2sPacketId::Input, &args).expect("send q");
                     next_q += std::time::Duration::from_millis(50);
                 }
@@ -1138,15 +2023,34 @@ mod tests {
                 }
             }
             eprintln!(
-                "ANGLE sent pitch_mrad={:.1} yaw_mrad={:.1} -> server k x_dire={:?} y_dire={:?} pos={:?}",
+                "ANGLE sent pitch_mrad={:.1} yaw_raw_mrad={:.1} yaw_wrapped_mrad={:.4} -> server k x_dire={:?} y_dire={:?} pos={:?}",
                 pitch * 1000.0,
                 yaw * 1000.0,
+                wrap_yaw_send(yaw) * 1000.0,
                 last.map(|l| l.0),
                 last.map(|l| l.1),
                 last.map(|l| l.2)
             );
         }
         let _ = client.close();
+    }
+
+    #[test]
+    fn shortest_arc_matches_shipped_formula() {
+        // a = 6.0, b = 0.2 crosses the wrap: |a-b| > PI, b <= a => b += TAU = 6.4832; t=0.5 -> 6.2416
+        let r = interp_angle(6.0, 0.2, 0.5);
+        assert!((r - 6.241592653589793).abs() < 1e-12, "got {r}");
+        // a = 0.2, b = 6.0: a < b => a += TAU = 6.4832; t=0.5 -> 6.2416
+        let r2 = interp_angle(0.2, 6.0, 0.5);
+        assert!((r2 - 6.241592653589793).abs() < 1e-12, "got {r2}");
+        // no wrap: plain lerp
+        assert!((interp_angle(1.0, 2.0, 0.25) - 1.25).abs() < 1e-12);
+        // past 2PI: fmod, sign kept
+        let r3 = interp_angle(6.0, 0.9, 0.9); // b += TAU = 7.1832; r = 7.065 -> 7.065 % TAU
+        assert!((r3 - (7.0649 - std::f64::consts::TAU)).abs() < 1e-3, "got {r3}");
+        assert_eq!(wrap_yaw_send(f64::NAN), 0.0);
+        assert!((wrap_yaw_send(7.0) - 0.7168146928204138).abs() < 1e-12);
+        assert!((wrap_yaw_send(-7.0) + 0.7168146928204138).abs() < 1e-12);
     }
 
     #[test]

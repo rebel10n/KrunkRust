@@ -105,6 +105,7 @@ impl DevConsole {
             ui.doc.set_style(root, "background", "rgba(20, 20, 24, 0.88)");
             ui.doc.set_style(root, "color", "#ffffff");
             ui.doc.set_style(root, "padding", "8px");
+            ui.doc.set_style(root, "text-align", "left");
 
             let _log_div = ui.doc.create_element(
                 root,

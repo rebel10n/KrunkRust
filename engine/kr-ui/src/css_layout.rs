@@ -811,17 +811,24 @@ impl DomLayoutEngine {
                 };
                 let mut col = st.color;
                 col[3] *= inherited_alpha;
-                cmds.push(DomPaintCmd::Text {
-                    x: b.x,
-                    y: b.y,
-                    font_size: st.font_size,
-                    text,
-                    color: col,
-                    shadow: st.text_shadow,
-                    font: st.font_family,
-                    z: inherited_z,
-                    order: next_order(order),
-                });
+                // One paint command per line, using the same line breaking as the measure pass.
+                let lh = text_line_height(st.font_size, st.font_family);
+                for (i, line) in text_lines(&text, st.font_size, st.font_family, b.w + 0.5)
+                    .into_iter()
+                    .enumerate()
+                {
+                    cmds.push(DomPaintCmd::Text {
+                        x: b.x,
+                        y: b.y + lh * i as f32,
+                        font_size: st.font_size,
+                        text: line,
+                        color: col,
+                        shadow: st.text_shadow,
+                        font: st.font_family,
+                        z: inherited_z,
+                        order: next_order(order),
+                    });
+                }
             }
         }
     }
@@ -1380,6 +1387,38 @@ fn parse_named_color(name: &str) -> Option<[f32; 4]> {
     }
 }
 
+fn line_width(text: &str, fs: f32, fam: FontFamily) -> f32 {
+    crate::text_metrics::text_width(text, fs, fam).unwrap_or_else(|| estimate_text_width(text, fs))
+}
+
+fn text_line_height(fs: f32, fam: FontFamily) -> f32 {
+    crate::text_metrics::line_height(fs, fam).map_or(fs * 1.2, |lh| lh.max(fs * 1.2))
+}
+
+/// Break `text` into lines: always at `\n`, and greedily at spaces when `max_w` is finite.
+fn text_lines(text: &str, fs: f32, fam: FontFamily, max_w: f32) -> Vec<String> {
+    let wrap = max_w.is_finite() && max_w > 0.0;
+    let mut out = Vec::new();
+    for para in text.split('\n') {
+        if !wrap || line_width(para, fs, fam) <= max_w {
+            out.push(para.to_string());
+            continue;
+        }
+        let mut cur = String::new();
+        for word in para.split(' ') {
+            let cand = if cur.is_empty() { word.to_string() } else { format!("{cur} {word}") };
+            if cur.is_empty() || line_width(&cand, fs, fam) <= max_w {
+                cur = cand;
+            } else {
+                out.push(std::mem::take(&mut cur));
+                cur = word.to_string();
+            }
+        }
+        out.push(cur);
+    }
+    out
+}
+
 fn estimate_text_width(text: &str, font_size: f32) -> f32 {
     let mut w = 0.0f32;
     for ch in text.chars() {
@@ -1412,11 +1451,13 @@ fn measure_intrinsic(
                 .unwrap_or((16.0, FontFamily::OdeToIdleGaming));
             // Real glyph advances and line height (same numbers the renderer paints with);
             // the width estimate only applies when the font files are unavailable.
-            let text_w = crate::text_metrics::text_width(t, fs, fam)
-                .unwrap_or_else(|| estimate_text_width(t, fs));
-            let text_h = crate::text_metrics::line_height(fs, fam)
-                .map_or(fs * 1.2, |lh| lh.max(fs * 1.2));
-            (text_w, text_h)
+            // Explicit newlines always break; words wrap only when the available width is finite.
+            let lines = text_lines(t, fs, fam, avail_w);
+            let text_w = lines
+                .iter()
+                .map(|l| line_width(l, fs, fam))
+                .fold(0.0f32, f32::max);
+            (text_w, text_line_height(fs, fam) * lines.len().max(1) as f32)
         }
         NodeKind::Document => (vw, vh),
         NodeKind::Element { .. } => {
@@ -1627,9 +1668,9 @@ fn layout_children(
             if is_inline {
                 let mut x = inline_x + cst.margin[3];
                 if pst.text_align == TextAlign::Center && inline_x == content_x {
-                    x = content_x + (content_w - iw) * 0.5;
+                    x = (content_x + (content_w - iw) * 0.5).max(content_x);
                 } else if pst.text_align == TextAlign::Right && inline_x == content_x {
-                    x = content_x + content_w - iw - cst.margin[1];
+                    x = (content_x + content_w - iw - cst.margin[1]).max(content_x);
                 }
                 let cbox = LayoutBox {
                     x,
