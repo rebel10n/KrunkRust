@@ -800,7 +800,7 @@ fn classify_row(row: &TsvRow, spans: Option<&Vec<FnSpan>>) -> TruthRow {
     }
 
     // No stub/dead-code markers detected: REAL_PORT
-    let is_1to1 = row.old_status == "PORTED_1TO1"
+    let is_1to1 = row.c_stmts > 0
         && (row.call_match - 1.0).abs() < 1e-9
         && (row.literal_match - 1.0).abs() < 1e-9
         && (row.coverage - 1.0).abs() < 1e-9;
@@ -976,8 +976,8 @@ fn main() {
     println!("{:<16} {:>6} {:>6}", "TOTAL", old_totals.total, new_totals.total);
     println!("{:<16} {:>6} {:>6}", "PORTED_1TO1", old_totals.ported_1to1, new_totals.ported_1to1);
     println!("{:<16} {:>6} {:>6}", "PORTED_PARTIAL", old_totals.ported_partial, new_totals.ported_partial);
-    println!("{:<16} {:>6} {:>6}", "STUBBED", 0, new_totals.stubbed);
-    println!("{:<16} {:>6} {:>6}", "EMPTY", 0, new_totals.empty);
+    println!("{:<16} {:>6} {:>6}", "STUBBED", old_totals.stubbed, new_totals.stubbed);
+    println!("{:<16} {:>6} {:>6}", "EMPTY", old_totals.empty, new_totals.empty);
     println!("{:<16} {:>6} {:>6}", "STUB_TODO", old_totals.stub_todo, new_totals.stub_todo);
     println!("{:<16} {:>6} {:>6}", "THUNK", old_totals.thunk, new_totals.thunk);
     println!("{:<16} {:>6} {:>6}", "UNMAPPED", old_totals.unmapped, new_totals.unmapped);
