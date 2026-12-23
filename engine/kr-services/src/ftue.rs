@@ -9847,20 +9847,20 @@ pub fn sub_f09bef(mut a1: i64, mut a2: i64, mut a3: i64) -> i64 {
 }
 
 // evidence=ida-playable | addr=0xd0f2d5 | size=5B | source=crates/kr-services/src/ftue.rs:?
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
-pub fn sub_d0f2d5() -> i64 {
-    #[allow(non_snake_case)] let sub_d0f814 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    return sub_d0f814(&[]);
-    0_i64
+#[allow(unused_variables, unused_assignments, unused_mut, unused_parens, dead_code)]
+pub fn sub_d0f2d5(mut a1: i64) -> i64 {
+    sub_d0f814(a1)
 }
 
 // evidence=ida-playable | addr=0xd0f814 | size=30B | source=crates/kr-services/src/ftue.rs:?
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
+#[allow(unused_variables, unused_assignments, unused_mut, unused_parens, dead_code)]
 pub fn sub_d0f814(mut a1: i64) -> i64 {
-    #[allow(non_snake_case)] let sub_3f795d = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    let _ = sub_3f795d(&[a1, (a1.wrapping_add(1_i64))]);
-    return sub_3f795d(&[(a1.wrapping_add(3_i64)), (a1.wrapping_add(4_i64))]);
-    0_i64
+    use crate::dealloc_bytes_raw as sub_3f795d;
+    unsafe {
+        let base = a1 as *const i64;
+        sub_3f795d(base.read_unaligned(), base.add(1).read_unaligned());
+        sub_3f795d(base.add(3).read_unaligned(), base.add(4).read_unaligned())
+    }
 }
 
 // evidence=ida-playable | addr=0xd0f916 | size=398B | source=crates/kr-services/src/ftue.rs:?
@@ -11053,7 +11053,7 @@ pub fn sub_ef56ff(mut a1: i64, mut a2: u64, mut a3: u64, mut a4: i64) -> i64 {
 
 #[cfg(test)]
 mod lifted_ftue_tests {
-    use super::sub_ef56ff;
+    use super::{sub_d0f2d5, sub_d0f814, sub_ef56ff, sub_f08910, sub_f08e68};
 
     #[test]
     fn test_ef56ff_in_bounds() {
@@ -11066,24 +11066,53 @@ mod lifted_ftue_tests {
     fn test_ef56ff_oob_panics() {
         let _ = sub_ef56ff(0x1000, 4, 4, 0);
     }
+
+    #[test]
+    fn test_d0f814_and_d0f2d5_drop_two_buffers() {
+        let layout = std::alloc::Layout::from_size_align(24, 1).unwrap();
+        let p1 = unsafe { std::alloc::alloc(layout) };
+        let p2 = unsafe { std::alloc::alloc(layout) };
+        assert!(!p1.is_null() && !p2.is_null());
+        let pair: [i64; 6] = [24, p1 as i64, 5, 24, p2 as i64, 7];
+        assert_eq!(sub_d0f814(pair.as_ptr() as i64), 0);
+
+        let p3 = unsafe { std::alloc::alloc(layout) };
+        let p4 = unsafe { std::alloc::alloc(layout) };
+        assert!(!p3.is_null() && !p4.is_null());
+        let pair2: [i64; 6] = [24, p3 as i64, 1, 24, p4 as i64, 2];
+        assert_eq!(sub_d0f2d5(pair2.as_ptr() as i64), 0);
+    }
+
+    #[test]
+    fn test_f08e68_and_f08910_dealloc_and_forward() {
+        let layout = std::alloc::Layout::from_size_align(8, 1).unwrap();
+        let p1 = unsafe { std::alloc::alloc(layout) };
+        assert!(!p1.is_null());
+        let data: [i64; 6] = [8, p1 as i64, 4, 0, 0, 0];
+        let _ = sub_f08e68(data.as_ptr() as i64);
+
+        let p2 = unsafe { std::alloc::alloc(layout) };
+        assert!(!p2.is_null());
+        let data2: [i64; 6] = [8, p2 as i64, 4, 0, 0, 0];
+        let _ = sub_f08910(data2.as_ptr() as i64);
+    }
 }
 
 // evidence=ida-playable | addr=0xf08910 | size=5B | source=crates/kr-services/src/ftue.rs:?
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
-pub fn sub_f08910() -> i64 {
-    #[allow(non_snake_case)] let sub_f08e68 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    return sub_f08e68(&[]);
-    0_i64
+#[allow(unused_variables, unused_assignments, unused_mut, unused_parens, dead_code)]
+pub fn sub_f08910(mut a1: i64) -> i64 {
+    sub_f08e68(a1)
 }
 
 // evidence=ida-playable | addr=0xf08e68 | size=29B | source=crates/kr-services/src/ftue.rs:?
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
+#[allow(unused_variables, unused_assignments, unused_mut, unused_parens, dead_code)]
 pub fn sub_f08e68(mut a1: i64) -> i64 {
-    #[allow(non_snake_case)] let sub_3f795d = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let sub_f08e85 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    let _ = sub_3f795d(&[a1, (a1.wrapping_add(1_i64))]);
-    return sub_f08e85(&[(a1.wrapping_add(3_i64))]);
-    0_i64
+    use crate::dealloc_bytes_raw as sub_3f795d;
+    unsafe {
+        let base = a1 as *const i64;
+        sub_3f795d(base.read_unaligned(), base.add(1).read_unaligned());
+        sub_f08e85(base.add(3) as i64)
+    }
 }
 
 // evidence=ida-playable | addr=0xf08e85 | size=29B | source=crates/kr-services/src/ftue.rs:?

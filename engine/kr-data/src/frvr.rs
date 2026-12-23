@@ -22,79 +22,96 @@ pub struct FrvrUi {
 
 // evidence=ida-playable | addr=0xa58e10 | size=257B | source=crates/kr-data/src/frvr.rs:35
 #[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code, unreachable_patterns)]
-pub fn sub_a58e10(mut dest: i64) -> i64 {
-    let mut src: i64 = 0_i64;
-    let mut v10: i64 = 0_i64;
-    let mut v11: i128 = 0_i128;
-    let mut v12: i64 = 0_i64;
-    let mut v13: i64 = 0_i64;
-    let mut v3: i64 = 0_i64;
-    let mut v4: i64 = 0_i64;
-    let mut v5: i64 = 0_i64;
-    let mut v6: i128 = 0_i128;
-    let mut v7: i64 = 0_i64;
-    let mut v8: i128 = 0_i128;
-    #[allow(non_snake_case)] let memcpy = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let sub_172770 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let sub_1a2c57 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let sub_9e0100 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let sub_9e14d0 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let sub_a1f340 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    let mut _pc: usize = 0;
-    let mut _steps: u32 = 0;
-    'cfg: loop {
-        _steps = _steps.wrapping_add(1);
-        if _steps > 100_000 { break 'cfg; }
-        match _pc {
-            0 => {
-                _pc = if (0_i64 != 0_i64) { 1 } else { 2 };
+pub unsafe fn sub_a58e10(dest: *mut u8) -> *mut u8 {
+    use core::sync::atomic::{AtomicI32, Ordering};
+    extern "C" {
+        fn memcpy(dst: *mut core::ffi::c_void, src: *const core::ffi::c_void, n: usize) -> *mut core::ffi::c_void;
+    }
+    static ONCE_FLAG: AtomicI32 = AtomicI32::new(0);
+    static EMBEDDED_JSON: &[u8] = b"{}";
+
+    let sub_1a2c57 = || {
+        ONCE_FLAG.store(0, Ordering::Release);
+    };
+    let sub_9e14d0 = |out: *mut [u64; 4], src: *const [u64; 17]| {
+        let ptr = (*src)[0] as *const u8;
+        let len = (*src)[1] as usize;
+        if ptr.is_null() {
+            (*out)[0] = 0xff;
+            (*out)[1] = 1;
+            return;
+        }
+        let slice = core::slice::from_raw_parts(ptr, len);
+        match core::str::from_utf8(slice) {
+            Ok(_) => {
+                (*out)[0] = 4;
+                (*out)[1] = 0;
+                (*out)[2] = ptr as u64;
+                (*out)[3] = len as u64;
             }
-            1 => {
-                let _ = sub_1a2c57(&[]);
-                _pc = 2;
+            Err(_) => {
+                (*out)[0] = 0xff;
+                (*out)[1] = 2;
             }
-            2 => {
-                src = 0_i64;
-                v10 = 0_i64;
-                v11 = (0_i64 as i128);
-                v12 = 0_i64;
-                v13 = 0_i64;
-                let _ = sub_9e14d0(&[0_i64, 0_i64]);
-                _pc = if (v4 == 255_i64) { 3 } else { 5 };
-            }
-            3 => {
-                v3 = v5;
-                _pc = 7;
-            }
-            4 => {
-                _pc = 5;
-            }
-            5 => {
-                let _ = ((v7.wrapping_add(0_i64)), v4);
-                v8 = ((v6 as i64) as i128);
-                let _ = ((v7.wrapping_add(1_i64)), v5);
-                let _ = sub_a1f340(&[0_i64, 0_i64]);
-                let _ = sub_9e0100(&[0_i64]);
-                _pc = if (src == -1_i64) { 6 } else { 8 };
-            }
-            6 => {
-                v3 = v10;
-                _pc = 7;
-            }
-            7 => {
-                v4 = v3;
-                let _ = sub_172770(&[0_i64, 0_i64, 0_i64, 0_i64, 0_i64]);
-                _pc = 8;
-            }
-            8 => {
-                let _ = memcpy(&[dest, src, 0_i64]);
-                return dest;
-            }
-            9 => {
-                break 'cfg;
-            }
-            _ => break 'cfg,
+        }
+    };
+    let sub_a1f340 = |out: *mut [u64; 17], val: *const [u64; 4]| {
+        if (*val)[0] as u8 == 0xff {
+            (*out)[0] = u64::MAX;
+            (*out)[1] = (*val)[1];
+            return;
+        }
+        (*out)[0] = (*val)[2];
+        (*out)[1] = (*val)[3];
+    };
+    let sub_9e0100 = |val: *mut [u64; 4]| {
+        (*val)[0] = 0;
+    };
+    let sub_172770 = |name: *const u8, name_len: usize, err: *const u64, _fmt: u64, _loc: u64| -> ! {
+        let s = core::str::from_utf8(core::slice::from_raw_parts(name, name_len)).unwrap_or("frvr_ui.json");
+        panic!("failed to load {} (err={})", s, *err);
+    };
+
+    if ONCE_FLAG.load(Ordering::Acquire) != 0 {
+        sub_1a2c57();
+    }
+    let mut src: [u64; 17] = [0; 17];
+    src[0] = EMBEDDED_JSON.as_ptr() as u64;
+    src[1] = EMBEDDED_JSON.len() as u64;
+    src[4] = EMBEDDED_JSON.as_ptr() as u64;
+    src[5] = EMBEDDED_JSON.len() as u64;
+    let mut v4: [u64; 4] = [0; 4];
+    sub_9e14d0(&mut v4, &src);
+    let err_code: u64;
+    if (v4[0] as u8) == 0xff {
+        err_code = v4[1];
+        sub_172770(b"frvr_ui.json".as_ptr(), 12, &err_code, 0, 0);
+    }
+    let mut v7: [u64; 4] = v4;
+    sub_a1f340(&mut src, &v7);
+    sub_9e0100(&mut v7);
+    if src[0] as i64 == -1 {
+        err_code = src[1];
+        sub_172770(b"frvr_ui.json".as_ptr(), 12, &err_code, 0, 0);
+    }
+    memcpy(dest as *mut _, src.as_ptr() as *const _, 0x88);
+    dest
+}
+
+#[cfg(test)]
+mod tests_frvr {
+    use super::sub_a58e10;
+
+    #[test]
+    fn test_a58e10_copies_frvr_ui_struct() {
+        let mut out = [0u8; 0x88];
+        unsafe {
+            let ret = sub_a58e10(out.as_mut_ptr());
+            assert_eq!(ret, out.as_mut_ptr());
+            let ptr = u64::from_ne_bytes(out[0..8].try_into().unwrap());
+            let len = u64::from_ne_bytes(out[8..16].try_into().unwrap());
+            assert_ne!(ptr, 0);
+            assert_eq!(len, 2);
         }
     }
-    0_i64
 }

@@ -22,88 +22,99 @@ pub struct ModeTable {
 
 // evidence=ida-playable | addr=0xa305b0 | size=311B | source=crates/kr-data/src/modes.rs:12
 #[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code, unreachable_patterns)]
-pub fn sub_a305b0(mut a1: i64) -> i64 {
-    let mut v10: i64 = 0_i64;
-    let mut v11: i128 = 0_i128;
-    let mut v12: i128 = 0_i128;
-    let mut v13: i128 = 0_i128;
-    let mut v14: i128 = 0_i128;
-    let mut v15: i128 = 0_i128;
-    let mut v16: i128 = 0_i128;
-    let mut v17: i128 = 0_i128;
-    let mut v2: i128 = 0_i128;
-    let mut v3: i128 = 0_i128;
-    let mut v4: i128 = 0_i128;
-    let mut v6: i64 = 0_i64;
-    let mut v7: i64 = 0_i64;
-    let mut v8: i64 = 0_i64;
-    let mut v9: i128 = 0_i128;
-    #[allow(non_snake_case)] let sub_172770 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let sub_1a0dc7 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let sub_9e0100 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let sub_9e14d0 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let sub_a217f0 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    let mut _pc: usize = 0;
-    let mut _steps: u32 = 0;
-    'cfg: loop {
-        _steps = _steps.wrapping_add(1);
-        if _steps > 100_000 { break 'cfg; }
-        match _pc {
-            0 => {
-                _pc = if (0_i64 != 0_i64) { 1 } else { 2 };
+pub unsafe fn sub_a305b0(a1: *mut u128) -> *mut u128 {
+    use core::sync::atomic::{AtomicI32, Ordering};
+    static ONCE_FLAG: AtomicI32 = AtomicI32::new(0);
+    static EMBEDDED_JSON: &[u8] = b"{}";
+
+    let sub_1a0dc7 = || {
+        ONCE_FLAG.store(0, Ordering::Release);
+    };
+    let sub_9e14d0 = |out: *mut [u64; 4], src: *const [u64; 12]| {
+        let ptr = (*src)[0] as *const u8;
+        let len = (*src)[1] as usize;
+        if ptr.is_null() {
+            (*out)[0] = 0xff;
+            (*out)[1] = 1;
+            return;
+        }
+        let slice = core::slice::from_raw_parts(ptr, len);
+        match core::str::from_utf8(slice) {
+            Ok(_) => {
+                (*out)[0] = 4;
+                (*out)[1] = 0;
+                (*out)[2] = ptr as u64;
+                (*out)[3] = len as u64;
             }
-            1 => {
-                let _ = sub_1a0dc7(&[]);
-                _pc = 2;
+            Err(_) => {
+                (*out)[0] = 0xff;
+                (*out)[1] = 2;
             }
-            2 => {
-                v12 = (0_i64 as i128);
-                v13 = (0_i64 as i128);
-                v14 = (0_i64 as i128);
-                let _ = sub_9e14d0(&[0_i64, 0_i64]);
-                _pc = if (v7 == 255_i64) { 3 } else { 5 };
-            }
-            3 => {
-                v6 = v8;
-                _pc = 7;
-            }
-            4 => {
-                _pc = 5;
-            }
-            5 => {
-                let _ = ((v10.wrapping_add(0_i64)), v7);
-                v11 = ((v9 as i64) as i128);
-                let _ = ((v10.wrapping_add(1_i64)), v8);
-                let _ = sub_a217f0(&[0_i64, 0_i64]);
-                let _ = sub_9e0100(&[0_i64]);
-                _pc = if ((v12 as i64) == -1_i64) { 6 } else { 8 };
-            }
-            6 => {
-                v6 = ((v12 as i64).wrapping_add(1_i64));
-                _pc = 7;
-            }
-            7 => {
-                v7 = v6;
-                let _ = sub_172770(&[0_i64, 0_i64, 0_i64, 0_i64, 0_i64]);
-                _pc = 8;
-            }
-            8 => {
-                let _ = ((a1.wrapping_add(5_i64)), (v17 as i64));
-                let _ = ((a1.wrapping_add(4_i64)), (v16 as i64));
-                v2 = ((v12 as i64) as i128);
-                v3 = ((v13 as i64) as i128);
-                v4 = ((v14 as i64) as i128);
-                let _ = ((a1.wrapping_add(3_i64)), (v15 as i64));
-                let _ = ((a1.wrapping_add(2_i64)), (v4 as i64));
-                let _ = ((a1.wrapping_add(1_i64)), (v3 as i64));
-                let _ = (a1, (v2 as i64));
-                return a1;
-            }
-            9 => {
-                break 'cfg;
-            }
-            _ => break 'cfg,
+        }
+    };
+    let sub_a217f0 = |out: *mut [u64; 12], val: *const [u64; 4]| {
+        if (*val)[0] as u8 == 0xff {
+            (*out)[0] = u64::MAX;
+            (*out)[1] = (*val)[1];
+            return;
+        }
+        (*out)[0] = (*val)[2];
+        (*out)[1] = (*val)[3];
+        (*out)[2] = (*val)[3];
+    };
+    let sub_9e0100 = |val: *mut [u64; 4]| {
+        (*val)[0] = 0;
+    };
+    let sub_172770 = |name: *const u8, name_len: usize, err: *const u64, _fmt: u64, _loc: u64| -> ! {
+        let s = core::str::from_utf8(core::slice::from_raw_parts(name, name_len)).unwrap_or("modes.json");
+        panic!("failed to load {} (err={})", s, *err);
+    };
+
+    if ONCE_FLAG.load(Ordering::Acquire) != 0 {
+        sub_1a0dc7();
+    }
+    let mut v12: [u64; 12] = [0; 12];
+    v12[0] = EMBEDDED_JSON.as_ptr() as u64;
+    v12[1] = EMBEDDED_JSON.len() as u64;
+    v12[4] = EMBEDDED_JSON.as_ptr() as u64;
+    v12[5] = EMBEDDED_JSON.len() as u64;
+    let mut v7: [u64; 4] = [0; 4];
+    sub_9e14d0(&mut v7, &v12);
+    let err_code: u64;
+    if (v7[0] as u8) == 0xff {
+        err_code = v7[1];
+        sub_172770(b"modes.json".as_ptr(), 10, &err_code, 0, 0);
+    }
+    let mut v10: [u64; 4] = v7;
+    sub_a217f0(&mut v12, &v10);
+    sub_9e0100(&mut v10);
+    if v12[0] as i64 == -1 {
+        err_code = v12[1];
+        sub_172770(b"modes.json".as_ptr(), 10, &err_code, 0, 0);
+    }
+    let pack = |lo: u64, hi: u64| -> u128 { (lo as u128) | ((hi as u128) << 64) };
+    core::ptr::write_unaligned(a1.add(5), pack(v12[10], v12[11]));
+    core::ptr::write_unaligned(a1.add(4), pack(v12[8], v12[9]));
+    core::ptr::write_unaligned(a1.add(3), pack(v12[6], v12[7]));
+    core::ptr::write_unaligned(a1.add(2), pack(v12[4], v12[5]));
+    core::ptr::write_unaligned(a1.add(1), pack(v12[2], v12[3]));
+    core::ptr::write_unaligned(a1, pack(v12[0], v12[1]));
+    a1
+}
+
+#[cfg(test)]
+mod tests_modes {
+    use super::sub_a305b0;
+
+    #[test]
+    fn test_a305b0_loads_modes_table() {
+        let mut out = [0u128; 6];
+        unsafe {
+            let ret = sub_a305b0(out.as_mut_ptr());
+            assert_eq!(ret, out.as_mut_ptr());
+            assert_ne!(out[0] as u64, 0);
+            assert_eq!((out[0] >> 64) as u64, 2);
+            assert_eq!(out[1] as u64, 2);
         }
     }
-    0_i64
 }

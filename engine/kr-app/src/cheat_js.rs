@@ -10674,113 +10674,107 @@ pub fn sub_8a0ad0(mut a1: i64, mut a2: i64, mut a3: i64, mut a4: f64) -> u8 {
 // evidence=ida-playable | addr=0x59f560 | size=276B | source=crates/kr-app/src/cheat_js.rs:?
 #[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
 pub fn sub_59f560(mut a1: i64) {
-    let mut i: i64 = 0_i64;
-    let mut ptr: i64 = 0_i64;
-    let mut v2: i64 = 0_i64;
-    let mut v3: i64 = 0_i64;
-    let mut v4: i64 = 0_i64;
-    let mut v5: i64 = 0_i64;
-    let mut v8: i64 = 0_i64;
-    #[allow(non_snake_case)] let free = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    let mut _pc: usize = 0;
-    let mut _steps: u32 = 0;
-    'cfg: loop {
-        _steps = _steps.wrapping_add(1);
-        if _steps > 100_000 { break 'cfg; }
-        match _pc {
-            0 => {
-                ptr = (a1.wrapping_add(1_i64));
-                v8 = (a1.wrapping_add(2_i64));
-                _pc = if (v8 != 0_i64) { 1 } else { 22 };
-            }
-            1 => {
-                i = 0_i64;
-                _pc = 2;
-            }
-            2 => {
-                _pc = if (i != v8) { 3 } else { 21 };
-            }
-            3 => {
-                v2 = (ptr.wrapping_add((168_i64.wrapping_mul(i))));
-                _pc = if (v2 != 0_i64) { 5 } else { 6 };
-            }
-            4 => {
-                i = (i as i64).wrapping_add(1_i64) as i64;
-                _pc = 2;
-            }
-            5 => {
-                let _ = free(&[(v2.wrapping_add(1_i64))]);
-                _pc = 6;
-            }
-            6 => {
-                _pc = if ((v2.wrapping_add(3_i64)) != 0_i64) { 7 } else { 8 };
-            }
-            7 => {
-                let _ = free(&[(v2.wrapping_add(4_i64))]);
-                _pc = 8;
-            }
-            8 => {
-                _pc = if ((v2.wrapping_add(6_i64)) != 0_i64) { 9 } else { 10 };
-            }
-            9 => {
-                let _ = free(&[(v2.wrapping_add(7_i64))]);
-                _pc = 10;
-            }
-            10 => {
-                v3 = (v2.wrapping_add(10_i64));
-                v4 = (v2.wrapping_add(11_i64));
-                _pc = if (v4 != 0_i64) { 11 } else { 16 };
-            }
-            11 => {
-                v5 = (v3.wrapping_add(2_i64));
-                _pc = 12;
-            }
-            12 => {
-                _pc = if ((v5.wrapping_sub(1_i64)) != 0_i64) { 13 } else { 14 };
-            }
-            13 => {
-                _pc = 14;
-            }
-            14 => {
-                v5 = (v5 as i64).wrapping_add(4_i64);
-                v4 = (v4 as i64).wrapping_sub(1_i64) as i64;
-                _pc = if (v4 != 0_i64) { 12 } else { 15 };
-            }
-            15 => {
-                _pc = 16;
-            }
-            16 => {
-                _pc = if ((v2.wrapping_add(9_i64)) != 0_i64) { 17 } else { 18 };
-            }
-            17 => {
-                let _ = free(&[v3]);
-                _pc = 18;
-            }
-            18 => {
-                _pc = if ((v2.wrapping_add(12_i64)) != 0_i64) { 19 } else { 20 };
-            }
-            19 => {
-                let _ = free(&[(v2.wrapping_add(13_i64))]);
-                _pc = 20;
-            }
-            20 => {
-                _pc = 2;
-            }
-            21 => {
-                _pc = 22;
-            }
-            22 => {
-                _pc = if (a1 != 0_i64) { 23 } else { 24 };
-            }
-            23 => {
-                let _ = free(&[ptr]);
-                _pc = 24;
-            }
-            24 => {
-                break 'cfg;
-            }
-            _ => break 'cfg,
+    #[allow(non_snake_case)]
+    let free = |ptr: *mut u8, cap: usize, elem_size: usize, align: usize| unsafe {
+        if cap != 0 && !ptr.is_null() {
+            let layout = std::alloc::Layout::from_size_align(cap * elem_size, align)
+                .expect("invalid dealloc layout");
+            std::alloc::dealloc(ptr, layout);
         }
+    };
+    unsafe {
+        let hdr = a1 as usize as *const u64;
+        let ptr = *hdr.add(1) as usize as *mut u8;
+        let v8 = *hdr.add(2) as usize;
+        if v8 != 0 {
+            let mut i: usize = 0;
+            while i != v8 {
+                let v2 = ptr.add(168 * i) as *const u64;
+                if *v2.add(0) != 0 {
+                    free(*v2.add(1) as usize as *mut u8, *v2.add(0) as usize, 1, 1);
+                }
+                if *v2.add(3) != 0 {
+                    free(*v2.add(4) as usize as *mut u8, *v2.add(3) as usize, 1, 1);
+                }
+                if *v2.add(6) != 0 {
+                    free(*v2.add(7) as usize as *mut u8, *v2.add(6) as usize, 1, 1);
+                }
+                let v3 = *v2.add(10) as usize as *mut u64;
+                let mut v4 = *v2.add(11) as usize;
+                if v4 != 0 {
+                    let mut v5 = v3.add(2);
+                    while v4 != 0 {
+                        let inner_cap = *v5.sub(1) as usize;
+                        if inner_cap != 0 {
+                            free(*v5 as usize as *mut u8, inner_cap, 1, 1);
+                        }
+                        v5 = v5.add(4);
+                        v4 -= 1;
+                    }
+                }
+                if *v2.add(9) != 0 {
+                    free(v3 as *mut u8, *v2.add(9) as usize, 32, 8);
+                }
+                if *v2.add(12) != 0 {
+                    free(*v2.add(13) as usize as *mut u8, *v2.add(12) as usize, 1, 1);
+                }
+                i += 1;
+            }
+        }
+        if *hdr.add(0) != 0 {
+            free(ptr, *hdr.add(0) as usize, 168, 8);
+        }
+    }
+}
+
+#[cfg(test)]
+mod cheat_js_lifted_tests {
+    use super::*;
+
+    fn alloc_bytes(n: usize) -> (u64, u64) {
+        let layout = std::alloc::Layout::from_size_align(n, 1).unwrap();
+        let p = unsafe { std::alloc::alloc_zeroed(layout) };
+        assert!(!p.is_null());
+        (n as u64, p as usize as u64)
+    }
+
+    #[test]
+    fn test_0x59f560_drops_nested_record_vec() {
+        // Allocate one 168-byte record with 4 byte buffers and 1 nested 32-byte entry vec.
+        let inner_layout = std::alloc::Layout::from_size_align(32, 8).unwrap();
+        let inner_ptr = unsafe { std::alloc::alloc_zeroed(inner_layout) } as *mut u64;
+        let (ic, ip) = alloc_bytes(16);
+        unsafe {
+            *inner_ptr.add(1) = ic;
+            *inner_ptr.add(2) = ip;
+        }
+
+        let rec_layout = std::alloc::Layout::from_size_align(168, 8).unwrap();
+        let rec_ptr = unsafe { std::alloc::alloc_zeroed(rec_layout) } as *mut u64;
+        let (c0, p0) = alloc_bytes(8);
+        let (c1, p1) = alloc_bytes(12);
+        let (c2, p2) = alloc_bytes(4);
+        let (c3, p3) = alloc_bytes(20);
+        unsafe {
+            *rec_ptr.add(0) = c0;
+            *rec_ptr.add(1) = p0;
+            *rec_ptr.add(3) = c1;
+            *rec_ptr.add(4) = p1;
+            *rec_ptr.add(6) = c2;
+            *rec_ptr.add(7) = p2;
+            *rec_ptr.add(9) = 1;
+            *rec_ptr.add(10) = inner_ptr as usize as u64;
+            *rec_ptr.add(11) = 1;
+            *rec_ptr.add(12) = c3;
+            *rec_ptr.add(13) = p3;
+        }
+
+        let hdr = [1_u64, rec_ptr as usize as u64, 1_u64];
+        sub_59f560(&hdr as *const [u64; 3] as usize as i64);
+
+        // Empty vec is a no-op.
+        let empty = [0_u64, 0_u64, 0_u64];
+        sub_59f560(&empty as *const [u64; 3] as usize as i64);
     }
 }
 

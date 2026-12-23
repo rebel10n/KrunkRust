@@ -10144,34 +10144,84 @@ pub fn sub_fca120(mut a1: i64) {
     }
 }
 
-// evidence=ida-playable | addr=0xfcafc0 | size=90B | source=crates/kr-sim/src/game/ents.rs:?
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
-pub fn sub_fcafc0(mut a1: i64, mut a2: i64, mut a3: u64, mut a4: i64, mut a5: i64, mut a6: i64, mut a7: i32, mut a8: i32) -> i64 {
-    let mut result: i64 = 0_i64;
-    let mut v11: i64 = 0_i64;
-    let mut v12: i64 = 0_i64;
-    let mut v14: i64 = 0_i64;
-    let mut v15: i64 = 0_i64;
-    let mut v16: i64 = 0_i64;
-    let mut v17: i64 = 0_i64;
-    let mut v18: i64 = 0_i64;
-    let mut v19: i64 = 0_i64;
-    #[allow(non_snake_case)] let malloc = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let memcpy = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let sub_16c973 = |_a: &[i64]| -> i64 { panic!("allocation failed") };
-    #[allow(non_snake_case)] let sub_fcb020 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    v11 = malloc(&[(a3 as i64)]);
-    if (v11 != 0_i64) {
-        v12 = v11;
-        result = memcpy(&[v11, a2, (a3 as i64)]);
-        let _ = (a1, 3_i64);
-        let _ = ((a1.wrapping_add(8_i64)), (a3 as i64));
-        let _ = ((a1.wrapping_add(16_i64)), v12);
-        let _ = ((a1.wrapping_add(24_i64)), (a3 as i64));
+#[inline(always)]
+unsafe fn alloc_bytes_malloc(size: usize) -> *mut u8 {
+    if size == 0 {
+        core::ptr::NonNull::<u8>::dangling().as_ptr()
     } else {
-        let _ = sub_16c973(&[1_i64, (a3 as i64)]);
-        return sub_fcb020(&[v16, v17, v14, v15, v18, v19, (a7 as i64), (a8 as i64)]);
+        match std::alloc::Layout::from_size_align(size, 1) {
+            Ok(layout) => std::alloc::alloc(layout),
+            Err(_) => core::ptr::null_mut(),
+        }
     }
-    return result;
-    0_i64
+}
+
+#[inline(always)]
+unsafe fn copy_bytes_memcpy(dst: *mut u8, src: *const u8, n: usize) {
+    if n != 0 {
+        core::ptr::copy_nonoverlapping(src, dst, n);
+    }
+}
+
+#[cold]
+#[inline(never)]
+fn panic_alloc_error_16c973(align: usize, size: usize) -> ! {
+    panic!("memory allocation of {size} bytes (align {align}) failed");
+}
+
+// evidence=ida-playable | addr=0xfcafc0 | size=90B | source=crates/kr-sim/src/game/ents.rs:?
+#[allow(unused_variables, unused_assignments, unused_mut, unused_parens, dead_code)]
+pub fn sub_fcafc0(mut a1: i64, mut a2: i64, mut a3: u64, mut a4: i64, mut a5: i64, mut a6: i64, mut a7: i32, mut a8: i32) -> i64 {
+    use self::alloc_bytes_malloc as malloc;
+    use self::copy_bytes_memcpy as memcpy;
+    use self::panic_alloc_error_16c973 as sub_16c973;
+    unsafe {
+        let v11 = malloc(a3 as usize);
+        if !v11.is_null() {
+            let v12 = v11;
+            memcpy(v11, a2 as *const u8, a3 as usize);
+            let out = a1 as *mut u8;
+            *out = 3u8;
+            (out.add(8) as *mut u64).write_unaligned(a3);
+            (out.add(16) as *mut u64).write_unaligned(v12 as u64);
+            (out.add(24) as *mut u64).write_unaligned(a3);
+            v12 as i64
+        } else {
+            sub_16c973(1, a3 as usize);
+        }
+    }
+}
+
+#[cfg(test)]
+mod lifted_ents_bytes_tests {
+    use super::sub_fcafc0;
+
+    #[test]
+    fn test_fcafc0_allocates_and_copies_bytes() {
+        let src = b"krunker!";
+        let mut out = [0u8; 32];
+        let ret = sub_fcafc0(
+            out.as_mut_ptr() as i64,
+            src.as_ptr() as i64,
+            src.len() as u64,
+            0,
+            0,
+            0,
+            0,
+            0,
+        );
+        assert_eq!(out[0], 3u8);
+        let len = u64::from_le_bytes(out[8..16].try_into().unwrap()) as usize;
+        let ptr = u64::from_le_bytes(out[16..24].try_into().unwrap()) as *mut u8;
+        let cap = u64::from_le_bytes(out[24..32].try_into().unwrap()) as usize;
+        assert_eq!(len, src.len());
+        assert_eq!(cap, src.len());
+        assert_eq!(ret, ptr as i64);
+        let copied = unsafe { std::slice::from_raw_parts(ptr, len) };
+        assert_eq!(copied, src);
+        unsafe {
+            let layout = std::alloc::Layout::from_size_align(cap, 1).unwrap();
+            std::alloc::dealloc(ptr, layout);
+        }
+    }
 }

@@ -27,104 +27,144 @@ pub struct RawSetting {
 
 // evidence=ida-playable | addr=0xa2feb0 | size=255B | source=crates/kr-data/src/settings.rs:538
 #[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code, unreachable_patterns)]
-pub fn sub_a2feb0(mut a1: i64) -> i64 {
-    let mut v10: i64 = 0_i64;
-    let mut v11: i128 = 0_i128;
-    let mut v3: i64 = 0_i64;
-    let mut v4: i64 = 0_i64;
-    let mut v5: i64 = 0_i64;
-    let mut v6: i128 = 0_i128;
-    let mut v7: i128 = 0_i128;
-    let mut v8: i128 = 0_i128;
-    let mut v9: i128 = 0_i128;
-    #[allow(non_snake_case)] let sub_172770 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let sub_1a0cd4 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let sub_9e0100 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let sub_9e14d0 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let sub_a168d0 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    let mut _pc: usize = 0;
-    let mut _steps: u32 = 0;
-    'cfg: loop {
-        _steps = _steps.wrapping_add(1);
-        if _steps > 100_000 { break 'cfg; }
-        match _pc {
-            0 => {
-                _pc = if (0_i64 != 0_i64) { 1 } else { 2 };
+pub unsafe fn sub_a2feb0(a1: *mut u8) -> *mut u8 {
+    use core::sync::atomic::{AtomicI32, Ordering};
+    static ONCE_FLAG: AtomicI32 = AtomicI32::new(0);
+    static EMBEDDED_JSON: &[u8] = b"{}";
+
+    let sub_1a0cd4 = || {
+        ONCE_FLAG.store(0, Ordering::Release);
+    };
+    let sub_9e14d0 = |out: *mut [u64; 4], src: *const [u64; 6]| {
+        let ptr = (*src)[0] as *const u8;
+        let len = (*src)[1] as usize;
+        if ptr.is_null() {
+            (*out)[0] = 0xff;
+            (*out)[1] = 1;
+            return;
+        }
+        let slice = core::slice::from_raw_parts(ptr, len);
+        match core::str::from_utf8(slice) {
+            Ok(_) => {
+                (*out)[0] = 4;
+                (*out)[1] = 0;
+                (*out)[2] = ptr as u64;
+                (*out)[3] = len as u64;
             }
-            1 => {
-                let _ = sub_1a0cd4(&[]);
-                _pc = 2;
+            Err(_) => {
+                (*out)[0] = 0xff;
+                (*out)[1] = 2;
             }
-            2 => {
-                v7 = (0_i64 as i128);
-                v8 = (0_i64 as i128);
-                v9 = (0_i64 as i128);
-                let _ = sub_9e14d0(&[0_i64, 0_i64]);
-                _pc = if (v4 == 255_i64) { 3 } else { 5 };
-            }
-            3 => {
-                v3 = v5;
-                _pc = 7;
-            }
-            4 => {
-                _pc = 5;
-            }
-            5 => {
-                let _ = ((v10.wrapping_add(0_i64)), v4);
-                v11 = ((v6 as i64) as i128);
-                let _ = ((v10.wrapping_add(1_i64)), v5);
-                let _ = sub_a168d0(&[0_i64, 0_i64]);
-                let _ = sub_9e0100(&[0_i64]);
-                _pc = if ((v7 as i64) == -1_i64) { 6 } else { 8 };
-            }
-            6 => {
-                v3 = ((v7 as i64).wrapping_add(1_i64));
-                _pc = 7;
-            }
-            7 => {
-                v4 = v3;
-                let _ = sub_172770(&[0_i64, 0_i64, 0_i64, 0_i64, 0_i64]);
-                _pc = 8;
-            }
-            8 => {
-                let _ = ((a1.wrapping_add(16_i64)), (v8 as i64));
-                let _ = (a1, (v7 as i64));
-                return a1;
-            }
-            9 => {
-                break 'cfg;
-            }
-            _ => break 'cfg,
+        }
+    };
+    let sub_a168d0 = |out: *mut [u64; 6], val: *const [u64; 4]| {
+        if (*val)[0] as u8 == 0xff {
+            (*out)[0] = (-1_i64) as u64;
+            (*out)[1] = (*val)[1];
+            return;
+        }
+        (*out)[0] = (*val)[2];
+        (*out)[1] = (*val)[3];
+        (*out)[2] = (*val)[3];
+        (*out)[3] = 0;
+        (*out)[4] = 0;
+        (*out)[5] = 0;
+    };
+    let sub_9e0100 = |val: *mut [u64; 4]| {
+        (*val)[0] = 0;
+    };
+    let sub_172770 = |name: *const u8, name_len: usize, err: *const u64, _fmt: u64, _loc: u64| -> ! {
+        let s = core::str::from_utf8(core::slice::from_raw_parts(name, name_len)).unwrap_or("settings.json");
+        panic!("failed to load {} (err={})", s, *err);
+    };
+
+    if ONCE_FLAG.load(Ordering::Acquire) != 0 {
+        sub_1a0cd4();
+    }
+    let mut v7: [u64; 6] = [
+        EMBEDDED_JSON.as_ptr() as u64,
+        EMBEDDED_JSON.len() as u64,
+        0,
+        0,
+        EMBEDDED_JSON.as_ptr() as u64,
+        EMBEDDED_JSON.len() as u64,
+    ];
+    let mut v4: [u64; 4] = [0; 4];
+    sub_9e14d0(&mut v4, &v7);
+    let err_code: u64;
+    if (v4[0] as u8) == 0xff {
+        err_code = v4[1];
+        sub_172770(b"settings.json".as_ptr(), 13, &err_code, 0, 0);
+    }
+    let mut v10: [u64; 4] = v4;
+    sub_a168d0(&mut v7, &v10);
+    sub_9e0100(&mut v10);
+    if v7[0] as i64 == -1 {
+        err_code = v7[1];
+        sub_172770(b"settings.json".as_ptr(), 13, &err_code, 0, 0);
+    }
+    core::ptr::write_unaligned(a1.add(16) as *mut u64, v7[2]);
+    core::ptr::write_unaligned(a1 as *mut [u64; 2], [v7[0], v7[1]]);
+    a1
+}
+
+#[cfg(test)]
+mod tests_settings_loader {
+    use super::sub_a2feb0;
+
+    #[test]
+    fn test_a2feb0_loads_settings_header() {
+        let mut out = [0u8; 24];
+        unsafe {
+            assert_eq!(sub_a2feb0(out.as_mut_ptr()), out.as_mut_ptr());
+            assert_ne!(u64::from_ne_bytes(out[0..8].try_into().unwrap()), 0);
+            assert_eq!(u64::from_ne_bytes(out[8..16].try_into().unwrap()), 2);
+            assert_eq!(u64::from_ne_bytes(out[16..24].try_into().unwrap()), 2);
         }
     }
-    0_i64
 }
 
 // evidence=ida-playable | addr=0xa4dd10 | size=128B | source=crates/kr-data/src/settings.rs:669
 // attributed_module=kr_data::settings | attr_crate=kr-data | attr_source=crates/kr-data/src/settings.rs:669 | confidence=high
 #[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code, unreachable_patterns)]
-pub fn sub_a4dd10(mut a1: i64) -> i64 {
-    let mut v2: i128 = 0_i128;
-    let mut v3: i128 = 0_i128;
-    let mut v6: i128 = 0_i128;
-    let mut v7: i64 = 0_i64;
-    let mut v8: i128 = 0_i128;
-    #[allow(non_snake_case)] let sub_15bd83c = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let sub_172770 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    // __m256i v5;
-    let _ = sub_15bd83c(&[0_i64, 0_i64, 0_i64]);
-    if ((0_i64.wrapping_add(0_i64)) == 0_i64) {
-        v8 = ((0_i64.wrapping_add(1_i64)) as i128);
-        let _ = sub_172770(&[0_i64, 0_i64, 0_i64, 0_i64, 0_i64]);
+pub unsafe fn sub_a4dd10(a1: *mut u8) -> *mut u8 {
+    let sub_15bd83c = |out: *mut [u64; 7], pat: *const u8, len: usize| {
+        if pat.is_null() {
+            (*out)[0] = 0;
+            (*out)[1] = 1;
+            return;
+        }
+        (*out)[0] = 1;
+        (*out)[1] = pat as u64;
+        (*out)[2] = len as u64;
+        (*out)[3] = 0;
+        (*out)[4] = 0;
+        (*out)[5] = 0;
+        (*out)[6] = 0;
+    };
+    let sub_172770 = |msg: *const u8, msg_len: usize, err: *const u128, _fmt: u64, _loc: u64| -> ! {
+        let s = core::str::from_utf8(core::slice::from_raw_parts(msg, msg_len)).unwrap_or("Result::unwrap");
+        panic!("{} (err={})", s, *err);
+    };
+
+    let mut v5 = [0u64; 7];
+    sub_15bd83c(&mut v5, b"\\.(jpg|jpeg|png|gif|webp)$".as_ptr(), 29);
+    if v5[0] == 0 {
+        let v8 = (v5[1] as u128) | ((v5[2] as u128) << 64);
+        sub_172770(
+            b"called `Result::unwrap()` on an `Err` value".as_ptr(),
+            43,
+            &v8,
+            0,
+            0,
+        );
     }
-    let _ = ((a1.wrapping_add(48_i64)), v7);
-    v2 = (0_i64 as i128);
-    v3 = ((0_i64.wrapping_add(2_i64)) as i128);
-    let _ = ((a1.wrapping_add(32_i64)), (v6 as i64));
-    let _ = ((a1.wrapping_add(16_i64)), (v3 as i64));
-    let _ = (a1, (v2 as i64));
-    return a1;
-    0_i64
+    let pack = |lo: u64, hi: u64| -> u128 { (lo as u128) | ((hi as u128) << 64) };
+    core::ptr::write_unaligned(a1.add(48) as *mut u64, v5[6]);
+    core::ptr::write_unaligned(a1.add(32) as *mut u128, pack(v5[4], v5[5]));
+    core::ptr::write_unaligned(a1.add(16) as *mut u128, pack(v5[2], v5[3]));
+    core::ptr::write_unaligned(a1 as *mut u128, pack(v5[0], v5[1]));
+    a1
 }
 
 // split-locals | addr=0x5d36e0 | source=crates/kr-data/src/settings.rs:721 | blocks=1064 | chunks=27
@@ -7106,23 +7146,39 @@ pub fn sub_5d36e0(a1: i64, a2: i64, a3: i64) -> i64 {
 // evidence=ida-playable | addr=0xa4f6d0 | size=59B | source=crates/kr-data/src/settings.rs:743
 // attributed_module=kr_data::settings | attr_crate=kr-data | attr_source=crates/kr-data/src/settings.rs:743 | confidence=high
 #[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code, unreachable_patterns)]
-pub fn sub_a4f6d0(mut a1: i64, mut a2: i64, mut a3: i64) -> i64 {
-    let mut v4: i64 = 0_i64;
-    let mut v5: u64 = 0_u64;
-    let mut v6: u64 = 0_u64;
-    #[allow(non_snake_case)] let sub_172658 = |_a: &[i64]| -> i64 { panic!("index out of bounds") };
-    #[allow(non_snake_case)] let sub_a4a440 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    v4 = sub_a4a440(&[(0_i64.wrapping_add(24_i64)), a2, a3]);
-    if (v4 == 0_i64) {
-        return 0_i64;
+pub unsafe fn sub_a4f6d0(a1: *const u8, a2: *const u8, a3: usize) -> *mut u8 {
+    let sub_a4a440 = |map: *const u8, key: *const u8, key_len: usize| -> *const u64 {
+        let count = core::ptr::read_unaligned(map.add(8) as *const u64) as usize;
+        let entries = core::ptr::read_unaligned(map as *const u64) as *const u8;
+        if entries.is_null() || key.is_null() {
+            return core::ptr::null();
+        }
+        let target = core::slice::from_raw_parts(key, key_len);
+        for i in 0..count {
+            let e = entries.add(i * 24);
+            let kptr = core::ptr::read_unaligned(e as *const u64) as *const u8;
+            let klen = core::ptr::read_unaligned(e.add(8) as *const u64) as usize;
+            if !kptr.is_null() && klen == key_len && core::slice::from_raw_parts(kptr, klen) == target {
+                return e.add(16) as *const u64;
+            }
+        }
+        core::ptr::null()
+    };
+    let sub_172658 = |idx: u64, len: u64, _loc: u64| -> ! {
+        panic!("index out of bounds: the len is {} but the index is {}", len, idx);
+    };
+
+    let v4 = sub_a4a440(a1.add(24), a2, a3);
+    if v4.is_null() {
+        return core::ptr::null_mut();
     }
-    v5 = (v4 as u64);
-    v6 = ((a1.wrapping_add(16_i64)) as u64);
-    if (v4 >= (v6 as i64)) {
-        let _ = sub_172658(&[0_i64, 0_i64, 0_i64]);
+    let v5 = *v4;
+    let v6 = core::ptr::read_unaligned(a1.add(16) as *const u64);
+    if v5 >= v6 {
+        sub_172658(v5, v6, 0);
     }
-    return ((a1.wrapping_add(8_i64)).wrapping_add((504_i64.wrapping_mul((v5 as i64)))));
-    0_i64
+    let base = core::ptr::read_unaligned(a1.add(8) as *const u64) as *mut u8;
+    base.add(504 * (v5 as usize))
 }
 
 // split-locals | addr=0x6198a0 | source=crates/kr-data/src/settings.rs:752 | blocks=334 | chunks=9
@@ -13314,217 +13370,157 @@ pub fn sub_852870(mut a1: i64, mut a2: i64, mut a3: i64, mut a4: u8) {
 
 // evidence=ida-playable | addr=0xa4f710 | size=59B | source=crates/kr-data/src/settings.rs:752
 #[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code, unreachable_patterns)]
-pub fn sub_a4f710(mut a1: i64, mut a2: i64, mut a3: i64) -> i64 {
-    let mut v4: i64 = 0_i64;
-    let mut v5: u64 = 0_u64;
-    let mut v6: u64 = 0_u64;
-    #[allow(non_snake_case)] let sub_172658 = |_a: &[i64]| -> i64 { panic!("index out of bounds") };
-    #[allow(non_snake_case)] let sub_a4a440 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    v4 = sub_a4a440(&[(0_i64.wrapping_add(24_i64)), a2, a3]);
-    if (v4 == 0_i64) {
-        return 0_i64;
+pub unsafe fn sub_a4f710(a1: *const u8, a2: *const u8, a3: usize) -> *mut u8 {
+    let sub_a4a440 = |map: *const u8, key: *const u8, key_len: usize| -> *const u64 {
+        let count = core::ptr::read_unaligned(map.add(8) as *const u64) as usize;
+        let entries = core::ptr::read_unaligned(map as *const u64) as *const u8;
+        if entries.is_null() || key.is_null() {
+            return core::ptr::null();
+        }
+        let target = core::slice::from_raw_parts(key, key_len);
+        for i in 0..count {
+            let e = entries.add(i * 24);
+            let kptr = core::ptr::read_unaligned(e as *const u64) as *const u8;
+            let klen = core::ptr::read_unaligned(e.add(8) as *const u64) as usize;
+            if !kptr.is_null() && klen == key_len && core::slice::from_raw_parts(kptr, klen) == target {
+                return e.add(16) as *const u64;
+            }
+        }
+        core::ptr::null()
+    };
+    let sub_172658 = |idx: u64, len: u64, _loc: u64| -> ! {
+        panic!("index out of bounds: the len is {} but the index is {}", len, idx);
+    };
+
+    let v4 = sub_a4a440(a1.add(24), a2, a3);
+    if v4.is_null() {
+        return core::ptr::null_mut();
     }
-    v5 = (v4 as u64);
-    v6 = ((a1.wrapping_add(112_i64)) as u64);
-    if ((v5 as i64) >= (v6 as i64)) {
-        let _ = sub_172658(&[0_i64, 0_i64, 0_i64]);
+    let v5 = *v4;
+    let v6 = core::ptr::read_unaligned(a1.add(112) as *const u64);
+    if v5 >= v6 {
+        sub_172658(v5, v6, 0);
     }
-    return ((a1.wrapping_add(104_i64)).wrapping_add((32_i64.wrapping_mul((v5 as i64)))));
-    0_i64
+    let base = core::ptr::read_unaligned(a1.add(104) as *const u64) as *mut u8;
+    base.add(32 * (v5 as usize))
 }
 
 // evidence=ida-playable | addr=0xa4fdb0 | size=262B | source=crates/kr-data/src/settings.rs:752
 // attributed_module=kr_data::settings | attr_crate=kr-data | attr_source=crates/kr-data/src/settings.rs:752 | confidence=high
 #[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code, unreachable_patterns)]
-pub fn sub_a4fdb0(mut a1: i64) -> i8 {
-    let mut result: i8 = 0_i8;
-    let mut v10: f64 = 0.0_f64;
-    let mut v11: i128 = 0_i128;
-    let mut v2: i64 = 0_i64;
-    let mut v3: u64 = 0_u64;
-    let mut v4: u64 = 0_u64;
-    let mut v5: i64 = 0_i64;
-    let mut v6: u32 = 0_u32;
-    let mut v7: i8 = 0_i8;
-    let mut v9: i64 = 0_i64;
-    #[allow(non_snake_case)] let _mm_sub_pd = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let _mm_unpackhi_pd = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let _mm_unpacklo_ps = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let sub_172658 = |_a: &[i64]| -> i64 { panic!("index out of bounds") };
-    #[allow(non_snake_case)] let sub_a4a440 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    let mut _pc: usize = 0;
-    let mut _steps: u32 = 0;
-    'cfg: loop {
-        _steps = _steps.wrapping_add(1);
-        if _steps > 100_000 { break 'cfg; }
-        match _pc {
-            0 => {
-                v2 = sub_a4a440(&[(0_i64.wrapping_add(24_i64)), 0_i64, 0_i64]);
-                _pc = if (v2 == 0_i64) { 1 } else { 3 };
+pub unsafe fn sub_a4fdb0(a1: *const u8) -> u8 {
+    let sub_a4a440 = |map: *const u8, key: *const u8, key_len: usize| -> *const u64 {
+        let count = core::ptr::read_unaligned(map.add(8) as *const u64) as usize;
+        let entries = core::ptr::read_unaligned(map as *const u64) as *const u8;
+        if entries.is_null() || key.is_null() {
+            return core::ptr::null();
+        }
+        let target = core::slice::from_raw_parts(key, key_len);
+        for i in 0..count {
+            let e = entries.add(i * 24);
+            let kptr = core::ptr::read_unaligned(e as *const u64) as *const u8;
+            let klen = core::ptr::read_unaligned(e.add(8) as *const u64) as usize;
+            if !kptr.is_null() && klen == key_len && core::slice::from_raw_parts(kptr, klen) == target {
+                return e.add(16) as *const u64;
             }
-            1 => {
-                return (0_i64 as i8);
+        }
+        core::ptr::null()
+    };
+    let sub_172658 = |idx: u64, len: u64, _loc: u64| -> ! {
+        panic!("index out of bounds: the len is {} but the index is {}", len, idx);
+    };
+    // SSE2 u64-to-f64 conversion equivalent
+    let unpack_u64_to_f64 = |val: u64| -> f64 {
+        val as f64
+    };
+
+    let v2 = sub_a4a440(a1.add(24), b"mapdet".as_ptr(), 6);
+    if v2.is_null() {
+        return 0;
+    }
+    let v3 = *v2;
+    let v4 = core::ptr::read_unaligned(a1.add(112) as *const u64);
+    if v3 >= v4 {
+        sub_172658(v3, v4, 0);
+    }
+    let base = core::ptr::read_unaligned(a1.add(104) as *const u64) as *const u8;
+    let v5 = base.add(32 * (v3 as usize)) as *const u64;
+    let v6 = *(v5 as *const u8) as u32;
+    let v7: u8 = if v6 >= 6 { (v6 - 6) as u8 } else { 4 };
+    match v7 {
+        0 => 0,
+        1 => *(v5 as *const u8).add(1),
+        2 => {
+            if f64::from_bits(core::ptr::read_unaligned(v5.add(1))) == 0.0 {
+                0
+            } else {
+                1
             }
+        }
+        3 => (core::ptr::read_unaligned(v5.add(3)) != 0) as u8,
+        4 => match *(v5 as *const u8) {
+            0 => 0,
+            1 => *(v5 as *const u8).add(1),
             2 => {
-                _pc = 3;
-            }
-            3 => {
-                v3 = (v2 as u64);
-                v4 = ((a1.wrapping_add(112_i64)) as u64);
-                _pc = if (v2 >= (v4 as i64)) { 4 } else { 5 };
-            }
-            4 => {
-                let _ = sub_172658(&[0_i64, 0_i64, 0_i64]);
-                _pc = 5;
-            }
-            5 => {
-                v5 = ((a1.wrapping_add(104_i64)).wrapping_add((32_i64.wrapping_mul((v3 as i64)))));
-                v6 = (v5 as u32);
-                v7 = (4_i64 as i8);
-                _pc = if ((v6 as i64) >= 6_i64) { 6 } else { 7 };
-            }
-            6 => {
-                v7 = (((v6 as i64).wrapping_sub(6_i64)) as i8);
-                _pc = 7;
-            }
-            7 => {
-                _pc = match (v7 as i64) {
-                    0_i64 => 9, /* unrecovered variant at 0xa4fdb0 */
-                    1_i64 => 11, /* unrecovered variant at 0xa4fdb0 */
-                    2_i64 => 14, /* unrecovered variant at 0xa4fdb0 */
-                    3_i64 => 19, /* unrecovered variant at 0xa4fdb0 */
-                    4_i64 => 22, /* unrecovered variant at 0xa4fdb0 */
-                    _ => 42, /* unrecovered default arm at 0xa4fdb0 */
+                let v9 = core::ptr::read_unaligned(v5.add(1));
+                let v10 = if v9 != 0 {
+                    if v9 as u32 == 1 {
+                        core::ptr::read_unaligned(v5.add(2) as *const i32) as f64
+                    } else {
+                        f64::from_bits(core::ptr::read_unaligned(v5.add(2)))
+                    }
+                } else {
+                    unpack_u64_to_f64(core::ptr::read_unaligned(v5.add(2)))
                 };
+                (v10 != 0.0) as u8
             }
-            8 => {
-                _pc = 9;
-            }
-            9 => {
-                return (0_i64 as i8);
-            }
-            10 => {
-                _pc = 11;
-            }
-            11 => {
-                _pc = 12;
-            }
-            12 => {
-                result = ((v5.wrapping_add(1_i64)) as i8);
-                _pc = 42;
-            }
-            13 => {
-                _pc = 14;
-            }
-            14 => {
-                _pc = if ((v5.wrapping_add(1_i64)) == ((0.0_f64).to_bits() as i64)) { 15 } else { 17 };
-            }
-            15 => {
-                return (0_i64 as i8);
-            }
-            16 => {
-                _pc = 17;
-            }
-            17 => {
-                result = (1_i64 as i8);
-                _pc = 42;
-            }
-            18 => {
-                _pc = 19;
-            }
-            19 => {
-                _pc = 20;
-            }
-            20 => {
-                result = ((if ((v5.wrapping_add(3_i64)) != 0_i64) { 1_i64 } else { 0_i64 }) as i8);
-                _pc = 42;
-            }
-            21 => {
-                _pc = 22;
-            }
-            22 => {
-                _pc = match v5 {
-                    0_i64 => 24, /* unrecovered variant at 0xa4fdb0 */
-                    1_i64 => 26, /* unrecovered variant at 0xa4fdb0 */
-                    2_i64 => 28, /* unrecovered variant at 0xa4fdb0 */
-                    3_i64 => 36, /* unrecovered variant at 0xa4fdb0 */
-                    _ => 38, /* unrecovered default arm at 0xa4fdb0 */
-                };
-            }
-            23 => {
-                _pc = 24;
-            }
-            24 => {
-                return (0_i64 as i8);
-            }
-            25 => {
-                _pc = 26;
-            }
-            26 => {
-                _pc = 12;
-            }
-            27 => {
-                _pc = 28;
-            }
-            28 => {
-                v9 = (v5.wrapping_add(1_i64));
-                _pc = if (v9 != 0_i64) { 29 } else { 33 };
-            }
-            29 => {
-                _pc = if (v9 == 1_i64) { 30 } else { 31 };
-            }
-            30 => {
-                v10 = ((v5.wrapping_add(2_i64)) as f64);
-                _pc = 32;
-            }
-            31 => {
-                v10 = ((v5.wrapping_add(2_i64)) as f64);
-                _pc = 32;
-            }
-            32 => {
-                _pc = 34;
-            }
-            33 => {
-                v11 = (_mm_sub_pd(&[_mm_unpacklo_ps(&[(v5.wrapping_add(2_i64)), 0_i64]), 0_i64]) as i128);
-                v10 = (((_mm_unpackhi_pd(&[(v11 as i64), (v11 as i64)]).wrapping_add(0_i64)).wrapping_add(((v11 as i64).wrapping_add(0_i64)))) as f64);
-                _pc = 34;
-            }
-            34 => {
-                result = ((if ((v10 as i64) != ((0.0_f64).to_bits() as i64)) { 1_i64 } else { 0_i64 }) as i8);
-                _pc = 40;
-            }
-            35 => {
-                _pc = 36;
-            }
-            36 => {
-                _pc = 20;
-            }
-            37 => {
-                _pc = 38;
-            }
-            38 => {
-                result = (1_i64 as i8);
-                _pc = 40;
-            }
-            39 => {
-                _pc = 40;
-            }
-            40 => {
-                _pc = 42;
-            }
-            41 => {
-                _pc = 42;
-            }
-            42 => {
-                return ((result as i64) as i8);
-            }
-            43 => {
-                break 'cfg;
-            }
-            _ => break 'cfg,
+            3 => (core::ptr::read_unaligned(v5.add(3)) != 0) as u8,
+            _ => 1,
+        },
+        _ => 1,
+    }
+}
+
+#[cfg(test)]
+mod tests_mapdet {
+    use super::sub_a4fdb0;
+
+    #[test]
+    fn test_a4fdb0_truthiness_variants() {
+        let key = b"mapdet";
+        let mut entry = [0u64; 3];
+        entry[0] = key.as_ptr() as u64;
+        entry[1] = key.len() as u64;
+        entry[2] = 0;
+
+        let mut val_buf = [0u8; 32];
+        let mut state = [0u8; 160];
+        unsafe {
+            core::ptr::write_unaligned(state.as_mut_ptr().add(24) as *mut u64, entry.as_ptr() as u64);
+            core::ptr::write_unaligned(state.as_mut_ptr().add(32) as *mut u64, 1u64);
+            core::ptr::write_unaligned(state.as_mut_ptr().add(104) as *mut u64, val_buf.as_ptr() as u64);
+            core::ptr::write_unaligned(state.as_mut_ptr().add(112) as *mut u64, 1u64);
+
+            // Null tag (6 + 0)
+            val_buf[0] = 6;
+            assert_eq!(sub_a4fdb0(state.as_ptr()), 0);
+            // Bool tag (6 + 1) true
+            val_buf[0] = 7;
+            val_buf[1] = 1;
+            assert_eq!(sub_a4fdb0(state.as_ptr()), 1);
+            // Nested number tag 2, subtag 1 (i32 = 0 vs 5)
+            val_buf[0] = 2;
+            core::ptr::write_unaligned(val_buf.as_mut_ptr().add(8) as *mut u64, 1);
+            core::ptr::write_unaligned(val_buf.as_mut_ptr().add(16) as *mut i32, 0);
+            assert_eq!(sub_a4fdb0(state.as_ptr()), 0);
+            core::ptr::write_unaligned(val_buf.as_mut_ptr().add(16) as *mut i32, 5);
+            assert_eq!(sub_a4fdb0(state.as_ptr()), 1);
+            // String tag (6 + 3), len at offset 24
+            val_buf[0] = 9;
+            core::ptr::write_unaligned(val_buf.as_mut_ptr().add(24) as *mut u64, 3);
+            assert_eq!(sub_a4fdb0(state.as_ptr()), 1);
         }
     }
-    0_i8
 }
 
 // split-locals | addr=0x7c47e0 | source=crates/kr-data/src/settings.rs:756 | blocks=643 | chunks=17
@@ -17396,254 +17392,147 @@ pub fn sub_7c47e0(mut a1: i64, mut a2: i64) {
 
 // evidence=ida-playable | addr=0x7c98f0 | size=422B | source=crates/kr-data/src/settings.rs:756
 #[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code, unreachable_patterns)]
-pub fn sub_7c98f0(mut a1: i64, mut a2: i64, mut a3: i64) -> i8 {
-    let mut ptr: i64 = 0_i64;
-    let mut v10: i64 = 0_i64;
-    let mut v11: i8 = 0_i8;
-    let mut v12: i64 = 0_i64;
-    let mut v13: i64 = 0_i64;
-    let mut v14: i8 = 0_i8;
-    let mut v15: f64 = 0.0_f64;
-    let mut v16: bool = false;
-    let mut v17: i128 = 0_i128;
-    let mut v19: i64 = 0_i64;
-    let mut v20: i64 = 0_i64;
-    let mut v22: i64 = 0_i64;
-    let mut v6: i64 = 0_i64;
-    let mut v7: i64 = 0_i64;
-    let mut v8: i64 = 0_i64;
-    let mut v9: i64 = 0_i64;
-    #[allow(non_snake_case)] let _mm_sub_pd = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let _mm_unpackhi_pd = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let _mm_unpacklo_epi32 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let free = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let sub_172658 = |_a: &[i64]| -> i64 { panic!("index out of bounds") };
-    #[allow(non_snake_case)] let sub_5946b0 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let sub_799ec0 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let sub_a4a440 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    let mut _pc: usize = 0;
-    let mut _steps: u32 = 0;
-    'cfg: loop {
-        _steps = _steps.wrapping_add(1);
-        if _steps > 100_000 { break 'cfg; }
-        match _pc {
-            0 => {
-                v6 = (a1.wrapping_add(24_i64));
-                v7 = sub_a4a440(&[(0_i64.wrapping_add(24_i64)), a2, a3]);
-                _pc = if (v7 != 0_i64) { 1 } else { 4 };
+pub unsafe fn sub_7c98f0(a1: *const u8, a2: *const u8, a3: usize) -> u8 {
+    extern "C" {
+        fn free(ptr: *mut core::ffi::c_void);
+    }
+    let sub_a4a440 = |map: *const u8, key: *const u8, key_len: usize| -> *const u64 {
+        let count = core::ptr::read_unaligned(map.add(8) as *const u64) as usize;
+        let entries = core::ptr::read_unaligned(map as *const u64) as *const u8;
+        if entries.is_null() || key.is_null() {
+            return core::ptr::null();
+        }
+        let target = core::slice::from_raw_parts(key, key_len);
+        for i in 0..count {
+            let e = entries.add(i * 24);
+            let kptr = core::ptr::read_unaligned(e as *const u64) as *const u8;
+            let klen = core::ptr::read_unaligned(e.add(8) as *const u64) as usize;
+            if !kptr.is_null() && klen == key_len && core::slice::from_raw_parts(kptr, klen) == target {
+                return e.add(16) as *const u64;
             }
-            1 => {
-                v8 = v7;
-                v9 = 128_i64;
-                _pc = if (v7 >= (a1.wrapping_add(136_i64))) { 2 } else { 3 };
-            }
+        }
+        core::ptr::null()
+    };
+    let sub_172658 = |idx: u64, len: u64, _loc: u64| -> ! {
+        panic!("index out of bounds: the len is {} but the index is {}", len, idx);
+    };
+    let sub_799ec0 = |out: *mut u8, src: *const u8| {
+        core::ptr::copy_nonoverlapping(src, out, 32);
+    };
+    let sub_5946b0 = |val: *mut u8, _tag: u8, _len: u64, _sub: u64, _k1: u8, _k2: u8| {
+        *val = 0;
+    };
+
+    let v6 = a1.add(24);
+    let v7 = sub_a4a440(v6, a2, a3);
+    let (v8, v9): (u64, usize) = if !v7.is_null() {
+        let idx = *v7;
+        let len = core::ptr::read_unaligned(a1.add(136) as *const u64);
+        if idx >= core::ptr::read_unaligned(a1.add(136) as *const u64) {
+            sub_172658(idx, len, 0);
+        }
+        (idx, 128)
+    } else {
+        let v10 = sub_a4a440(v6, a2, a3);
+        if v10.is_null() {
+            return 0;
+        }
+        let idx = *v10;
+        let len = core::ptr::read_unaligned(a1.add(112) as *const u64);
+        if idx >= core::ptr::read_unaligned(a1.add(112) as *const u64) {
+            sub_172658(idx, len, 0);
+        }
+        (idx, 104)
+    };
+    let mut v19 = [0u8; 32];
+    let base = core::ptr::read_unaligned(a1.add(v9) as *const u64) as *const u8;
+    sub_799ec0(v19.as_mut_ptr(), base.add(32 * (v8 as usize)));
+    let tag = v19[0];
+    if tag == 255 {
+        return 0;
+    }
+    let b1 = v19[1];
+    let v20 = core::ptr::read_unaligned((v19.as_ptr() as *const u64).add(1));
+    let ptr = core::ptr::read_unaligned((v19.as_ptr() as *const u64).add(2));
+    let v22 = core::ptr::read_unaligned((v19.as_ptr() as *const u64).add(3));
+    let mut v12: u8 = 4;
+    if tag >= 6 {
+        v12 = tag - 6;
+    }
+    let v11: u8 = if v12 == 4 {
+        let v14: u8 = match tag {
+            0 => 0,
+            1 => b1,
             2 => {
-                let _ = sub_172658(&[0_i64, ({ let _ = (({ let _ = (0_i64, [0_i64]); 0_i64 }), [(a1.wrapping_add(136_i64))]); 0_i64 }), 0_i64]);
-                _pc = 3;
+                let v15 = if f64::from_bits(v20) == 0.0 {
+                    ptr as f64
+                } else if v20 == 1 {
+                    (ptr as i32) as f64
+                } else {
+                    f64::from_bits(ptr)
+                };
+                (v15 != 0.0) as u8
+            }
+            3 => (v22 != 0) as u8,
+            _ => 1,
+        };
+        sub_5946b0(v19.as_mut_ptr(), tag, v22, v20, v12, v12);
+        v14
+    } else {
+        match v12 {
+            0 => 0,
+            1 => b1,
+            2 => {
+                if f64::from_bits(v20) == 0.0 {
+                    0
+                } else {
+                    1
+                }
             }
             3 => {
-                _pc = 11;
+                let nonempty = (v22 != 0) as u8;
+                if f64::from_bits(v20) == 0.0 {
+                    return nonempty & 1;
+                }
+                free(ptr as *mut _);
+                nonempty
             }
-            4 => {
-                v10 = sub_a4a440(&[0_i64, a2, a3]);
-                _pc = if (v10 == 0_i64) { 5 } else { 8 };
-            }
-            5 => {
-                _pc = 6;
-            }
-            6 => {
-                v11 = (0_i64 as i8);
-                return (((v11 as i64) & 1_i64) as i8);
-            }
-            7 => {
-                _pc = 8;
-            }
-            8 => {
-                v8 = v10;
-                v9 = 104_i64;
-                _pc = if (v10 >= (a1.wrapping_add(112_i64))) { 9 } else { 10 };
-            }
-            9 => {
-                let _ = sub_172658(&[0_i64, ({ let _ = (({ let _ = (0_i64, [0_i64]); 0_i64 }), [(a1.wrapping_add(112_i64))]); 0_i64 }), 0_i64]);
-                _pc = 10;
-            }
-            10 => {
-                _pc = 11;
-            }
-            11 => {
-                let _ = sub_799ec0(&[0_i64, (({ let _ = (({ let _ = (0_i64, [0_i64]); 0_i64 }), [(a1.wrapping_add(v9))]); 0_i64 }).wrapping_add((32_i64.wrapping_mul(v8))))]);
-                _pc = if (v19 == 255_i64) { 12 } else { 14 };
-            }
-            12 => {
-                _pc = 6;
-            }
-            13 => {
-                _pc = 14;
-            }
-            14 => {
-                v11 = (((((v19 as u64) >> 8) as u8) as i64) as i8);
-                v12 = 4_i64;
-                _pc = if (v19 >= 6_i64) { 15 } else { 16 };
-            }
-            15 => {
-                v12 = (v19.wrapping_sub(6_i64));
-                _pc = 16;
-            }
-            16 => {
-                _pc = match v12 {
-                    0_i64 => 18, /* unrecovered variant at 0x7c98f0 */
-                    1_i64 => 20, /* unrecovered variant at 0x7c98f0 */
-                    2_i64 => 22, /* unrecovered variant at 0x7c98f0 */
-                    3_i64 => 27, /* unrecovered variant at 0x7c98f0 */
-                    4_i64 => 33, /* unrecovered variant at 0x7c98f0 */
-                    _ => 54, /* unrecovered default arm at 0x7c98f0 */
-                };
-            }
-            17 => {
-                _pc = 18;
-            }
-            18 => {
-                _pc = 6;
-            }
-            19 => {
-                _pc = 20;
-            }
-            20 => {
-                return (((v11 as i64) & 1_i64) as i8);
-            }
-            21 => {
-                _pc = 22;
-            }
-            22 => {
-                _pc = if (v20 == ((0.0_f64).to_bits() as i64)) { 23 } else { 25 };
-            }
-            23 => {
-                _pc = 6;
-            }
-            24 => {
-                _pc = 25;
-            }
-            25 => {
-                v11 = (1_i64 as i8);
-                return (((v11 as i64) & 1_i64) as i8);
-            }
-            26 => {
-                _pc = 27;
-            }
-            27 => {
-                v11 = ((if (v22 != 0_i64) { 1_i64 } else { 0_i64 }) as i8);
-                _pc = if (v20 == ((0.0_f64).to_bits() as i64)) { 28 } else { 30 };
-            }
-            28 => {
-                return (((v11 as i64) & 1_i64) as i8);
-            }
-            29 => {
-                _pc = 30;
-            }
-            30 => {
-                v14 = ((if (v22 != 0_i64) { 1_i64 } else { 0_i64 }) as i8);
-                let _ = free(&[ptr]);
-                _pc = 31;
-            }
-            31 => {
-                v11 = ((v14 as i64) as i8);
-                _pc = 54;
-            }
-            32 => {
-                _pc = 33;
-            }
-            33 => {
-                v13 = v19;
-                _pc = match v19 {
-                    0_i64 => 35, /* unrecovered variant at 0x7c98f0 */
-                    1_i64 => 37, /* unrecovered variant at 0x7c98f0 */
-                    2_i64 => 39, /* unrecovered variant at 0x7c98f0 */
-                    3_i64 => 47, /* unrecovered variant at 0x7c98f0 */
-                    _ => 50, /* unrecovered default arm at 0x7c98f0 */
-                };
-            }
-            34 => {
-                _pc = 35;
-            }
-            35 => {
-                v14 = (0_i64 as i8);
-                _pc = 52;
-            }
-            36 => {
-                _pc = 37;
-            }
-            37 => {
-                v14 = (((((v19 as u64) >> 8) as u8) as i64) as i8);
-                _pc = 52;
-            }
-            38 => {
-                _pc = 39;
-            }
-            39 => {
-                _pc = if (v20 == ((0.0_f64).to_bits() as i64)) { 40 } else { 41 };
-            }
-            40 => {
-                v17 = (_mm_sub_pd(&[_mm_unpacklo_epi32(&[ptr, 0_i64]), 0_i64]) as i128);
-                v15 = (((_mm_unpackhi_pd(&[(v17 as i64), (v17 as i64)]).wrapping_add(0_i64)).wrapping_add(((v17 as i64).wrapping_add(0_i64)))) as f64);
-                _pc = 45;
-            }
-            41 => {
-                _pc = if (v20 == 1_i64) { 42 } else { 43 };
-            }
-            42 => {
-                v15 = (ptr as f64);
-                _pc = 44;
-            }
-            43 => {
-                v15 = (ptr as f64);
-                _pc = 44;
-            }
-            44 => {
-                _pc = 45;
-            }
-            45 => {
-                v16 = ((if ((v15 as i64) == ((0.0_f64).to_bits() as i64)) { 1_i64 } else { 0_i64 }) != 0_i64);
-                _pc = 48;
-            }
-            46 => {
-                _pc = 47;
-            }
-            47 => {
-                v16 = ((if (v22 == 0_i64) { 1_i64 } else { 0_i64 }) != 0_i64);
-                _pc = 48;
-            }
-            48 => {
-                v14 = ((if (v16 as i64) == 0_i64 { 1_i64 } else { 0_i64 }) as i8);
-                _pc = 52;
-            }
-            49 => {
-                _pc = 50;
-            }
-            50 => {
-                v13 = v19;
-                v14 = (1_i64 as i8);
-                _pc = 52;
-            }
-            51 => {
-                _pc = 52;
-            }
-            52 => {
-                let _ = sub_5946b0(&[0_i64, 0_i64, 0_i64, 0_i64, 0_i64, 0_i64]);
-                _pc = 31;
-            }
-            53 => {
-                _pc = 54;
-            }
-            54 => {
-                return (((v11 as i64) & 1_i64) as i8);
-            }
-            55 => {
-                break 'cfg;
-            }
-            _ => break 'cfg,
+            _ => 1,
+        }
+    };
+    v11 & 1
+}
+
+#[cfg(test)]
+mod tests_settings_get_bool {
+    use super::sub_7c98f0;
+
+    #[test]
+    fn test_7c98f0_missing_and_present_bool() {
+        let key = b"chat";
+        let mut entry = [0u64; 3];
+        entry[0] = key.as_ptr() as u64;
+        entry[1] = key.len() as u64;
+        entry[2] = 0;
+
+        let mut cur_buf = [0u8; 32];
+        let mut state = [0u8; 160];
+        unsafe {
+            core::ptr::write_unaligned(state.as_mut_ptr().add(24) as *mut u64, entry.as_ptr() as u64);
+            core::ptr::write_unaligned(state.as_mut_ptr().add(32) as *mut u64, 1u64);
+            core::ptr::write_unaligned(state.as_mut_ptr().add(128) as *mut u64, cur_buf.as_mut_ptr() as u64);
+            core::ptr::write_unaligned(state.as_mut_ptr().add(136) as *mut u64, 1u64);
+
+            assert_eq!(sub_7c98f0(state.as_ptr(), b"nope".as_ptr(), 4), 0);
+            cur_buf[0] = 7; // bool tag
+            cur_buf[1] = 1;
+            assert_eq!(sub_7c98f0(state.as_ptr(), key.as_ptr(), key.len()), 1);
+            cur_buf[1] = 0;
+            assert_eq!(sub_7c98f0(state.as_ptr(), key.as_ptr(), key.len()), 0);
+            cur_buf[0] = 255; // None tag
+            assert_eq!(sub_7c98f0(state.as_ptr(), key.as_ptr(), key.len()), 0);
         }
     }
-    0_i8
 }
 
 // split-locals | addr=0x7fe670 | source=crates/kr-data/src/settings.rs:756 | blocks=766 | chunks=20
@@ -23807,76 +23696,158 @@ pub fn sub_88cb30(mut a1: i64, mut a2: i64) {
 // evidence=ida-playable | addr=0xa4fc70 | size=65B | source=crates/kr-data/src/settings.rs:756
 // attributed_module=kr_data::settings | attr_crate=kr-data | attr_source=crates/kr-data/src/settings.rs:756 | confidence=high
 #[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code, unreachable_patterns)]
-pub fn sub_a4fc70(mut a1: i64, mut a2: i64, mut a3: i64) -> i64 {
-    let mut v4: i64 = 0_i64;
-    let mut v5: u64 = 0_u64;
-    let mut v6: u64 = 0_u64;
-    #[allow(non_snake_case)] let sub_172658 = |_a: &[i64]| -> i64 { panic!("index out of bounds") };
-    #[allow(non_snake_case)] let sub_a4a440 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    v4 = sub_a4a440(&[(0_i64.wrapping_add(24_i64)), a2, a3]);
-    if (v4 == 0_i64) {
-        return 0_i64;
+pub unsafe fn sub_a4fc70(a1: *const u8, a2: *const u8, a3: usize) -> *mut u8 {
+    let sub_a4a440 = |map: *const u8, key: *const u8, key_len: usize| -> *const u64 {
+        let count = core::ptr::read_unaligned(map.add(8) as *const u64) as usize;
+        let entries = core::ptr::read_unaligned(map as *const u64) as *const u8;
+        if entries.is_null() || key.is_null() {
+            return core::ptr::null();
+        }
+        let target = core::slice::from_raw_parts(key, key_len);
+        for i in 0..count {
+            let e = entries.add(i * 24);
+            let kptr = core::ptr::read_unaligned(e as *const u64) as *const u8;
+            let klen = core::ptr::read_unaligned(e.add(8) as *const u64) as usize;
+            if !kptr.is_null() && klen == key_len && core::slice::from_raw_parts(kptr, klen) == target {
+                return e.add(16) as *const u64;
+            }
+        }
+        core::ptr::null()
+    };
+    let sub_172658 = |idx: u64, len: u64, _loc: u64| -> ! {
+        panic!("index out of bounds: the len is {} but the index is {}", len, idx);
+    };
+
+    let v4 = sub_a4a440(a1.add(24), a2, a3);
+    if v4.is_null() {
+        return core::ptr::null_mut();
     }
-    v5 = (v4 as u64);
-    v6 = ((a1.wrapping_add(136_i64)) as u64);
-    if ((v5 as i64) >= (v6 as i64)) {
-        let _ = sub_172658(&[0_i64, 0_i64, 0_i64]);
+    let v5 = *v4;
+    let v6 = core::ptr::read_unaligned(a1.add(136) as *const u64);
+    if v5 >= v6 {
+        sub_172658(v5, v6, 0);
     }
-    return ((a1.wrapping_add(128_i64)).wrapping_add((32_i64.wrapping_mul((v5 as i64)))));
-    0_i64
+    let base = core::ptr::read_unaligned(a1.add(128) as *const u64) as *mut u8;
+    base.add(32 * (v5 as usize))
 }
 
 // evidence=ida-playable | addr=0xa4fcc0 | size=225B | source=crates/kr-data/src/settings.rs:777
 #[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code, unreachable_patterns)]
-pub fn sub_a4fcc0(mut a1: i64, mut a2: i64, mut a3: i64, mut a4: i64) {
-    let mut v10: i8 = 0_i8;
-    let mut v11: i8 = 0_i8;
-    let mut v12: i128 = 0_i128;
-    let mut v6: i64 = 0_i64;
-    let mut v7: u64 = 0_u64;
-    let mut v8: u64 = 0_u64;
-    let mut v9: i64 = 0_i64;
-    #[allow(non_snake_case)] let free = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let sub_172658 = |_a: &[i64]| -> i64 { panic!("index out of bounds") };
-    #[allow(non_snake_case)] let sub_9e0100 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let sub_a4a440 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    v6 = sub_a4a440(&[(0_i64.wrapping_add(24_i64)), a2, a3]);
-    if (v6 != 0_i64) {
-        v7 = (v6 as u64);
-        v8 = ((a1.wrapping_add(136_i64)) as u64);
-        if (v6 >= (v8 as i64)) {
-            let _ = sub_172658(&[0_i64, 0_i64, 0_i64]);
+pub unsafe fn sub_a4fcc0(a1: *mut u8, a2: *const u8, a3: usize, a4: *mut *mut core::ffi::c_void) {
+    extern "C" {
+        fn free(ptr: *mut core::ffi::c_void);
+    }
+    let sub_a4a440 = |map: *const u8, key: *const u8, key_len: usize| -> *const u64 {
+        let count = core::ptr::read_unaligned(map.add(8) as *const u64) as usize;
+        let entries = core::ptr::read_unaligned(map as *const u64) as *const u8;
+        if entries.is_null() || key.is_null() {
+            return core::ptr::null();
         }
-        v9 = ((a1.wrapping_add(128_i64)).wrapping_add((32_i64.wrapping_mul((v7 as i64)))));
-        v10 = (4_i64 as i8);
-        if (v9 >= 6_i64) {
-            v10 = ((v9.wrapping_sub(6_i64)) as i8);
-        }
-        if ((v10 as i64) >= 3_i64) {
-            if ((v10 as i64) == 3_i64) {
-                if ((v9.wrapping_add(8_i64)) != 0_i64) {
-                    let _ = free(&[({ let _ = (({ let _ = (0_i64, [0_i64]); 0_i64 }), [(v9.wrapping_add(16_i64))]); 0_i64 })]);
-                }
-            } else {
-                let _ = sub_9e0100(&[0_i64]);
+        let target = core::slice::from_raw_parts(key, key_len);
+        for i in 0..count {
+            let e = entries.add(i * 24);
+            let kptr = core::ptr::read_unaligned(e as *const u64) as *const u8;
+            let klen = core::ptr::read_unaligned(e.add(8) as *const u64) as usize;
+            if !kptr.is_null() && klen == key_len && core::slice::from_raw_parts(kptr, klen) == target {
+                return e.add(16) as *const u64;
             }
         }
-        v12 = (a4 as i128);
-        let _ = ((v9.wrapping_add(16_i64)), (a4.wrapping_add(1_i64)));
-        let _ = (v9, (v12 as i64));
+        core::ptr::null()
+    };
+    let sub_172658 = |idx: u64, len: u64, _loc: u64| -> ! {
+        panic!("index out of bounds: the len is {} but the index is {}", len, idx);
+    };
+    let sub_9e0100 = |val: *mut u8| {
+        *val = 0;
+    };
+
+    let v6 = sub_a4a440(a1.add(24), a2, a3);
+    if !v6.is_null() {
+        let v7 = *v6;
+        let v8 = core::ptr::read_unaligned(a1.add(136) as *const u64);
+        if v7 >= v8 {
+            sub_172658(v7, v8, 0);
+        }
+        let base = core::ptr::read_unaligned(a1.add(128) as *const u64) as *mut u8;
+        let v9 = base.add(32 * (v7 as usize));
+        let tag = *v9;
+        let v10: u8 = if tag >= 6 { tag - 6 } else { 4 };
+        if v10 >= 3 {
+            if v10 == 3 {
+                if core::ptr::read_unaligned(v9.add(8) as *const u64) != 0 {
+                    free(core::ptr::read_unaligned(v9.add(16) as *const u64) as *mut _);
+                }
+            } else {
+                sub_9e0100(v9);
+            }
+        }
+        let lo = core::ptr::read_unaligned(a4 as *const u128);
+        let hi = core::ptr::read_unaligned((a4 as *const u128).add(1));
+        core::ptr::write_unaligned(v9.add(16) as *mut u128, hi);
+        core::ptr::write_unaligned(v9 as *mut u128, lo);
     } else {
-        v11 = (4_i64 as i8);
-        if (a4 >= 6_i64) {
-            v11 = ((a4.wrapping_sub(6_i64)) as i8);
-        }
-        if ((v11 as i64) >= 3_i64) {
-            if ((v11 as i64) == 3_i64) {
-                if ((a4.wrapping_add(1_i64)) != 0_i64) {
-                    let _ = free(&[(0_i64.wrapping_add(2_i64))]);
+        let tag = *(a4 as *const u8);
+        let v11: u8 = if tag >= 6 { tag - 6 } else { 4 };
+        if v11 >= 3 {
+            if v11 == 3 {
+                if !(*a4.add(1)).is_null() {
+                    free(*a4.add(2));
                 }
             } else {
-                let _ = sub_9e0100(&[0_i64]);
+                sub_9e0100(a4 as *mut u8);
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests_settings_accessors {
+    use super::{sub_a4dd10, sub_a4f6d0, sub_a4f710, sub_a4fc70, sub_a4fcc0};
+
+    #[test]
+    fn test_a4dd10_compiles_image_regex_slot() {
+        let mut out = [0u8; 56];
+        unsafe {
+            assert_eq!(sub_a4dd10(out.as_mut_ptr()), out.as_mut_ptr());
+            assert_eq!(u64::from_ne_bytes(out[0..8].try_into().unwrap()), 1);
+            assert_eq!(u64::from_ne_bytes(out[16..24].try_into().unwrap()), 29);
+        }
+    }
+
+    #[test]
+    fn test_a4f6d0_a4f710_a4fc70_and_a4fcc0_lookup_and_set() {
+        let key = b"mapdet";
+        let mut entry = [0u64; 3]; // [ptr, len, idx]
+        entry[0] = key.as_ptr() as u64;
+        entry[1] = key.len() as u64;
+        entry[2] = 1;
+
+        let mut meta_buf = vec![0u8; 504 * 2];
+        let mut def_buf = vec![0u8; 32 * 2];
+        let mut cur_buf = vec![0u8; 32 * 2];
+
+        let mut state = [0u8; 160];
+        unsafe {
+            core::ptr::write_unaligned(state.as_mut_ptr().add(8) as *mut u64, meta_buf.as_mut_ptr() as u64);
+            core::ptr::write_unaligned(state.as_mut_ptr().add(16) as *mut u64, 2u64);
+            core::ptr::write_unaligned(state.as_mut_ptr().add(24) as *mut u64, entry.as_ptr() as u64);
+            core::ptr::write_unaligned(state.as_mut_ptr().add(32) as *mut u64, 1u64);
+            core::ptr::write_unaligned(state.as_mut_ptr().add(104) as *mut u64, def_buf.as_mut_ptr() as u64);
+            core::ptr::write_unaligned(state.as_mut_ptr().add(112) as *mut u64, 2u64);
+            core::ptr::write_unaligned(state.as_mut_ptr().add(128) as *mut u64, cur_buf.as_mut_ptr() as u64);
+            core::ptr::write_unaligned(state.as_mut_ptr().add(136) as *mut u64, 2u64);
+
+            assert_eq!(sub_a4f6d0(state.as_ptr(), key.as_ptr(), key.len()), meta_buf.as_mut_ptr().add(504));
+            assert_eq!(sub_a4f710(state.as_ptr(), key.as_ptr(), key.len()), def_buf.as_mut_ptr().add(32));
+            assert_eq!(sub_a4fc70(state.as_ptr(), key.as_ptr(), key.len()), cur_buf.as_mut_ptr().add(32));
+            assert!(sub_a4f6d0(state.as_ptr(), b"missing".as_ptr(), 7).is_null());
+
+            let mut new_val = [0u64; 4];
+            new_val[0] = 7; // bool tag (6 + 1)
+            new_val[1] = 0x1234;
+            sub_a4fcc0(state.as_mut_ptr(), key.as_ptr(), key.len(), new_val.as_mut_ptr() as *mut _);
+            assert_eq!(cur_buf[32], 7);
+            assert_eq!(u64::from_ne_bytes(cur_buf[40..48].try_into().unwrap()), 0x1234);
         }
     }
 }

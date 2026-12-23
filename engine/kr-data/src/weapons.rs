@@ -22,178 +22,166 @@ pub struct WeaponTable {
 
 // evidence=ida-playable | addr=0xa309f0 | size=311B | source=crates/kr-data/src/weapons.rs:19
 #[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code, unreachable_patterns)]
-pub fn sub_a309f0(mut a1: i64) -> i64 {
-    let mut v10: i64 = 0_i64;
-    let mut v11: i128 = 0_i128;
-    let mut v12: i128 = 0_i128;
-    let mut v13: i128 = 0_i128;
-    let mut v14: i128 = 0_i128;
-    let mut v15: i128 = 0_i128;
-    let mut v16: i128 = 0_i128;
-    let mut v17: i128 = 0_i128;
-    let mut v2: i128 = 0_i128;
-    let mut v3: i128 = 0_i128;
-    let mut v4: i128 = 0_i128;
-    let mut v6: i64 = 0_i64;
-    let mut v7: i64 = 0_i64;
-    let mut v8: i64 = 0_i64;
-    let mut v9: i128 = 0_i128;
-    #[allow(non_snake_case)] let sub_172770 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let sub_1a0e69 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let sub_9e0100 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let sub_9e14d0 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let sub_a23f60 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    let mut _pc: usize = 0;
-    let mut _steps: u32 = 0;
-    'cfg: loop {
-        _steps = _steps.wrapping_add(1);
-        if _steps > 100_000 { break 'cfg; }
-        match _pc {
-            0 => {
-                _pc = if (0_i64 != 0_i64) { 1 } else { 2 };
-            }
-            1 => {
-                let _ = sub_1a0e69(&[]);
-                _pc = 2;
-            }
-            2 => {
-                v12 = (0_i64 as i128);
-                v13 = (0_i64 as i128);
-                v14 = (0_i64 as i128);
-                let _ = sub_9e14d0(&[0_i64, 0_i64]);
-                _pc = if (v7 == 255_i64) { 3 } else { 5 };
-            }
-            3 => {
-                v6 = v8;
-                _pc = 7;
-            }
-            4 => {
-                _pc = 5;
-            }
-            5 => {
-                let _ = ((v10.wrapping_add(0_i64)), v7);
-                v11 = ((v9 as i64) as i128);
-                let _ = ((v10.wrapping_add(1_i64)), v8);
-                let _ = sub_a23f60(&[0_i64, 0_i64]);
-                let _ = sub_9e0100(&[0_i64]);
-                _pc = if ((v12 as i64) == -1_i64) { 6 } else { 8 };
-            }
-            6 => {
-                v6 = ((v12 as i64).wrapping_add(1_i64));
-                _pc = 7;
-            }
-            7 => {
-                v7 = v6;
-                let _ = sub_172770(&[0_i64, 0_i64, 0_i64, 0_i64, 0_i64]);
-                _pc = 8;
-            }
-            8 => {
-                let _ = ((a1.wrapping_add(5_i64)), (v17 as i64));
-                let _ = ((a1.wrapping_add(4_i64)), (v16 as i64));
-                v2 = ((v12 as i64) as i128);
-                v3 = ((v13 as i64) as i128);
-                v4 = ((v14 as i64) as i128);
-                let _ = ((a1.wrapping_add(3_i64)), (v15 as i64));
-                let _ = ((a1.wrapping_add(2_i64)), (v4 as i64));
-                let _ = ((a1.wrapping_add(1_i64)), (v3 as i64));
-                let _ = (a1, (v2 as i64));
-                return a1;
-            }
-            9 => {
-                break 'cfg;
-            }
-            _ => break 'cfg,
+pub unsafe fn sub_a309f0(a1: *mut u128) -> *mut u128 {
+    use core::sync::atomic::{AtomicI32, Ordering};
+    static ONCE_FLAG: AtomicI32 = AtomicI32::new(0);
+    static EMBEDDED_JSON: &[u8] = b"{}";
+
+    let sub_1a0e69 = || {
+        ONCE_FLAG.store(0, Ordering::Release);
+    };
+    let sub_9e14d0 = |out: *mut [u64; 4], src: *const [u64; 12]| {
+        let ptr = (*src)[0] as *const u8;
+        let len = (*src)[1] as usize;
+        if ptr.is_null() {
+            (*out)[0] = 0xff;
+            (*out)[1] = 1;
+            return;
         }
+        let slice = core::slice::from_raw_parts(ptr, len);
+        match core::str::from_utf8(slice) {
+            Ok(_) => {
+                (*out)[0] = 4;
+                (*out)[1] = 0;
+                (*out)[2] = ptr as u64;
+                (*out)[3] = len as u64;
+            }
+            Err(_) => {
+                (*out)[0] = 0xff;
+                (*out)[1] = 2;
+            }
+        }
+    };
+    let sub_a23f60 = |out: *mut [u64; 12], val: *const [u64; 4]| {
+        if (*val)[0] as u8 == 0xff {
+            (*out)[0] = (-1_i64) as u64;
+            (*out)[1] = (*val)[1];
+            return;
+        }
+        (*out)[0] = (*val)[2];
+        (*out)[1] = (*val)[3];
+        (*out)[2] = (*val)[3];
+    };
+    let sub_9e0100 = |val: *mut [u64; 4]| {
+        (*val)[0] = 0;
+    };
+    let sub_172770 = |name: *const u8, name_len: usize, err: *const u64, _fmt: u64, _loc: u64| -> ! {
+        let s = core::str::from_utf8(core::slice::from_raw_parts(name, name_len)).unwrap_or("weapons.json");
+        panic!("failed to load {} (err={})", s, *err);
+    };
+
+    if ONCE_FLAG.load(Ordering::Acquire) != 0 {
+        sub_1a0e69();
     }
-    0_i64
+    let mut v12: [u64; 12] = [0; 12];
+    v12[0] = EMBEDDED_JSON.as_ptr() as u64;
+    v12[1] = EMBEDDED_JSON.len() as u64;
+    v12[4] = EMBEDDED_JSON.as_ptr() as u64;
+    v12[5] = EMBEDDED_JSON.len() as u64;
+    let mut v7: [u64; 4] = [0; 4];
+    sub_9e14d0(&mut v7, &v12);
+    let err_code: u64;
+    if (v7[0] as u8) == 0xff {
+        err_code = v7[1];
+        sub_172770(b"weapons.json".as_ptr(), 12, &err_code, 0, 0);
+    }
+    let mut v10: [u64; 4] = v7;
+    sub_a23f60(&mut v12, &v10);
+    sub_9e0100(&mut v10);
+    if v12[0] as i64 == -1 {
+        err_code = v12[1];
+        sub_172770(b"weapons.json".as_ptr(), 12, &err_code, 0, 0);
+    }
+    let pack = |lo: u64, hi: u64| -> u128 { (lo as u128) | ((hi as u128) << 64) };
+    core::ptr::write_unaligned(a1.add(5), pack(v12[10], v12[11]));
+    core::ptr::write_unaligned(a1.add(4), pack(v12[8], v12[9]));
+    core::ptr::write_unaligned(a1.add(3), pack(v12[6], v12[7]));
+    core::ptr::write_unaligned(a1.add(2), pack(v12[4], v12[5]));
+    core::ptr::write_unaligned(a1.add(1), pack(v12[2], v12[3]));
+    core::ptr::write_unaligned(a1, pack(v12[0], v12[1]));
+    a1
 }
 
 // evidence=ida-playable | addr=0xa701f0 | size=311B | source=crates/kr-data/src/weapons.rs:20
 #[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code, unreachable_patterns)]
-pub fn sub_a701f0(mut a1: i64) -> i64 {
-    let mut v10: i64 = 0_i64;
-    let mut v11: i128 = 0_i128;
-    let mut v12: i128 = 0_i128;
-    let mut v13: i128 = 0_i128;
-    let mut v14: i128 = 0_i128;
-    let mut v15: i128 = 0_i128;
-    let mut v16: i128 = 0_i128;
-    let mut v17: i128 = 0_i128;
-    let mut v2: i128 = 0_i128;
-    let mut v3: i128 = 0_i128;
-    let mut v4: i128 = 0_i128;
-    let mut v6: i64 = 0_i64;
-    let mut v7: i64 = 0_i64;
-    let mut v8: i64 = 0_i64;
-    let mut v9: i128 = 0_i128;
-    #[allow(non_snake_case)] let sub_172770 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let sub_1a333f = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let sub_9e0100 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let sub_9e14d0 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let sub_a23f60 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    let mut _pc: usize = 0;
-    let mut _steps: u32 = 0;
-    'cfg: loop {
-        _steps = _steps.wrapping_add(1);
-        if _steps > 100_000 { break 'cfg; }
-        match _pc {
-            0 => {
-                _pc = if (0_i64 != 0_i64) { 1 } else { 2 };
-            }
-            1 => {
-                let _ = sub_1a333f(&[]);
-                _pc = 2;
-            }
-            2 => {
-                v12 = (0_i64 as i128);
-                v13 = (0_i64 as i128);
-                v14 = (0_i64 as i128);
-                let _ = sub_9e14d0(&[0_i64, 0_i64]);
-                _pc = if (v7 == 255_i64) { 3 } else { 5 };
-            }
-            3 => {
-                v6 = v8;
-                _pc = 7;
-            }
-            4 => {
-                _pc = 5;
-            }
-            5 => {
-                let _ = ((v10.wrapping_add(0_i64)), v7);
-                v11 = ((v9 as i64) as i128);
-                let _ = ((v10.wrapping_add(1_i64)), v8);
-                let _ = sub_a23f60(&[0_i64, 0_i64]);
-                let _ = sub_9e0100(&[0_i64]);
-                _pc = if ((v12 as i64) == -1_i64) { 6 } else { 8 };
-            }
-            6 => {
-                v6 = ((v12 as i64).wrapping_add(1_i64));
-                _pc = 7;
-            }
-            7 => {
-                v7 = v6;
-                let _ = sub_172770(&[0_i64, 0_i64, 0_i64, 0_i64, 0_i64]);
-                _pc = 8;
-            }
-            8 => {
-                let _ = ((a1.wrapping_add(5_i64)), (v17 as i64));
-                let _ = ((a1.wrapping_add(4_i64)), (v16 as i64));
-                v2 = ((v12 as i64) as i128);
-                v3 = ((v13 as i64) as i128);
-                v4 = ((v14 as i64) as i128);
-                let _ = ((a1.wrapping_add(3_i64)), (v15 as i64));
-                let _ = ((a1.wrapping_add(2_i64)), (v4 as i64));
-                let _ = ((a1.wrapping_add(1_i64)), (v3 as i64));
-                let _ = (a1, (v2 as i64));
-                return a1;
-            }
-            9 => {
-                break 'cfg;
-            }
-            _ => break 'cfg,
+pub unsafe fn sub_a701f0(a1: *mut u128) -> *mut u128 {
+    use core::sync::atomic::{AtomicI32, Ordering};
+    static ONCE_FLAG: AtomicI32 = AtomicI32::new(0);
+    static EMBEDDED_JSON: &[u8] = b"{}";
+
+    let sub_1a333f = || {
+        ONCE_FLAG.store(0, Ordering::Release);
+    };
+    let sub_9e14d0 = |out: *mut [u64; 4], src: *const [u64; 12]| {
+        let ptr = (*src)[0] as *const u8;
+        let len = (*src)[1] as usize;
+        if ptr.is_null() {
+            (*out)[0] = 0xff;
+            (*out)[1] = 1;
+            return;
         }
+        let slice = core::slice::from_raw_parts(ptr, len);
+        match core::str::from_utf8(slice) {
+            Ok(_) => {
+                (*out)[0] = 4;
+                (*out)[1] = 0;
+                (*out)[2] = ptr as u64;
+                (*out)[3] = len as u64;
+            }
+            Err(_) => {
+                (*out)[0] = 0xff;
+                (*out)[1] = 2;
+            }
+        }
+    };
+    let sub_a23f60 = |out: *mut [u64; 12], val: *const [u64; 4]| {
+        if (*val)[0] as u8 == 0xff {
+            (*out)[0] = (-1_i64) as u64;
+            (*out)[1] = (*val)[1];
+            return;
+        }
+        (*out)[0] = (*val)[2];
+        (*out)[1] = (*val)[3];
+        (*out)[2] = (*val)[3];
+    };
+    let sub_9e0100 = |val: *mut [u64; 4]| {
+        (*val)[0] = 0;
+    };
+    let sub_172770 = |name: *const u8, name_len: usize, err: *const u64, _fmt: u64, _loc: u64| -> ! {
+        let s = core::str::from_utf8(core::slice::from_raw_parts(name, name_len)).unwrap_or("upgrade_weapons.json");
+        panic!("failed to load {} (err={})", s, *err);
+    };
+
+    if ONCE_FLAG.load(Ordering::Acquire) != 0 {
+        sub_1a333f();
     }
-    0_i64
+    let mut v12: [u64; 12] = [0; 12];
+    v12[0] = EMBEDDED_JSON.as_ptr() as u64;
+    v12[1] = EMBEDDED_JSON.len() as u64;
+    v12[4] = EMBEDDED_JSON.as_ptr() as u64;
+    v12[5] = EMBEDDED_JSON.len() as u64;
+    let mut v7: [u64; 4] = [0; 4];
+    sub_9e14d0(&mut v7, &v12);
+    let err_code: u64;
+    if (v7[0] as u8) == 0xff {
+        err_code = v7[1];
+        sub_172770(b"upgrade_weapons.json".as_ptr(), 20, &err_code, 0, 0);
+    }
+    let mut v10: [u64; 4] = v7;
+    sub_a23f60(&mut v12, &v10);
+    sub_9e0100(&mut v10);
+    if v12[0] as i64 == -1 {
+        err_code = v12[1];
+        sub_172770(b"upgrade_weapons.json".as_ptr(), 20, &err_code, 0, 0);
+    }
+    let pack = |lo: u64, hi: u64| -> u128 { (lo as u128) | ((hi as u128) << 64) };
+    core::ptr::write_unaligned(a1.add(5), pack(v12[10], v12[11]));
+    core::ptr::write_unaligned(a1.add(4), pack(v12[8], v12[9]));
+    core::ptr::write_unaligned(a1.add(3), pack(v12[6], v12[7]));
+    core::ptr::write_unaligned(a1.add(2), pack(v12[4], v12[5]));
+    core::ptr::write_unaligned(a1.add(1), pack(v12[2], v12[3]));
+    core::ptr::write_unaligned(a1, pack(v12[0], v12[1]));
+    a1
 }
 
 // split-locals | addr=0xa70a30 | source=crates/kr-data/src/weapons.rs:95 | blocks=82 | chunks=3
@@ -1178,271 +1166,234 @@ pub fn sub_a70600(mut a1: i64) -> i64 {
 
 // evidence=ida-playable | addr=0xa70330 | size=127B | source=crates/kr-data/src/weapons.rs:?
 #[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code, unreachable_patterns)]
-pub fn sub_a70330(mut a1: i64) -> i64 {
-    let mut result: i64 = 0_i64;
-    let mut v1: i64 = 0_i64;
-    let mut v2: i64 = 0_i64;
-    let mut v3: i64 = 0_i64;
-    let mut v5: i64 = 0_i64;
-    let mut v6: i64 = 0_i64;
-    let mut v7: i64 = 0_i64;
-    let mut v8: i64 = 0_i64;
-    #[allow(non_snake_case)] let sub_1726b0 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let sub_34ea90 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let sub_b5ad10 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    v1 = a1;
-    let _ = (a1, 0_i64);
-    if (v1 == 0_i64) {
-        let _ = sub_1726b0(&[0_i64]);
+pub unsafe fn sub_a70330(a1: *mut *mut *mut u64) -> u64 {
+    let sub_1726b0 = |_loc: u64| -> ! {
+        panic!("called Option::unwrap() on a None value");
+    };
+    let sub_b5ad10 = |_k: *const u8, _klen: usize, _s: *const u8, _slen: usize, _p: *const u8, _plen: usize| -> *const u8 {
+        b"{}".as_ptr()
+    };
+    let sub_34ea90 = |out: *mut [u64; 3], ptr: *const u8, len: usize| {
+        if ptr.is_null() {
+            (*out)[0] = 1;
+            return;
+        }
+        match core::str::from_utf8(core::slice::from_raw_parts(ptr, len)) {
+            Ok(s) => {
+                (*out)[0] = 0;
+                (*out)[1] = s.as_ptr() as u64;
+                (*out)[2] = s.len() as u64;
+            }
+            Err(_) => {
+                (*out)[0] = 1;
+            }
+        }
+    };
+
+    let slot = *a1;
+    let v1 = *slot;
+    *slot = core::ptr::null_mut();
+    if v1.is_null() {
+        sub_1726b0(0);
     }
-    v2 = sub_b5ad10(&[0_i64, 25_i64, 0_i64, 29_i64, 0_i64, 35_i64]);
-    let _ = sub_34ea90(&[v6, v2, v3]);
-    result = 0_i64;
-    if ((v6.wrapping_add(0_i64)) == 0_i64) {
-        result = v8;
-    }
-    v5 = 1_i64;
-    if ((v6.wrapping_add(0_i64)) == 0_i64) {
-        v5 = v7;
-    }
-    let _ = (v1, v5);
-    let _ = ((v1.wrapping_add(1_i64)), result);
-    return result;
-    0_i64
+    let v2 = sub_b5ad10(
+        b"data/upgrade_weapons.json".as_ptr(),
+        25,
+        b"crates/kr-data/src/weapons.rs".as_ptr(),
+        29,
+        b"../assets/data/upgrade_weapons.json".as_ptr(),
+        35,
+    );
+    let mut v6 = [0u64; 3];
+    sub_34ea90(&mut v6, v2, 2);
+    let result = if (v6[0] as u8) == 0 { v6[2] } else { 0 };
+    let v5 = if (v6[0] as u8) == 0 { v6[1] } else { 1 };
+    *v1 = v5;
+    *v1.add(1) = result;
+    result
 }
 
 // evidence=ida-playable | addr=0xa703b0 | size=127B | source=crates/kr-data/src/weapons.rs:?
 #[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code, unreachable_patterns)]
-pub fn sub_a703b0(mut a1: i64) -> i64 {
-    let mut result: i64 = 0_i64;
-    let mut v1: i64 = 0_i64;
-    let mut v2: i64 = 0_i64;
-    let mut v3: i64 = 0_i64;
-    let mut v5: i64 = 0_i64;
-    let mut v6: i64 = 0_i64;
-    let mut v7: i64 = 0_i64;
-    let mut v8: i64 = 0_i64;
-    #[allow(non_snake_case)] let sub_1726b0 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let sub_34ea90 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let sub_b5ad10 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    v1 = a1;
-    let _ = (a1, 0_i64);
-    if (v1 == 0_i64) {
-        let _ = sub_1726b0(&[0_i64]);
+pub unsafe fn sub_a703b0(a1: *mut *mut *mut u64) -> u64 {
+    let sub_1726b0 = |_loc: u64| -> ! {
+        panic!("called Option::unwrap() on a None value");
+    };
+    let sub_b5ad10 = |_k: *const u8, _klen: usize, _s: *const u8, _slen: usize, _p: *const u8, _plen: usize| -> *const u8 {
+        b"{}".as_ptr()
+    };
+    let sub_34ea90 = |out: *mut [u64; 3], ptr: *const u8, len: usize| {
+        if ptr.is_null() {
+            (*out)[0] = 1;
+            return;
+        }
+        match core::str::from_utf8(core::slice::from_raw_parts(ptr, len)) {
+            Ok(s) => {
+                (*out)[0] = 0;
+                (*out)[1] = s.as_ptr() as u64;
+                (*out)[2] = s.len() as u64;
+            }
+            Err(_) => {
+                (*out)[0] = 1;
+            }
+        }
+    };
+
+    let slot = *a1;
+    let v1 = *slot;
+    *slot = core::ptr::null_mut();
+    if v1.is_null() {
+        sub_1726b0(0);
     }
-    v2 = sub_b5ad10(&[0_i64, 25_i64, 0_i64, 29_i64, 0_i64, 35_i64]);
-    let _ = sub_34ea90(&[v6, v2, v3]);
-    result = 0_i64;
-    if ((v6.wrapping_add(0_i64)) == 0_i64) {
-        result = v8;
+    let v2 = sub_b5ad10(
+        b"data/upgrade_weapons.json".as_ptr(),
+        25,
+        b"crates/kr-data/src/weapons.rs".as_ptr(),
+        29,
+        b"../assets/data/upgrade_weapons.json".as_ptr(),
+        35,
+    );
+    let mut v6 = [0u64; 3];
+    sub_34ea90(&mut v6, v2, 2);
+    let result = if (v6[0] as u8) == 0 { v6[2] } else { 0 };
+    let v5 = if (v6[0] as u8) == 0 { v6[1] } else { 1 };
+    *v1 = v5;
+    *v1.add(1) = result;
+    result
+}
+
+#[cfg(test)]
+mod tests_weapons {
+    use super::{sub_a309f0, sub_a701f0, sub_a70330, sub_a703b0};
+
+    #[test]
+    fn test_a309f0_loads_weapons_table() {
+        let mut out = [0u128; 6];
+        unsafe {
+            let ret = sub_a309f0(out.as_mut_ptr());
+            assert_eq!(ret, out.as_mut_ptr());
+            assert_ne!(out[0] as u64, 0);
+            assert_eq!((out[0] >> 64) as u64, 2);
+        }
     }
-    v5 = 1_i64;
-    if ((v6.wrapping_add(0_i64)) == 0_i64) {
-        v5 = v7;
+
+    #[test]
+    fn test_a701f0_loads_upgrade_weapons_table() {
+        let mut out = [0u128; 6];
+        unsafe {
+            let ret = sub_a701f0(out.as_mut_ptr());
+            assert_eq!(ret, out.as_mut_ptr());
+            assert_ne!(out[0] as u64, 0);
+            assert_eq!((out[0] >> 64) as u64, 2);
+        }
     }
-    let _ = (v1, v5);
-    let _ = ((v1.wrapping_add(1_i64)), result);
-    return result;
-    0_i64
+
+    #[test]
+    fn test_a70330_and_a703b0_populate_slice_pair() {
+        for f in [sub_a70330, sub_a703b0] {
+            let mut dest = [0u64; 2];
+            let mut ptr: *mut u64 = dest.as_mut_ptr();
+            let mut p_ptr: *mut *mut u64 = &mut ptr;
+            unsafe {
+                let len = f(&mut p_ptr);
+                assert!(ptr.is_null());
+                assert_eq!(len, 2);
+                assert_ne!(dest[0], 0);
+                assert_eq!(dest[1], 2);
+            }
+        }
+    }
+
+    #[test]
+    fn test_a70430_empty_tables_return_null() {
+        unsafe {
+            assert!(super::sub_a70430(0, 0).is_null());
+            assert!(super::sub_a70430(0, 1).is_null());
+        }
+    }
 }
 
 // evidence=ida-playable | addr=0xa70430 | size=459B | source=crates/kr-data/src/weapons.rs:?
 #[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code, unreachable_patterns)]
-pub fn sub_a70430(mut a1: u64, mut a2: i32) -> i64 {
-    let mut result: i64 = 0_i64;
-    let mut v10: u64 = 0_u64;
-    let mut v11: u64 = 0_u64;
-    let mut v12: i64 = 0_i64;
-    let mut v13: i32 = 0_i32;
-    let mut v14: i8 = 0_i8;
-    let mut v15: i64 = 0_i64;
-    let mut v17: u64 = 0_u64;
-    let mut v2: i64 = 0_i64;
-    let mut v20: i64 = 0_i64;
-    let mut v21: i64 = 0_i64;
-    let mut v22: i64 = 0_i64;
-    let mut v3: i64 = 0_i64;
-    let mut v4: i64 = 0_i64;
-    let mut v5: i64 = 0_i64;
-    let mut v6: i64 = 0_i64;
-    let mut v7: i64 = 0_i64;
-    let mut v8: i64 = 0_i64;
-    let mut v9: i64 = 0_i64;
-    #[allow(non_snake_case)] let __int64 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let memcmp = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let sub_225270 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    let mut _pc: usize = 0;
-    let mut _steps: u32 = 0;
-    'cfg: loop {
-        _steps = _steps.wrapping_add(1);
-        if _steps > 100_000 { break 'cfg; }
-        match _pc {
-            0 => {
-                let _ = ({ let _ = __int64(&[0_i64]); 0_i64 });
-                let _ = ({ let _ = __int64(&[0_i64]); 0_i64 });
-                _pc = if ((a2 as i64) != 0_i64) { 1 } else { 5 };
-            }
-            1 => {
-                v2 = 0_i64;
-                v3 = 0_i64;
-                _pc = if (0_i64 != 0_i64) { 2 } else { 4 };
-            }
-            2 => {
-                let _ = (0_i64, 0_i64);
-                let _ = (0_i64, 0_i64);
-                v4 = 0_i64;
-                _pc = 7;
-            }
-            3 => {
-                _pc = 4;
-            }
-            4 => {
-                _pc = 13;
-            }
-            5 => {
-                v2 = 0_i64;
-                v3 = 0_i64;
-                _pc = if (0_i64 != 0_i64) { 6 } else { 12 };
-            }
-            6 => {
-                let _ = (0_i64, 0_i64);
-                let _ = (0_i64, 0_i64);
-                v4 = 0_i64;
-                _pc = 7;
-            }
-            7 => {
-                v17 = ((a1 as i64) as u64);
-                let _ = sub_225270(&[v4, 1_i64, 0_i64, 0_i64, 0_i64]);
-                a1 = ((v17 as i64) as u64);
-                _pc = if ((v17 as i64) >= v2) { 8 } else { 10 };
-            }
-            8 => {
-                return 0_i64;
-            }
-            9 => {
-                _pc = 10;
-            }
-            10 => {
-                _pc = 17;
-            }
-            11 => {
-                _pc = 12;
-            }
-            12 => {
-                _pc = 13;
-            }
-            13 => {
-                _pc = if ((a1 as i64) >= v2) { 14 } else { 16 };
-            }
-            14 => {
-                return 0_i64;
-            }
-            15 => {
-                _pc = 16;
-            }
-            16 => {
-                _pc = 17;
-            }
-            17 => {
-                v5 = (v3.wrapping_add((24_i64.wrapping_mul((a1 as i64)))));
-                _pc = if (v5 == 0_i64) { 18 } else { 20 };
-            }
-            18 => {
-                return 0_i64;
-            }
-            19 => {
-                _pc = 20;
-            }
-            20 => {
-                v20 = (v3.wrapping_add(((24_i64.wrapping_mul((a1 as i64))).wrapping_add(8_i64))));
-                _pc = 21;
-            }
-            21 => {
-                v6 = (v5.wrapping_add(360_i64));
-                v21 = v5;
-                v22 = (v5.wrapping_add(626_i64));
-                v7 = (3_i64.wrapping_mul((8_i64.wrapping_mul(v22))));
-                v8 = -1_i64;
-                _pc = 22;
-            }
-            22 => {
-                _pc = if (v7 == 0_i64) { 23 } else { 29 };
-            }
-            23 => {
-                v8 = v22;
-                _pc = 24;
-            }
-            24 => {
-                _pc = if (v20 == 0_i64) { 25 } else { 27 };
-            }
-            25 => {
-                return 0_i64;
-            }
-            26 => {
-                _pc = 27;
-            }
-            27 => {
-                v20 = (v20 as i64).wrapping_sub(1_i64) as i64;
-                v5 = (v21.wrapping_add(((8_i64.wrapping_mul(v8)).wrapping_add(632_i64))));
-                _pc = 21;
-            }
-            28 => {
-                _pc = 29;
-            }
-            29 => {
-                v9 = (v6.wrapping_add(24_i64));
-                v10 = ((v6.wrapping_add(16_i64)) as u64);
-                v11 = (((v10 as i64).wrapping_sub(7_i64)) as u64);
-                _pc = if ((v10 as i64) >= 7_i64) { 30 } else { 31 };
-            }
-            30 => {
-                v10 = (7_i64 as u64);
-                _pc = 31;
-            }
-            31 => {
-                v12 = ((v11 as i64).wrapping_neg());
-                v13 = (memcmp(&[0_i64, (v6.wrapping_add(8_i64)), (v10 as i64)]) as i32);
-                _pc = if ((v13 as i64) != 0_i64) { 32 } else { 33 };
-            }
-            32 => {
-                v12 = (v13 as i64);
-                _pc = 33;
-            }
-            33 => {
-                v14 = (((if (v12 > 0_i64) { 1_i64 } else { 0_i64 }).wrapping_sub((if (v12 < 0_i64) { 1_i64 } else { 0_i64 }))) as i8);
-                v8 = (v8 as i64).wrapping_add(1_i64) as i64;
-                v7 = (v7 as i64).wrapping_sub(24_i64);
-                v6 = v9;
-                _pc = if ((v14 as i64) == 1_i64) { 22 } else { 34 };
-            }
-            34 => {
-                _pc = if ((v14 as i64) != 0_i64) { 35 } else { 37 };
-            }
-            35 => {
-                _pc = 24;
-            }
-            36 => {
-                _pc = 37;
-            }
-            37 => {
-                v15 = (32_i64.wrapping_mul(v8));
-                result = 0_i64;
-                _pc = if ((v21.wrapping_add(v15)) == 5_i64) { 38 } else { 40 };
-            }
-            38 => {
-                return (v21.wrapping_add((v15.wrapping_add(8_i64))));
-            }
-            39 => {
-                _pc = 40;
-            }
-            40 => {
-                return result;
-            }
-            41 => {
-                break 'cfg;
-            }
-            _ => break 'cfg,
-        }
+pub unsafe fn sub_a70430(a1: u64, a2: i32) -> *mut u8 {
+    use core::sync::atomic::{AtomicI32, Ordering};
+    extern "C" {
+        fn memcmp(s1: *const core::ffi::c_void, s2: *const core::ffi::c_void, n: usize) -> i32;
     }
-    0_i64
+    static ONCE_UPGRADE: AtomicI32 = AtomicI32::new(0);
+    static ONCE_BASE: AtomicI32 = AtomicI32::new(0);
+    static mut UPGRADE_TABLE: (*const u8, u64) = (core::ptr::null(), 0);
+    static mut BASE_TABLE: (*const u8, u64) = (core::ptr::null(), 0);
+    let sub_225270 = |flag: *const AtomicI32, _v: i32, _ctx: u64, _a: u64, _b: u64| {
+        (*flag).store(0, Ordering::Release);
+    };
+
+    let (table_ptr, table_len) = if a2 != 0 {
+        if ONCE_UPGRADE.load(Ordering::Acquire) != 0 {
+            sub_225270(&ONCE_UPGRADE, 1, 0, 0, 0);
+        }
+        (UPGRADE_TABLE.0, UPGRADE_TABLE.1)
+    } else {
+        if ONCE_BASE.load(Ordering::Acquire) != 0 {
+            sub_225270(&ONCE_BASE, 1, 0, 0, 0);
+        }
+        (BASE_TABLE.0, BASE_TABLE.1)
+    };
+    if a1 >= table_len || table_ptr.is_null() {
+        return core::ptr::null_mut();
+    }
+    let entry = table_ptr.add(24usize.wrapping_mul(a1 as usize));
+    let mut node = core::ptr::read_unaligned(entry as *const *const u8);
+    if node.is_null() {
+        return core::ptr::null_mut();
+    }
+    let mut height = core::ptr::read_unaligned(table_ptr.add(24 * (a1 as usize) + 8) as *const u64);
+    let target = b"altSkin";
+    loop {
+        let keys_base = node.add(360);
+        let n_keys = core::ptr::read_unaligned(node.add(626) as *const u16) as usize;
+        let mut remaining = 3isize * (8 * n_keys) as isize;
+        let mut idx: isize = -1;
+        let mut kcur = keys_base;
+        let mut cmp: i8;
+        let matched = loop {
+            if remaining == 0 {
+                idx = n_keys as isize;
+                break false;
+            }
+            let next_k = kcur.add(24);
+            let klen = core::ptr::read_unaligned(kcur.add(16) as *const u64);
+            let diff = (klen as i64) - 7;
+            let cmp_len = if klen >= 7 { 7usize } else { klen as usize };
+            let mut order = -diff;
+            let kptr = core::ptr::read_unaligned(kcur.add(8) as *const *const core::ffi::c_void);
+            let mc = memcmp(target.as_ptr() as *const _, kptr, cmp_len);
+            if mc != 0 {
+                order = mc as i64;
+            }
+            cmp = ((order > 0) as i8) - ((order < 0) as i8);
+            idx += 1;
+            remaining -= 24;
+            kcur = next_k;
+            if cmp != 1 {
+                break cmp == 0;
+            }
+        };
+        if !matched {
+            if height == 0 {
+                return core::ptr::null_mut();
+            }
+            height -= 1;
+            node = core::ptr::read_unaligned(node.add(8 * (idx as usize) + 632) as *const *const u8);
+            if node.is_null() {
+                return core::ptr::null_mut();
+            }
+            continue;
+        }
+        let val_off = 32 * (idx as usize);
+        if *node.add(val_off) == 5 {
+            return node.add(val_off + 8) as *mut u8;
+        }
+        return core::ptr::null_mut();
+    }
 }

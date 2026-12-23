@@ -11969,36 +11969,96 @@ pub fn sub_1035430(mut a1: i64, mut a2: i64) -> i64 {
     0_i64
 }
 
+#[inline(always)]
+unsafe fn copy_bytes_memcpy(dst: *mut u8, src: *const u8, n: usize) {
+    core::ptr::copy_nonoverlapping(src, dst, n);
+}
+
+#[inline(always)]
+unsafe fn move_bytes_memmove(dst: *mut u8, src: *const u8, n: usize) {
+    core::ptr::copy(src, dst, n);
+}
+
+#[cold]
+#[inline(never)]
+fn panic_remove_oob_16cbb7(index: usize, len: usize, _loc: usize) -> ! {
+    panic!("removal index (is {index}) should be < len (is {len})");
+}
+
 // evidence=ida-playable | addr=0x1038ce0 | size=232B | source=crates/kr-sim/src/game/client.rs:1636
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
+#[allow(unused_variables, unused_assignments, unused_mut, unused_parens, dead_code)]
 pub fn sub_1038ce0(mut a1: i64, mut a2: i64, mut a3: u64) -> i64 {
-    let mut dest: i64 = 0_i64;
-    let mut v10: i64 = 0_i64;
-    let mut v11: i64 = 0_i64;
-    let mut v13: i64 = 0_i64;
-    let mut v4: u64 = 0_u64;
-    let mut v7: i64 = 0_i64;
-    let mut v8: i64 = 0_i64;
-    #[allow(non_snake_case)] let memcpy = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let memmove = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let sub_16cbb7 = |_a: &[i64]| -> i64 { panic!("slice index out of bounds") };
-    v13 = 0_i64;
-    v4 = ((a2.wrapping_add(16_i64)) as u64);
-    if ((a3 as i64) < (v4 as i64)) {
-        v7 = (a2.wrapping_add(8_i64));
-        v8 = (4616_i64.wrapping_mul((a3 as i64)));
-        v10 = ((4616_i64.wrapping_mul((a3 as i64))).wrapping_add(v7));
-        v11 = v10;
-        let _ = memcpy(&[dest, ({ let _ = (({ let _ = (0_i64, [0_i64]); 0_i64 }), [(v7.wrapping_add(((4616_i64.wrapping_mul((a3 as i64))).wrapping_add(8_i64))))]); 0_i64 }), 0_i64]);
-        let _ = memmove(&[0_i64, ({ let _ = (({ let _ = (0_i64, [0_i64]); 0_i64 }), [(v7.wrapping_add((v8.wrapping_add(4616_i64))))]); 0_i64 }), (0_i64.wrapping_mul(((v4 as i64).wrapping_add((!(a3 as i64))))))]);
-        let _ = ((a2.wrapping_add(16_i64)), (((v4 as i64).wrapping_neg()).wrapping_neg()));
-        if (v11 != 2_i64) {
-            let _ = (a1, v11);
-            return memcpy(&[(0_i64.wrapping_add(1_i64)), 0_i64, 0_i64]);
+    use self::copy_bytes_memcpy as memcpy;
+    use self::move_bytes_memmove as memmove;
+    use self::panic_remove_oob_16cbb7 as sub_16cbb7;
+    unsafe {
+        let out = a1 as *mut u8;
+        let vec = a2 as *mut u8;
+        let idx = a3 as usize;
+        let mut v4: usize = (vec.add(16) as *const u64).read_unaligned() as usize;
+        if idx < v4 {
+            let v7: *mut u8 = (vec.add(8) as *const *mut u8).read_unaligned();
+            let v8: usize = 4616 * idx;
+            let v10: *mut u8 = v7.add(4616 * idx);
+            let v11: i64 = (v10 as *const i64).read_unaligned();
+            let mut dest = [0u8; 4608];
+            memcpy(dest.as_mut_ptr(), v7.add(4616 * idx + 8), 0x1200);
+            memmove(v10, v7.add(v8 + 4616), 4616 * v4.wrapping_add(!idx));
+            v4 -= 1;
+            (vec.add(16) as *mut u64).write_unaligned(v4 as u64);
+            if v11 != 2 {
+                (out as *mut i64).write_unaligned(v11);
+                memcpy(out.add(8), dest.as_ptr(), 0x1200);
+                return out.add(8) as i64;
+            }
         }
+        sub_16cbb7(idx, v4, 0);
     }
-    let _ = sub_16cbb7(&[0_i64, 0_i64, 0_i64]);
-    0_i64
+}
+
+#[cfg(test)]
+mod lifted_client_remove_tests {
+    use super::sub_1038ce0;
+
+    #[test]
+    fn test_1038ce0_removes_player_and_shifts_tail() {
+        const STRIDE: usize = 4616;
+        let mut buf = vec![0u8; STRIDE * 3];
+        // Element 0: tag=10, byte[8]=0x11
+        buf[0..8].copy_from_slice(&10i64.to_le_bytes());
+        buf[8] = 0x11;
+        // Element 1: tag=20, byte[8]=0x22, byte[4615]=0x77
+        buf[STRIDE..STRIDE + 8].copy_from_slice(&20i64.to_le_bytes());
+        buf[STRIDE + 8] = 0x22;
+        buf[STRIDE + STRIDE - 1] = 0x77;
+        // Element 2: tag=30, byte[8]=0x33
+        buf[STRIDE * 2..STRIDE * 2 + 8].copy_from_slice(&30i64.to_le_bytes());
+        buf[STRIDE * 2 + 8] = 0x33;
+
+        let mut vec_hdr = [0u64; 3];
+        vec_hdr[0] = 3;
+        vec_hdr[1] = buf.as_mut_ptr() as u64;
+        vec_hdr[2] = 3;
+
+        let mut out = vec![0u8; STRIDE];
+        let ret = sub_1038ce0(out.as_mut_ptr() as i64, vec_hdr.as_mut_ptr() as i64, 1);
+        assert_eq!(ret, unsafe { out.as_ptr().add(8) } as i64);
+        assert_eq!(vec_hdr[2], 2);
+        assert_eq!(i64::from_le_bytes(out[0..8].try_into().unwrap()), 20);
+        assert_eq!(out[8], 0x22);
+        assert_eq!(out[STRIDE - 1], 0x77);
+        assert_eq!(i64::from_le_bytes(buf[0..8].try_into().unwrap()), 10);
+        assert_eq!(i64::from_le_bytes(buf[STRIDE..STRIDE + 8].try_into().unwrap()), 30);
+        assert_eq!(buf[STRIDE + 8], 0x33);
+    }
+
+    #[test]
+    #[should_panic(expected = "removal index")]
+    fn test_1038ce0_panics_on_oob() {
+        let mut vec_hdr = [0u64; 3];
+        let mut out = vec![0u8; 4616];
+        sub_1038ce0(out.as_mut_ptr() as i64, vec_hdr.as_mut_ptr() as i64, 0);
+    }
 }
 
 // split-locals | addr=0x1020320 | source=crates/kr-sim/src/game/client.rs:1888 | blocks=2149 | chunks=54

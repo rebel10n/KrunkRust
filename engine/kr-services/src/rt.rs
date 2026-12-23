@@ -21990,46 +21990,27 @@ pub fn sub_ebaf4f(mut a1: i64) -> i64 {
 }
 
 // evidence=ida-playable | addr=0xebaf5d | size=61B | source=crates/kr-services/src/rt.rs:?
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
+#[allow(unused_variables, unused_assignments, unused_mut, unused_parens, dead_code)]
 pub fn sub_ebaf5d(mut a1: i64, mut a2: i64) -> i64 {
-    let mut i: i64 = 0_i64;
-    let mut result: i64 = 0_i64;
-    let mut v3: i64 = 0_i64;
-    #[allow(non_snake_case)] let sub_3f795d = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    let mut _pc: usize = 0;
-    let mut _steps: u32 = 0;
-    'cfg: loop {
-        _steps = _steps.wrapping_add(1);
-        if _steps > 100_000 { break 'cfg; }
-        match _pc {
-            0 => {
-                v3 = (48_i64.wrapping_mul(a2));
-                i = 0_i64;
-                _pc = 1;
-            }
-            1 => {
-                _pc = if (v3 != i) { 2 } else { 4 };
-            }
-            2 => {
-                let _ = sub_3f795d(&[(a1.wrapping_add(i)), (a1.wrapping_add((i.wrapping_add(8_i64))))]);
-                // field: EntrypointRequest::payload_tag (u8 @ +24)
-                result = sub_3f795d(&[(a1.wrapping_add((i.wrapping_add(24_i64)))), (a1.wrapping_add((i.wrapping_add(32_i64))))]);
-                _pc = 1;
-            }
-            3 => {
-                i = (i as i64).wrapping_add(48_i64);
-                _pc = 1;
-            }
-            4 => {
-                return result;
-            }
-            5 => {
-                break 'cfg;
-            }
-            _ => break 'cfg,
+    use crate::dealloc_bytes_raw as sub_3f795d;
+    let mut result: i64 = 0;
+    let v3: i64 = 48_i64.wrapping_mul(a2);
+    let mut i: i64 = 0;
+    unsafe {
+        while v3 != i {
+            let entry = (a1 as *const u8).add(i as usize);
+            sub_3f795d(
+                (entry.add(0) as *const i64).read_unaligned(),
+                (entry.add(8) as *const i64).read_unaligned(),
+            );
+            result = sub_3f795d(
+                (entry.add(24) as *const i64).read_unaligned(),
+                (entry.add(32) as *const i64).read_unaligned(),
+            );
+            i = i.wrapping_add(48);
         }
     }
-    0_i64
+    result
 }
 
 // evidence=ida-playable | addr=0xebaf9a | size=330B | source=crates/kr-services/src/rt.rs:?
@@ -22690,15 +22671,44 @@ pub fn sub_eca3c1(mut a1: i64) -> i64 {
 }
 
 // evidence=ida-playable | addr=0xeca3cf | size=10B | source=crates/kr-services/src/rt.rs:?
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
+#[allow(unused_variables, unused_assignments, unused_mut, unused_parens, dead_code)]
 pub fn sub_eca3cf(mut a1: i64, mut a2: i64) -> i64 {
-    let mut result: i64 = 0_i64;
-    #[allow(non_snake_case)] let sub_3f795d = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    if (a1 >= 0_i64) {
-        return sub_3f795d(&[a1, a2]);
+    use crate::dealloc_bytes_raw as sub_3f795d;
+    if a1 >= 0 {
+        unsafe { return sub_3f795d(a1, a2); }
     }
-    return result;
-    0_i64
+    0
+}
+
+#[cfg(test)]
+mod lifted_rt_tests {
+    use super::{sub_ebaf5d, sub_eca3cf};
+    use std::alloc::{alloc, Layout};
+
+    #[test]
+    fn test_eca3cf_skips_negative_and_frees_non_negative() {
+        assert_eq!(sub_eca3cf(-1, 0), 0);
+        let layout = Layout::from_size_align(12, 1).unwrap();
+        let ptr = unsafe { alloc(layout) };
+        assert!(!ptr.is_null());
+        assert_eq!(sub_eca3cf(12, ptr as i64), 0);
+    }
+
+    #[test]
+    fn test_ebaf5d_frees_two_entries() {
+        let layout = Layout::from_size_align(16, 1).unwrap();
+        let p0 = unsafe { alloc(layout) };
+        let p1 = unsafe { alloc(layout) };
+        let p2 = unsafe { alloc(layout) };
+        let p3 = unsafe { alloc(layout) };
+        assert!(!p0.is_null() && !p1.is_null() && !p2.is_null() && !p3.is_null());
+        let entries: [i64; 12] = [
+            16, p0 as i64, 4, 16, p1 as i64, 5,
+            16, p2 as i64, 6, 16, p3 as i64, 7,
+        ];
+        assert_eq!(sub_ebaf5d(entries.as_ptr() as i64, 2), 0);
+        assert_eq!(sub_ebaf5d(0, 0), 0);
+    }
 }
 
 // evidence=ida-playable | addr=0xeca3d9 | size=330B | source=crates/kr-services/src/rt.rs:?

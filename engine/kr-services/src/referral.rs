@@ -6305,11 +6305,17 @@ pub fn sub_f0eb63(mut a1: i64, mut a2: i64) -> i64 {
 
 #[cfg(test)]
 mod lifted_referral_tests {
-    use super::sub_f0eb63;
+    use super::{sub_f0eb63, sub_f0f27b};
 
     #[test]
     fn test_f0eb63_forwards_second_arg() {
         assert_eq!(sub_f0eb63(0x1234, 0), 0);
+    }
+
+    #[test]
+    fn test_f0f27b_thunk_forwards_to_f0fa58() {
+        let data: [i64; 6] = [0; 6];
+        let _ = sub_f0f27b(data.as_ptr() as i64);
     }
 }
 
@@ -6346,11 +6352,9 @@ pub fn sub_f0f1b9(mut a1: i64) -> i64 {
 }
 
 // evidence=ida-playable | addr=0xf0f27b | size=5B | source=crates/kr-services/src/referral.rs:?
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
-pub fn sub_f0f27b() -> i64 {
-    #[allow(non_snake_case)] let sub_f0fa58 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    return sub_f0fa58(&[]);
-    0_i64
+#[allow(unused_variables, unused_assignments, unused_mut, unused_parens, dead_code)]
+pub fn sub_f0f27b(mut a1: i64) -> i64 {
+    sub_f0fa58(a1)
 }
 
 // evidence=ida-playable | addr=0xf0fa58 | size=29B | source=crates/kr-services/src/referral.rs:?

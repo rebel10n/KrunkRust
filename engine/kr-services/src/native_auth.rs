@@ -2035,30 +2035,38 @@ pub fn sub_f3ae86(mut a1: i64) -> i64 {
 }
 
 // evidence=ida-playable | addr=0xf3af41 | size=111B | source=crates/kr-services/src/native_auth.rs:?
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
+#[allow(unused_variables, unused_assignments, unused_mut, unused_parens, dead_code)]
 pub fn sub_f3af41(mut a1: i64, mut a2: i64, mut a3: i64) -> i64 {
-    let mut result: i64 = 0_i64;
-    let mut v3: i64 = 0_i64;
-    let mut v5: i128 = 0_i128;
-    #[allow(non_snake_case)] let BUG = |_a: &[i64]| -> i64 { panic!("BUG()") };
-    #[allow(non_snake_case)] let _InterlockedIncrement64 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let sub_ea9107 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    // __m256i v6;
-    v3 = a1;
-    if (_InterlockedIncrement64(&[a1]) <= 0_i64) {
-        let _ = BUG(&[]);
+    #[allow(non_snake_case)]
+    use crate::interlocked_increment_i64 as _InterlockedIncrement64;
+    use crate::alloc_raw_aligned as sub_ea9107;
+    #[allow(non_snake_case)]
+    use crate::bug_trap as BUG;
+    unsafe {
+        let v3 = (a1 as *const i64).read_unaligned();
+        if _InterlockedIncrement64(v3) <= 0 {
+            BUG();
+        }
+        let a2_q = a2 as *const i64;
+        let a3_b = a3 as *const u8;
+        let v5 = (a2 as *const u128).read_unaligned();
+        let mut v6 = [0_i64; 4];
+        v6[0] = a2_q.add(2).read_unaligned();
+        v6[1] = (a3_b.add(0) as *const i64).read_unaligned();
+        v6[2] = (a3_b.add(8) as *const i64).read_unaligned();
+        v6[3] = (a3_b.add(16) as *const i64).read_unaligned();
+        let result = sub_ea9107(8, 1832);
+        let dst = result as *mut u8;
+        (dst as *mut u128).write_unaligned(v5);
+        let dst_v6 = dst.add(16) as *mut i64;
+        dst_v6.add(0).write_unaligned(v6[0]);
+        dst_v6.add(1).write_unaligned(v6[1]);
+        dst_v6.add(2).write_unaligned(v6[2]);
+        dst_v6.add(3).write_unaligned(v6[3]);
+        (dst.add(48) as *mut i64).write_unaligned(v3);
+        dst.add(144).write_unaligned(0);
+        result
     }
-    let _ = ((0_i64.wrapping_add(0_i64)), (a2.wrapping_add(2_i64)));
-    v5 = (a2 as i128);
-    let _ = ((0_i64.wrapping_add(1_i64)), a3);
-    let _ = ((0_i64.wrapping_add(3_i64)), (a3.wrapping_add(16_i64)));
-    result = sub_ea9107(&[8_i64, 1832_i64]);
-    let _ = (result, (v5 as i64));
-    let _ = ((result.wrapping_add(16_i64)), 0_i64);
-    let _ = ((result.wrapping_add(48_i64)), v3);
-    let _ = ((result.wrapping_add(144_i64)), 0_i64);
-    return result;
-    0_i64
 }
 
 // evidence=ida-playable | addr=0xf3afb0 | size=164B | source=crates/kr-services/src/native_auth.rs:?
@@ -2099,39 +2107,103 @@ pub fn sub_f3afb0(mut a1: i64) -> i64 {
 }
 
 // evidence=ida-playable | addr=0xf3b5d5 | size=39B | source=crates/kr-services/src/native_auth.rs:?
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
+#[allow(unused_variables, unused_assignments, unused_mut, unused_parens, dead_code)]
 pub fn sub_f3b5d5(mut a1: i64) -> i64 {
-    let mut result: i64 = 0_i64;
-    let mut v1: i8 = 0_i8;
-    let mut v2: i64 = 0_i64;
-    let mut v3: i64 = 0_i64;
-    #[allow(non_snake_case)] let BUG = |_a: &[i64]| -> i64 { panic!("BUG()") };
-    #[allow(non_snake_case)] let _InterlockedIncrement64 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let sub_ea9107 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    v2 = a1;
-    v3 = _InterlockedIncrement64(&[a1]);
-    if ((((if (v3 < 0_i64) { 1_i64 } else { 0_i64 }) ^ (v1 as i64)) | (if (v3 == 0_i64) { 1_i64 } else { 0_i64 })) != 0_i64) {
-        let _ = BUG(&[]);
+    #[allow(non_snake_case)]
+    use crate::interlocked_increment_i64 as _InterlockedIncrement64;
+    use crate::alloc_raw_aligned as sub_ea9107;
+    #[allow(non_snake_case)]
+    use crate::bug_trap as BUG;
+    unsafe {
+        let v2 = (a1 as *const i64).read_unaligned();
+        let v3 = _InterlockedIncrement64(v2);
+        if v3 <= 0 {
+            BUG();
+        }
+        let result = sub_ea9107(8, 32);
+        let dst = result as *mut u8;
+        (dst.add(0) as *mut i64).write_unaligned(v2);
+        dst.add(24).write_unaligned(0);
+        result
     }
-    result = sub_ea9107(&[8_i64, 32_i64]);
-    let _ = (result, v2);
-    // field: EntrypointRequest::payload_tag (u8 @ +24)
-    let _ = ((result.wrapping_add(24_i64)), 0_i64);
-    return result;
-    0_i64
 }
 
 // evidence=ida-playable | addr=0xf3b5fc | size=47B | source=crates/kr-services/src/native_auth.rs:?
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
+#[allow(unused_variables, unused_assignments, unused_mut, unused_parens, dead_code)]
 pub fn sub_f3b5fc(mut a1: i64, mut a2: i64) -> i64 {
-    let mut result: i64 = 0_i64;
-    #[allow(non_snake_case)] let sub_ea9107 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    result = sub_ea9107(&[8_i64, 1656_i64]);
-    let _ = (result, a2);
-    let _ = ((result.wrapping_add(16_i64)), (a2.wrapping_add(16_i64)));
-    let _ = ((result.wrapping_add(1648_i64)), 0_i64);
-    return result;
-    0_i64
+    use crate::alloc_raw_aligned as sub_ea9107;
+    unsafe {
+        let result = sub_ea9107(8, 1656);
+        let src = a2 as *const u8;
+        let dst = result as *mut u8;
+        (dst as *mut u128).write_unaligned((src as *const u128).read_unaligned());
+        (dst.add(16) as *mut i64).write_unaligned((src.add(16) as *const i64).read_unaligned());
+        dst.add(1648).write_unaligned(0);
+        result
+    }
+}
+
+#[cfg(test)]
+mod lifted_native_auth_tests {
+    use super::{sub_f3af41, sub_f3b5d5, sub_f3b5fc};
+    use std::alloc::{dealloc, Layout};
+    use std::sync::atomic::{AtomicI64, Ordering};
+
+    #[test]
+    fn test_f3b5fc_allocates_and_copies_header() {
+        let src: [u64; 3] = [0x1122_3344_5566_7788, 0x99AA_BBCC_DDEE_FF00, 42];
+        let ptr = sub_f3b5fc(0, src.as_ptr() as i64) as *mut u8;
+        assert!(!ptr.is_null());
+        unsafe {
+            assert_eq!((ptr as *const u64).read_unaligned(), src[0]);
+            assert_eq!((ptr.add(8) as *const u64).read_unaligned(), src[1]);
+            assert_eq!((ptr.add(16) as *const u64).read_unaligned(), src[2]);
+            assert_eq!(ptr.add(1648).read_unaligned(), 0);
+            dealloc(ptr, Layout::from_size_align(1656, 8).unwrap());
+        }
+    }
+
+    #[test]
+    fn test_f3b5d5_increments_rc_and_allocates() {
+        let rc = AtomicI64::new(3);
+        let slot: [i64; 1] = [(&rc as *const AtomicI64) as i64];
+        let ptr = sub_f3b5d5(slot.as_ptr() as i64) as *mut u8;
+        assert_eq!(rc.load(Ordering::Relaxed), 4);
+        unsafe {
+            assert_eq!((ptr as *const i64).read_unaligned(), slot[0]);
+            assert_eq!(ptr.add(24).read_unaligned(), 0);
+            dealloc(ptr, Layout::from_size_align(32, 8).unwrap());
+        }
+    }
+
+    #[test]
+    #[should_panic(expected = "Arc reference count overflow")]
+    fn test_f3b5d5_overflow_panics() {
+        let rc = AtomicI64::new(i64::MAX);
+        let slot: [i64; 1] = [(&rc as *const AtomicI64) as i64];
+        let _ = sub_f3b5d5(slot.as_ptr() as i64);
+    }
+
+    #[test]
+    fn test_f3af41_increments_rc_copies_pair_and_allocates() {
+        let rc = AtomicI64::new(1);
+        let slot: [i64; 1] = [(&rc as *const AtomicI64) as i64];
+        let a2: [u64; 3] = [10, 20, 30];
+        let a3: [u64; 3] = [40, 50, 60];
+        let ptr = sub_f3af41(slot.as_ptr() as i64, a2.as_ptr() as i64, a3.as_ptr() as i64) as *mut u8;
+        assert_eq!(rc.load(Ordering::Relaxed), 2);
+        unsafe {
+            assert_eq!((ptr as *const u64).read_unaligned(), 10);
+            assert_eq!((ptr.add(8) as *const u64).read_unaligned(), 20);
+            assert_eq!((ptr.add(16) as *const u64).read_unaligned(), 30);
+            assert_eq!((ptr.add(24) as *const u64).read_unaligned(), 40);
+            assert_eq!((ptr.add(32) as *const u64).read_unaligned(), 50);
+            assert_eq!((ptr.add(40) as *const u64).read_unaligned(), 60);
+            assert_eq!((ptr.add(48) as *const i64).read_unaligned(), slot[0]);
+            assert_eq!(ptr.add(144).read_unaligned(), 0);
+            dealloc(ptr, Layout::from_size_align(1832, 8).unwrap());
+        }
+    }
 }
 
 // evidence=ida-playable | addr=0xf3b62b | size=44B | source=crates/kr-services/src/native_auth.rs:?

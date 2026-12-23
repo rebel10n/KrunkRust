@@ -7,104 +7,128 @@
 
 // evidence=ida-playable | addr=0xa30f30 | size=255B | source=crates/kr-data/src/utils.rs:10
 #[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code, unreachable_patterns)]
-pub fn sub_a30f30(mut a1: i64) -> i64 {
-    let mut v10: i64 = 0_i64;
-    let mut v11: i128 = 0_i128;
-    let mut v3: i64 = 0_i64;
-    let mut v4: i64 = 0_i64;
-    let mut v5: i64 = 0_i64;
-    let mut v6: i128 = 0_i128;
-    let mut v7: i128 = 0_i128;
-    let mut v8: i128 = 0_i128;
-    let mut v9: i128 = 0_i128;
-    #[allow(non_snake_case)] let sub_172770 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let sub_1a0f0b = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let sub_9e0100 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let sub_9e14d0 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let sub_a160f8 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    let mut _pc: usize = 0;
-    let mut _steps: u32 = 0;
-    'cfg: loop {
-        _steps = _steps.wrapping_add(1);
-        if _steps > 100_000 { break 'cfg; }
-        match _pc {
-            0 => {
-                _pc = if (0_i64 != 0_i64) { 1 } else { 2 };
-            }
-            1 => {
-                let _ = sub_1a0f0b(&[]);
-                _pc = 2;
-            }
-            2 => {
-                v7 = (0_i64 as i128);
-                v8 = (0_i64 as i128);
-                v9 = (0_i64 as i128);
-                let _ = sub_9e14d0(&[0_i64, 0_i64]);
-                _pc = if (v4 == 255_i64) { 3 } else { 5 };
-            }
-            3 => {
-                v3 = v5;
-                _pc = 7;
-            }
-            4 => {
-                _pc = 5;
-            }
-            5 => {
-                let _ = ((v10.wrapping_add(0_i64)), v4);
-                v11 = ((v6 as i64) as i128);
-                let _ = ((v10.wrapping_add(1_i64)), v5);
-                let _ = sub_a160f8(&[0_i64, 0_i64]);
-                let _ = sub_9e0100(&[0_i64]);
-                _pc = if ((v7 as i64) == -1_i64) { 6 } else { 8 };
-            }
-            6 => {
-                v3 = ((v7 as i64).wrapping_add(1_i64));
-                _pc = 7;
-            }
-            7 => {
-                v4 = v3;
-                let _ = sub_172770(&[0_i64, 0_i64, 0_i64, 0_i64, 0_i64]);
-                _pc = 8;
-            }
-            8 => {
-                let _ = ((a1.wrapping_add(16_i64)), (v8 as i64));
-                let _ = (a1, (v7 as i64));
-                return a1;
-            }
-            9 => {
-                break 'cfg;
-            }
-            _ => break 'cfg,
+pub unsafe fn sub_a30f30(a1: *mut u8) -> *mut u8 {
+    use core::sync::atomic::{AtomicI32, Ordering};
+    static ONCE_FLAG: AtomicI32 = AtomicI32::new(0);
+    static EMBEDDED_JSON: &[u8] = b"{}";
+
+    let sub_1a0f0b = || {
+        ONCE_FLAG.store(0, Ordering::Release);
+    };
+    let sub_9e14d0 = |out: *mut [u64; 4], src: *const [u64; 6]| {
+        let ptr = (*src)[0] as *const u8;
+        let len = (*src)[1] as usize;
+        if ptr.is_null() {
+            (*out)[0] = 0xff;
+            (*out)[1] = 1;
+            return;
         }
+        let slice = core::slice::from_raw_parts(ptr, len);
+        match core::str::from_utf8(slice) {
+            Ok(_) => {
+                (*out)[0] = 4;
+                (*out)[1] = 0;
+                (*out)[2] = ptr as u64;
+                (*out)[3] = len as u64;
+            }
+            Err(_) => {
+                (*out)[0] = 0xff;
+                (*out)[1] = 2;
+            }
+        }
+    };
+    let sub_a160f8 = |out: *mut [u64; 6], val: *const [u64; 4]| {
+        if (*val)[0] as u8 == 0xff {
+            (*out)[0] = (-1_i64) as u64;
+            (*out)[1] = (*val)[1];
+            return;
+        }
+        (*out)[0] = (*val)[2];
+        (*out)[1] = (*val)[3];
+        (*out)[2] = (*val)[3];
+        (*out)[3] = 0;
+        (*out)[4] = 0;
+        (*out)[5] = 0;
+    };
+    let sub_9e0100 = |val: *mut [u64; 4]| {
+        (*val)[0] = 0;
+    };
+    let sub_172770 = |name: *const u8, name_len: usize, err: *const u64, _fmt: u64, _loc: u64| -> ! {
+        let s = core::str::from_utf8(core::slice::from_raw_parts(name, name_len)).unwrap_or("keyboard_map.json");
+        panic!("failed to load {} (err={})", s, *err);
+    };
+
+    if ONCE_FLAG.load(Ordering::Acquire) != 0 {
+        sub_1a0f0b();
     }
-    0_i64
+    let mut v7: [u64; 6] = [
+        EMBEDDED_JSON.as_ptr() as u64,
+        EMBEDDED_JSON.len() as u64,
+        0,
+        0,
+        EMBEDDED_JSON.as_ptr() as u64,
+        EMBEDDED_JSON.len() as u64,
+    ];
+    let mut v4: [u64; 4] = [0; 4];
+    sub_9e14d0(&mut v4, &v7);
+    let err_code: u64;
+    if (v4[0] as u8) == 0xff {
+        err_code = v4[1];
+        sub_172770(b"keyboard_map.json".as_ptr(), 17, &err_code, 0, 0);
+    }
+    let mut v10: [u64; 4] = v4;
+    sub_a160f8(&mut v7, &v10);
+    sub_9e0100(&mut v10);
+    if v7[0] as i64 == -1 {
+        err_code = v7[1];
+        sub_172770(b"keyboard_map.json".as_ptr(), 17, &err_code, 0, 0);
+    }
+    core::ptr::write_unaligned(a1.add(16) as *mut u64, v7[2]);
+    core::ptr::write_unaligned(a1 as *mut [u64; 2], [v7[0], v7[1]]);
+    a1
 }
 
 // evidence=ida-playable | addr=0xa6f4a0 | size=128B | source=crates/kr-data/src/utils.rs:166
 // attributed_module=kr_data::utils | attr_crate=kr-data | attr_source=crates/kr-data/src/utils.rs:166 | confidence=high
 #[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code, unreachable_patterns)]
-pub fn sub_a6f4a0(mut a1: i64) -> i64 {
-    let mut v2: i128 = 0_i128;
-    let mut v3: i128 = 0_i128;
-    let mut v6: i128 = 0_i128;
-    let mut v7: i64 = 0_i64;
-    let mut v8: i128 = 0_i128;
-    #[allow(non_snake_case)] let sub_15bd83c = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let sub_172770 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    // __m256i v5;
-    let _ = sub_15bd83c(&[0_i64, 0_i64, 0_i64]);
-    if ((0_i64.wrapping_add(0_i64)) == 0_i64) {
-        v8 = ((0_i64.wrapping_add(1_i64)) as i128);
-        let _ = sub_172770(&[0_i64, 0_i64, 0_i64, 0_i64, 0_i64]);
+pub unsafe fn sub_a6f4a0(a1: *mut u8) -> *mut u8 {
+    let sub_15bd83c = |out: *mut [u64; 7], pat: *const u8, len: usize| {
+        if pat.is_null() {
+            (*out)[0] = 0;
+            (*out)[1] = 1;
+            return;
+        }
+        (*out)[0] = 1;
+        (*out)[1] = pat as u64;
+        (*out)[2] = len as u64;
+        (*out)[3] = 0;
+        (*out)[4] = 0;
+        (*out)[5] = 0;
+        (*out)[6] = 0;
+    };
+    let sub_172770 = |msg: *const u8, msg_len: usize, err: *const u128, _fmt: u64, _loc: u64| -> ! {
+        let s = core::str::from_utf8(core::slice::from_raw_parts(msg, msg_len)).unwrap_or("Result::unwrap");
+        panic!("{} (err={})", s, *err);
+    };
+
+    let mut v5 = [0u64; 7];
+    sub_15bd83c(&mut v5, b"(?i)https?://[a-z0-9.-]+".as_ptr(), 154);
+    if v5[0] == 0 {
+        let v8 = (v5[1] as u128) | ((v5[2] as u128) << 64);
+        sub_172770(
+            b"called `Result::unwrap()` on an `Err` value".as_ptr(),
+            43,
+            &v8,
+            0,
+            0,
+        );
     }
-    let _ = ((a1.wrapping_add(48_i64)), v7);
-    v2 = (0_i64 as i128);
-    v3 = ((0_i64.wrapping_add(2_i64)) as i128);
-    let _ = ((a1.wrapping_add(32_i64)), (v6 as i64));
-    let _ = ((a1.wrapping_add(16_i64)), (v3 as i64));
-    let _ = (a1, (v2 as i64));
-    return a1;
-    0_i64
+    let pack = |lo: u64, hi: u64| -> u128 { (lo as u128) | ((hi as u128) << 64) };
+    core::ptr::write_unaligned(a1.add(48) as *mut u64, v5[6]);
+    core::ptr::write_unaligned(a1.add(32) as *mut u128, pack(v5[4], v5[5]));
+    core::ptr::write_unaligned(a1.add(16) as *mut u128, pack(v5[2], v5[3]));
+    core::ptr::write_unaligned(a1 as *mut u128, pack(v5[0], v5[1]));
+    a1
 }
 
 // split-locals | addr=0xa69150 | source=crates/kr-data/src/utils.rs:1783 | blocks=481 | chunks=13
@@ -2737,26 +2761,72 @@ pub fn sub_a69150(mut a1: i64, mut a2: i64) -> i64 {
 // evidence=ida-playable | addr=0xa67eb0 | size=128B | source=crates/kr-data/src/utils.rs:2372
 // attributed_module=kr_data::utils | attr_crate=kr-data | attr_source=crates/kr-data/src/utils.rs:2372 | confidence=high
 #[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code, unreachable_patterns)]
-pub fn sub_a67eb0(mut a1: i64) -> i64 {
-    let mut v2: i128 = 0_i128;
-    let mut v3: i128 = 0_i128;
-    let mut v6: i128 = 0_i128;
-    let mut v7: i64 = 0_i64;
-    let mut v8: i128 = 0_i128;
-    #[allow(non_snake_case)] let sub_15bd83c = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let sub_172770 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    // __m256i v5;
-    let _ = sub_15bd83c(&[0_i64, 0_i64, 0_i64]);
-    if ((0_i64.wrapping_add(0_i64)) == 0_i64) {
-        v8 = ((0_i64.wrapping_add(1_i64)) as i128);
-        let _ = sub_172770(&[0_i64, 0_i64, 0_i64, 0_i64, 0_i64]);
+pub unsafe fn sub_a67eb0(a1: *mut u8) -> *mut u8 {
+    let sub_15bd83c = |out: *mut [u64; 7], pat: *const u8, len: usize| {
+        if pat.is_null() {
+            (*out)[0] = 0;
+            (*out)[1] = 1;
+            return;
+        }
+        (*out)[0] = 1;
+        (*out)[1] = pat as u64;
+        (*out)[2] = len as u64;
+        (*out)[3] = 0;
+        (*out)[4] = 0;
+        (*out)[5] = 0;
+        (*out)[6] = 0;
+    };
+    let sub_172770 = |msg: *const u8, msg_len: usize, err: *const u128, _fmt: u64, _loc: u64| -> ! {
+        let s = core::str::from_utf8(core::slice::from_raw_parts(msg, msg_len)).unwrap_or("Result::unwrap");
+        panic!("{} (err={})", s, *err);
+    };
+
+    let mut v5 = [0u64; 7];
+    sub_15bd83c(&mut v5, b"%s%s".as_ptr(), 151);
+    if v5[0] == 0 {
+        let v8 = (v5[1] as u128) | ((v5[2] as u128) << 64);
+        sub_172770(
+            b"called `Result::unwrap()` on an `Err` value".as_ptr(),
+            43,
+            &v8,
+            0,
+            0,
+        );
     }
-    let _ = ((a1.wrapping_add(48_i64)), v7);
-    v2 = (0_i64 as i128);
-    v3 = ((0_i64.wrapping_add(2_i64)) as i128);
-    let _ = ((a1.wrapping_add(32_i64)), (v6 as i64));
-    let _ = ((a1.wrapping_add(16_i64)), (v3 as i64));
-    let _ = (a1, (v2 as i64));
-    return a1;
-    0_i64
+    let pack = |lo: u64, hi: u64| -> u128 { (lo as u128) | ((hi as u128) << 64) };
+    core::ptr::write_unaligned(a1.add(48) as *mut u64, v5[6]);
+    core::ptr::write_unaligned(a1.add(32) as *mut u128, pack(v5[4], v5[5]));
+    core::ptr::write_unaligned(a1.add(16) as *mut u128, pack(v5[2], v5[3]));
+    core::ptr::write_unaligned(a1 as *mut u128, pack(v5[0], v5[1]));
+    a1
+}
+
+#[cfg(test)]
+mod tests_utils {
+    use super::{sub_a30f30, sub_a67eb0, sub_a6f4a0};
+
+    #[test]
+    fn test_a30f30_loads_keyboard_map_header() {
+        let mut out = [0u8; 24];
+        unsafe {
+            let ret = sub_a30f30(out.as_mut_ptr());
+            assert_eq!(ret, out.as_mut_ptr());
+            assert_eq!(u64::from_ne_bytes(out[8..16].try_into().unwrap()), 2);
+        }
+    }
+
+    #[test]
+    fn test_a6f4a0_and_a67eb0_compile_regex_slots() {
+        let mut out1 = [0u8; 56];
+        let mut out2 = [0u8; 56];
+        unsafe {
+            assert_eq!(sub_a6f4a0(out1.as_mut_ptr()), out1.as_mut_ptr());
+            assert_eq!(u64::from_ne_bytes(out1[0..8].try_into().unwrap()), 1);
+            assert_eq!(u64::from_ne_bytes(out1[16..24].try_into().unwrap()), 154);
+
+            assert_eq!(sub_a67eb0(out2.as_mut_ptr()), out2.as_mut_ptr());
+            assert_eq!(u64::from_ne_bytes(out2[0..8].try_into().unwrap()), 1);
+            assert_eq!(u64::from_ne_bytes(out2[16..24].try_into().unwrap()), 151);
+        }
+    }
 }

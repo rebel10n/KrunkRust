@@ -1451,15 +1451,51 @@ pub fn sub_5b25a0(mut a1: i64, mut a2: i64, mut a3: i64, mut a4: i64) -> i64 {
 // evidence=ida-playable | addr=0x5b0370 | size=30B | source=crates/kr-app/src/play/vdec/linux.rs:?
 #[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
 pub fn sub_5b0370(mut a1: u64) -> i64 {
-    let mut result: i64 = 0_i64;
-    #[allow(non_snake_case)] let malloc = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let sub_16c986 = |_a: &[i64]| -> i64 { panic!("allocation failed") };
-    result = malloc(&[(a1 as i64)]);
-    if (result == 0_i64) {
-        let _ = sub_16c986(&[8_i64, (a1 as i64)]);
+    #[allow(non_snake_case)]
+    let malloc = |size: u64| -> i64 {
+        let len = size as usize;
+        if len == 0 {
+            return std::ptr::NonNull::<u8>::dangling().as_ptr() as usize as i64;
+        }
+        let Ok(layout) = std::alloc::Layout::from_size_align(len, 8) else {
+            return 0_i64;
+        };
+        let ptr = unsafe { std::alloc::alloc(layout) };
+        ptr as usize as i64
+    };
+    #[allow(non_snake_case)]
+    let sub_16c986 = |align: i64, size: u64| -> ! {
+        panic!("allocation failed: align={} size={}", align, size);
+    };
+    let result = malloc(a1);
+    if result == 0_i64 {
+        sub_16c986(8_i64, a1);
     }
-    return result;
-    0_i64
+    result
+}
+
+#[cfg(test)]
+mod vdec_linux_lifted_tests {
+    use super::*;
+
+    #[test]
+    fn test_0x5b0370_alloc_nonzero_and_dealloc() {
+        let ptr = sub_5b0370(64);
+        assert_ne!(ptr, 0);
+        unsafe {
+            let p = ptr as usize as *mut u8;
+            std::ptr::write_bytes(p, 0xA5, 64);
+            assert_eq!(*p.add(63), 0xA5);
+            let layout = std::alloc::Layout::from_size_align(64, 8).unwrap();
+            std::alloc::dealloc(p, layout);
+        }
+    }
+
+    #[test]
+    fn test_0x5b0370_alloc_zero_returns_non_null() {
+        let ptr = sub_5b0370(0);
+        assert_ne!(ptr, 0);
+    }
 }
 
 // evidence=ida-playable | addr=0x5b0390 | size=127B | source=crates/kr-app/src/play/vdec/linux.rs:?

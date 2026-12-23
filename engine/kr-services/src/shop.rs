@@ -5870,11 +5870,9 @@ pub fn sub_d2e94c(mut a1: i64, mut a2: i64, mut a3: i64) -> i64 {
 }
 
 // evidence=ida-playable | addr=0xd2e98e | size=5B | source=crates/kr-services/src/shop.rs:?
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
-pub fn sub_d2e98e() -> i64 {
-    #[allow(non_snake_case)] let sub_d2ef4a = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    return sub_d2ef4a(&[]);
-    0_i64
+#[allow(unused_variables, unused_assignments, unused_mut, unused_parens, dead_code)]
+pub fn sub_d2e98e(mut a1: i64) -> i64 {
+    sub_d2ef4a(a1)
 }
 
 // evidence=ida-playable | addr=0xd2eedf | size=107B | source=crates/kr-services/src/shop.rs:?
@@ -5972,29 +5970,26 @@ pub fn sub_d30f0d(mut a1: i64, mut a2: i64, mut a3: i64) -> i64 {
 }
 
 // evidence=ida-playable | addr=0xd30f45 | size=5B | source=crates/kr-services/src/shop.rs:?
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
-pub fn sub_d30f45() -> i64 {
-    #[allow(non_snake_case)] let sub_d314b9 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    return sub_d314b9(&[]);
-    0_i64
+#[allow(unused_variables, unused_assignments, unused_mut, unused_parens, dead_code)]
+pub fn sub_d30f45(mut a1: i64) -> i64 {
+    sub_d314b9(a1)
 }
 
 // evidence=ida-playable | addr=0xd314b9 | size=29B | source=crates/kr-services/src/shop.rs:?
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
+#[allow(unused_variables, unused_assignments, unused_mut, unused_parens, dead_code)]
 pub fn sub_d314b9(mut a1: i64) -> i64 {
-    #[allow(non_snake_case)] let sub_3f795d = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let sub_d30eee = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    let _ = sub_3f795d(&[a1, (a1.wrapping_add(1_i64))]);
-    return sub_d30eee(&[(a1.wrapping_add(3_i64))]);
-    0_i64
+    use crate::dealloc_bytes_raw as sub_3f795d;
+    unsafe {
+        let base = a1 as *const i64;
+        sub_3f795d(base.read_unaligned(), base.add(1).read_unaligned());
+        sub_d30eee(base.add(3) as i64)
+    }
 }
 
 // evidence=ida-playable | addr=0xd314d6 | size=5B | source=crates/kr-services/src/shop.rs:?
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
-pub fn sub_d314d6() -> i64 {
-    #[allow(non_snake_case)] let sub_d31b32 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    return sub_d31b32(&[]);
-    0_i64
+#[allow(unused_variables, unused_assignments, unused_mut, unused_parens, dead_code)]
+pub fn sub_d314d6(mut a1: i64) -> i64 {
+    sub_d31b32(a1)
 }
 
 // evidence=ida-playable | addr=0xd31ae2 | size=80B | source=crates/kr-services/src/shop.rs:?
@@ -6058,12 +6053,41 @@ pub fn sub_d31b68(mut a1: i64, mut a2: i64) -> i64 {
 
 #[cfg(test)]
 mod lifted_shop_tests {
-    use super::sub_d31b68;
+    use super::{sub_d2e98e, sub_d30f45, sub_d314b9, sub_d314d6, sub_d31b68, sub_f15ba5};
 
     #[test]
     fn test_d31b68_copies_three_owords_and_forwards() {
         let buf: [u128; 4] = [0x11, 0x22, 0x33, 0x44];
         let _res = sub_d31b68(buf.as_ptr() as i64, 0);
+    }
+
+    #[test]
+    fn test_d2e98e_thunk_forwards_to_d2ef4a() {
+        let _res = sub_d2e98e(0);
+    }
+
+    #[test]
+    fn test_d30f45_and_d314b9_dealloc_and_forward() {
+        let layout = std::alloc::Layout::from_size_align(16, 1).unwrap();
+        let ptr = unsafe { std::alloc::alloc(layout) };
+        assert!(!ptr.is_null());
+        let data: [i64; 16] = [16, ptr as i64, 8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+        let _res = sub_d314b9(data.as_ptr() as i64);
+
+        let ptr2 = unsafe { std::alloc::alloc(layout) };
+        assert!(!ptr2.is_null());
+        let data2: [i64; 16] = [16, ptr2 as i64, 8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+        let _res2 = sub_d30f45(data2.as_ptr() as i64);
+    }
+
+    #[test]
+    fn test_d314d6_thunk_forwards_to_d31b32() {
+        let _res = sub_d314d6(0);
+    }
+
+    #[test]
+    fn test_f15ba5_thunk_forwards_to_f1663d() {
+        let _res = sub_f15ba5(0);
     }
 }
 
@@ -6120,11 +6144,9 @@ pub fn sub_f15b88(mut a1: i64) -> i64 {
 }
 
 // evidence=ida-playable | addr=0xf15ba5 | size=5B | source=crates/kr-services/src/shop.rs:?
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
-pub fn sub_f15ba5() -> i64 {
-    #[allow(non_snake_case)] let sub_f1663d = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    return sub_f1663d(&[]);
-    0_i64
+#[allow(unused_variables, unused_assignments, unused_mut, unused_parens, dead_code)]
+pub fn sub_f15ba5(mut a1: i64) -> i64 {
+    sub_f1663d(a1)
 }
 
 // evidence=ida-playable | addr=0xf16208 | size=186B | source=crates/kr-services/src/shop.rs:?

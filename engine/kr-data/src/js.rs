@@ -7,110 +7,80 @@
 // evidence=ida-playable | addr=0xa07fc0 | size=189B | source=crates/kr-data/src/js.rs:74
 // attributed_module=kr_data::js | attr_crate=kr-data | attr_source=crates/kr-data/src/js.rs:74 | confidence=high
 #[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code, unreachable_patterns)]
-pub fn sub_a07fc0(mut a1: i64, mut a2: i64, mut a3: u64, mut a4: u64, mut a5: u64) -> i64 {
-    let mut result: i64 = 0_i64;
-    let mut size: u64 = 0_u64;
-    let mut v10: i64 = 0_i64;
-    let mut v11: u64 = 0_u64;
-    let mut v12: i64 = 0_i64;
-    let mut v13: i64 = 0_i64;
-    let mut v14: i64 = 0_i64;
-    let mut v15: i64 = 0_i64;
-    let mut v16: i64 = 0_i64;
-    let mut v17: i64 = 0_i64;
-    let mut v18: i64 = 0_i64;
-    let mut v19: i64 = 0_i64;
-    let mut v20: i64 = 0_i64;
-    let mut v21: i64 = 0_i64;
-    let mut v22: i64 = 0_i64;
-    let mut v7: i64 = 0_i64;
-    let mut v8: i64 = 0_i64;
-    let mut v9: i64 = 0_i64;
-    #[allow(non_snake_case)] let malloc = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let memcpy = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let sub_16c973 = |_a: &[i64]| -> i64 { panic!("allocation failed") };
-    #[allow(non_snake_case)] let sub_16c9a0 = |_a: &[i64]| -> i64 { panic!("capacity overflow") };
-    #[allow(non_snake_case)] let sub_172550 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let sub_34ea90 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let sub_a08080 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    let mut _pc: usize = 0;
-    let mut _steps: u32 = 0;
-    'cfg: loop {
-        _steps = _steps.wrapping_add(1);
-        if _steps > 100_000 { break 'cfg; }
-        match _pc {
-            0 => {
-                _pc = if (((a5 as i64) < (a4 as i64)) || ((a5 as i64) > (a3 as i64))) { 1 } else { 2 };
+pub unsafe fn sub_a07fc0(a1: *mut usize, a2: *const u8, a3: usize, a4: usize, a5: usize) -> *mut core::ffi::c_void {
+    extern "C" {
+        fn malloc(size: usize) -> *mut core::ffi::c_void;
+        fn memcpy(
+            dst: *mut core::ffi::c_void,
+            src: *const core::ffi::c_void,
+            n: usize,
+        ) -> *mut core::ffi::c_void;
+    }
+
+    let sub_172550 = |start: usize, end: usize, len: usize, _loc: u64| -> ! {
+        panic!("slice index {}..{} out of range for len {}", start, end, len);
+    };
+    let sub_34ea90 = |out: *mut [usize; 3], ptr: *const u8, len: usize| -> usize {
+        let bytes = core::slice::from_raw_parts(ptr, len);
+        match core::str::from_utf8(bytes) {
+            Ok(s) => {
+                (*out)[0] = 0;
+                (*out)[1] = s.as_ptr() as usize;
+                (*out)[2] = s.len();
+                s.as_ptr() as usize
             }
-            1 => {
-                let _ = sub_172550(&[0_i64, 0_i64, (a3 as i64), 0_i64]);
-                _pc = 2;
+            Err(_) => {
+                (*out)[0] = 1;
+                (*out)[1] = 1;
+                (*out)[2] = 0;
+                0
             }
-            2 => {
-                result = sub_34ea90(&[0_i64, (0_i64.wrapping_add(a2)), (0_i64.wrapping_sub((a4 as i64)))]);
-                v10 = 0_i64;
-                v11 = ((size as i64) as u64);
-                _pc = if ((v21.wrapping_add(0_i64)) == 0_i64) { 3 } else { 4 };
-            }
-            3 => {
-                v10 = (size as i64);
-                _pc = 4;
-            }
-            4 => {
-                v12 = (0_i64.wrapping_add(1_i64));
-                v13 = v22;
-                _pc = if ((v21.wrapping_add(0_i64)) != 0_i64) { 5 } else { 6 };
-            }
-            5 => {
-                v13 = (0_i64.wrapping_add(1_i64));
-                _pc = 6;
-            }
-            6 => {
-                _pc = if (v10 < 0_i64) { 7 } else { 8 };
-            }
-            7 => {
-                let _ = sub_16c9a0(&[0_i64, 0_i64, 0_i64]);
-                _pc = 8;
-            }
-            8 => {
-                _pc = if (v10 == 0_i64) { 9 } else { 11 };
-            }
-            9 => {
-                v11 = (0_i64 as u64);
-                _pc = 13;
-            }
-            10 => {
-                _pc = 11;
-            }
-            11 => {
-                v14 = malloc(&[0_i64]);
-                _pc = if (v14 != 0_i64) { 12 } else { 15 };
-            }
-            12 => {
-                v12 = v14;
-                result = memcpy(&[0_i64, 0_i64, 0_i64]);
-                _pc = 13;
-            }
-            13 => {
-                let _ = (a1, (v11 as i64));
-                let _ = ((a1.wrapping_add(1_i64)), v12);
-                let _ = ((a1.wrapping_add(2_i64)), (v11 as i64));
-                return result;
-            }
-            14 => {
-                _pc = 15;
-            }
-            15 => {
-                let _ = sub_16c973(&[0_i64, 0_i64]);
-                return sub_a08080(&[0_i64, 0_i64, 0_i64, 0_i64, 0_i64, 0_i64]);
-            }
-            16 => {
-                break 'cfg;
-            }
-            _ => break 'cfg,
+        }
+    };
+    let sub_16c9a0 = || -> ! {
+        panic!("capacity overflow");
+    };
+    let sub_16c973 = |align: usize, size: usize| -> ! {
+        panic!("allocation failed (align={}, size={})", align, size);
+    };
+    let sub_a08080 = |_a: usize, _b: usize, _c: usize, _d: usize, _e: usize, _f: usize| -> ! {
+        panic!("out of memory");
+    };
+
+    if a5 < a4 || a5 > a3 {
+        sub_172550(a4, a5, a3, 0);
+    }
+    let mut v21: [usize; 3] = [0; 3];
+    let mut result = sub_34ea90(&mut v21, a2.add(a4), a5 - a4) as *mut core::ffi::c_void;
+    let mut v10: isize = 0;
+    let mut v11: usize = v21[2];
+    if (v21[0] as u8) == 0 {
+        v10 = v21[2] as isize;
+    }
+    let mut v12: *mut u8 = 1 as *mut u8;
+    let mut v13: *const u8 = v21[1] as *const u8;
+    if (v21[0] as u8) != 0 {
+        v13 = 1 as *const u8;
+    }
+    if v10 < 0 {
+        sub_16c9a0();
+    }
+    if v10 == 0 {
+        v11 = 0;
+    } else {
+        let v14 = malloc(v10 as usize) as *mut u8;
+        if !v14.is_null() {
+            v12 = v14;
+            result = memcpy(v14 as *mut _, v13 as *const _, v10 as usize);
+        } else {
+            sub_16c973(1, v11);
+            sub_a08080(0, 0, 0, 0, 0, 0);
         }
     }
-    0_i64
+    *a1 = v11;
+    *a1.add(1) = v12 as usize;
+    *a1.add(2) = v11;
+    result
 }
 
 // split-locals | addr=0xa07480 | source=crates/kr-data/src/js.rs:91 | blocks=266 | chunks=7
@@ -8731,10 +8701,31 @@ pub unsafe fn sub_a53c60(a1: *mut u8, a2: f64) -> usize {
 
 #[cfg(test)]
 mod tests_js {
-    use super::{sub_a07f50, sub_a53c60};
+    use super::{sub_a07f50, sub_a07fc0, sub_a53c60};
 
     extern "C" {
         fn free(ptr: *mut core::ffi::c_void);
+    }
+
+    #[test]
+    fn test_a07fc0_slices_valid_utf8() {
+        let input = b"hello krunker";
+        let mut out = [0usize; 3]; // [cap, ptr, len]
+        unsafe {
+            sub_a07fc0(out.as_mut_ptr(), input.as_ptr(), input.len(), 6, 13);
+            assert_eq!(out[2], 7);
+            assert_eq!(out[0], 7);
+            let s = core::slice::from_raw_parts(out[1] as *const u8, out[2]);
+            assert_eq!(s, b"krunker");
+            free(out[1] as *mut core::ffi::c_void);
+
+            // Empty slice writes len=0, cap=0, non-null dangling ptr=1
+            let mut empty = [0usize; 3];
+            sub_a07fc0(empty.as_mut_ptr(), input.as_ptr(), input.len(), 3, 3);
+            assert_eq!(empty[0], 0);
+            assert_eq!(empty[1], 1);
+            assert_eq!(empty[2], 0);
+        }
     }
 
     #[test]

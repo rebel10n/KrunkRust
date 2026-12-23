@@ -2457,6 +2457,7 @@ pub fn sub_6f6630(mut a1: u64, mut a2: i64, mut a3: i64, mut a4: i64, mut a5: u6
     }
 }
 
+
 // split-locals | addr=0x8d8ca0 | source=crates/kr-app/src/play/ioui.rs:1026 | blocks=1108 | chunks=28
 #[allow(dead_code)]
 struct Locals8D8CA0 {
@@ -8520,6 +8521,7 @@ pub fn sub_8d8ca0(mut a1: u64, mut a2: i64, mut a3: u64, mut j: i64, mut i: u64,
     }
 }
 
+
 // split-locals | addr=0x6f5f40 | source=crates/kr-app/src/play/ioui.rs:1168 | blocks=97 | chunks=3
 #[allow(dead_code)]
 struct Locals6F5F40 {
@@ -9114,6 +9116,7 @@ pub fn sub_6f5f40(mut a1: u64, mut a2: i8) {
         }
     }
 }
+
 
 // split-locals | addr=0x639980 | source=crates/kr-app/src/play/ioui.rs:1397 | blocks=298 | chunks=8
 #[allow(dead_code)]
@@ -11623,6 +11626,7 @@ pub fn sub_639980(mut a1: i64) {
     }
 }
 
+
 // evidence=ida-playable | addr=0x63d5a0 | size=380B | source=crates/kr-app/src/play/ioui.rs:1411
 // attributed_module=kr_app::play::ioui | attr_crate=kr-app | attr_source=crates/kr-app/src/play/ioui.rs:1411 | confidence=high
 #[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
@@ -12726,6 +12730,7 @@ pub fn sub_62dbb0(mut a1: i64, mut a2: i64, mut a3: i64, mut a4: i64, mut a5: i6
         }
     }
 }
+
 
 // evidence=ida-playable | addr=0x659660 | size=995B | source=crates/kr-app/src/play/ioui.rs:1838
 #[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
@@ -30210,6 +30215,7 @@ pub fn sub_65fec0(mut ptr: i64) {
     }
 }
 
+
 // split-locals | addr=0x6613c0 | source=crates/kr-app/src/play/ioui.rs:2154 | blocks=324 | chunks=9
 #[allow(dead_code)]
 struct Locals6613C0 {
@@ -31705,6 +31711,7 @@ pub fn sub_6613c0(mut ptr: i64) {
         }
     }
 }
+
 
 // evidence=ida-playable | addr=0x638650 | size=235B | source=crates/kr-app/src/play/ioui.rs:2275
 // attributed_module=kr_app::play::ioui | attr_crate=kr-app | attr_source=crates/kr-app/src/play/ioui.rs:2275 | confidence=high
@@ -34752,6 +34759,7 @@ pub fn sub_8063d0(mut a1: i64, mut a2: u64, mut a3: f64, mut a4: i128, mut a5: i
         }
     }
 }
+
 
 // evidence=ida-playable | addr=0x6d1be0 | size=819B | source=crates/kr-app/src/play/ioui.rs:2645
 // attributed_module=kr_app::play::ioui | attr_crate=kr-app | attr_source=crates/kr-app/src/play/ioui.rs:2645 | confidence=high
@@ -59884,6 +59892,7 @@ pub fn sub_827530(mut a1: i64, mut a2: i64, mut a3: i64, mut a4: i64) {
     }
 }
 
+
 // split-locals | addr=0x8277e0 | source=crates/kr-app/src/play/ioui.rs:4210 | blocks=374 | chunks=10
 #[allow(dead_code)]
 struct Locals8277E0 {
@@ -68901,6 +68910,7 @@ pub fn sub_80a010(mut a1: i64, mut a2: i128, mut a3: f64) {
     }
 }
 
+
 // evidence=ida-playable | addr=0x82cdb0 | size=177B | source=crates/kr-app/src/play/ioui.rs:4750
 // attributed_module=kr_app::play::ioui | attr_crate=kr-app | attr_source=crates/kr-app/src/play/ioui.rs:4750 | confidence=high
 #[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
@@ -71029,81 +71039,43 @@ pub fn sub_833860(mut a1: i64, mut a2: i64, mut a3: i64, mut a4: i64, mut a5: i6
     }
 }
 
+
 // evidence=ida-playable | addr=0x63d720 | size=139B | source=crates/kr-app/src/play/ioui.rs:?
 #[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
 pub fn sub_63d720(mut a1: i64, mut a2: i64) -> i64 {
-    let mut result: i64 = 0_i64;
-    let mut v10: i64 = 0_i64;
-    let mut v3: i64 = 0_i64;
-    let mut v4: i64 = 0_i64;
-    let mut v5: i64 = 0_i64;
-    let mut v6: i64 = 0_i64;
-    let mut v7: i32 = 0_i32;
-    let mut v8: i32 = 0_i32;
-    let mut v9: i32 = 0_i32;
-    let mut _pc: usize = 0;
-    let mut _steps: u32 = 0;
-    'cfg: loop {
-        _steps = _steps.wrapping_add(1);
-        if _steps > 100_000 { break 'cfg; }
-        match _pc {
-            0 => {
-                result = (a1.wrapping_add(a2));
-                v3 = (a1.wrapping_add(1_i64));
-                v4 = 4_i64;
-                v5 = a1;
-                _pc = 1;
-            }
-            1 => {
-                v7 = (v5 as i32);
-                v8 = ((v5.wrapping_add(1_i64)) as i32);
-                v5 = v3;
-                v9 = (((v8 as i64) ^ (((v8 as i64).wrapping_shr((31_i64 as u32))).wrapping_shr((1_i64 as u32)))) as i32);
-                _pc = if ((v9 as i64) < ((v7 as i64) ^ (((v7 as i64).wrapping_shr((31_i64 as u32))).wrapping_shr((1_i64 as u32))))) { 2 } else { 9 };
-            }
-            2 => {
-                v10 = v4;
-                _pc = 3;
-            }
-            3 => {
-                let _ = ((a1.wrapping_add(v10)), (v7 as i64));
-                _pc = if (v10 == 4_i64) { 4 } else { 6 };
-            }
-            4 => {
-                v6 = a1;
-                _pc = 8;
-            }
-            5 => {
-                _pc = 6;
-            }
-            6 => {
-                v7 = ((a1.wrapping_add((v10.wrapping_sub(8_i64)))) as i32);
-                v10 = (v10 as i64).wrapping_sub(4_i64);
-                _pc = if ((v9 as i64) < ((v7 as i64) ^ (((v7 as i64).wrapping_shr((31_i64 as u32))).wrapping_shr((1_i64 as u32))))) { 3 } else { 7 };
-            }
-            7 => {
-                v6 = (a1.wrapping_add(v10));
-                _pc = 8;
-            }
-            8 => {
-                let _ = (v6, (v8 as i64));
-                _pc = 9;
-            }
-            9 => {
-                v3 = (v5.wrapping_add(1_i64));
-                v4 = (v4 as i64).wrapping_add(4_i64);
-                _pc = if ((v5.wrapping_add(1_i64)) != result) { 1 } else { 10 };
-            }
-            10 => {
-                return result;
-            }
-            11 => {
-                break 'cfg;
-            }
-            _ => break 'cfg,
-        }
+    if a1 == 0 || a2 <= 1 {
+        return a1.wrapping_add(a2.saturating_mul(4));
     }
-    0_i64
+    let base = a1 as usize as *mut i32;
+    let len = a2 as usize;
+    unsafe {
+        let result = base.add(len);
+        let mut i: usize = 1;
+        while i < len {
+            let mut v7 = *base.add(i - 1);
+            let v8 = *base.add(i);
+            let v9 = v8 ^ (((v8 >> 31) as u32) >> 1) as i32;
+            if v9 < (v7 ^ (((v7 >> 31) as u32) >> 1) as i32) {
+                let mut byte_off: usize = i * 4;
+                let dst = loop {
+                    let slot = (base as *mut u8).add(byte_off) as *mut i32;
+                    *slot = v7;
+                    if byte_off == 4 {
+                        break base;
+                    }
+                    let prev = (base as *const u8).add(byte_off - 8) as *const i32;
+                    v7 = *prev;
+                    byte_off -= 4;
+                    if !(v9 < (v7 ^ (((v7 >> 31) as u32) >> 1) as i32)) {
+                        break (base as *mut u8).add(byte_off) as *mut i32;
+                    }
+                };
+                *dst = v8;
+            }
+            i += 1;
+        }
+        result as usize as i64
+    }
 }
 
 // evidence=ida-playable | addr=0x6b9aa0 | size=542B | source=crates/kr-app/src/play/ioui.rs:?
@@ -71675,12 +71647,9 @@ pub fn sub_6b9cc0(mut a1: i64, mut a2: i64, mut a3: i64, mut a4: i64, mut a5: i6
 // evidence=ida-playable | addr=0x6ba070 | size=34B | source=crates/kr-app/src/play/ioui.rs:?
 #[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
 pub fn sub_6ba070(mut a1: i64, mut a2: i64) -> i64 {
-    #[allow(non_snake_case)] let sub_6ba0a0 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let sub_6e1b50 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    let _ = sub_6ba0a0(&[a1]);
-    let _ = sub_6e1b50(&[a2]);
-    return a1;
-    0_i64
+    let _ = sub_6ba0a0(a1, 0_i64, 0_i64, 0_u32);
+    sub_6e1b50(a2);
+    a1
 }
 
 // evidence=ida-playable | addr=0x6be820 | size=430B | source=crates/kr-app/src/play/ioui.rs:?
@@ -71926,12 +71895,9 @@ pub fn sub_6be9d0(mut a1: i64, mut a2: i64) -> i64 {
 // evidence=ida-playable | addr=0x6bedc0 | size=34B | source=crates/kr-app/src/play/ioui.rs:?
 #[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
 pub fn sub_6bedc0(mut a1: i64, mut a2: i64) -> i64 {
-    #[allow(non_snake_case)] let sub_6bedf0 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let sub_6cc8a0 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    let _ = sub_6bedf0(&[a1]);
-    let _ = sub_6cc8a0(&[a2]);
-    return a1;
-    0_i64
+    let _ = sub_6bedf0(a1, 0_i64, 0_i64, 0_u32);
+    sub_6cc8a0(a2);
+    a1
 }
 
 // evidence=ida-playable | addr=0x6caaf0 | size=46B | source=crates/kr-app/src/play/ioui.rs:?
@@ -72496,6 +72462,7 @@ pub fn sub_6cae90(mut a1: i64, mut a2: i64, mut a3: i64) {
         }
     }
 }
+
 
 // evidence=ida-playable | addr=0x6cb310 | size=46B | source=crates/kr-app/src/play/ioui.rs:?
 #[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
@@ -73170,12 +73137,9 @@ pub fn sub_6cc280(mut a1: i64) {
 // evidence=ida-playable | addr=0x6cc2e0 | size=34B | source=crates/kr-app/src/play/ioui.rs:?
 #[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
 pub fn sub_6cc2e0(mut a1: i64, mut a2: i64) -> i64 {
-    #[allow(non_snake_case)] let sub_6cc280 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let sub_6cc310 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    let _ = sub_6cc310(&[a1]);
-    let _ = sub_6cc280(&[a2]);
-    return a1;
-    0_i64
+    let _ = sub_6cc310(a1, 0_i64, 0_i64, 0_u32);
+    sub_6cc280(a2);
+    a1
 }
 
 // evidence=ida-playable | addr=0x6cc8a0 | size=87B | source=crates/kr-app/src/play/ioui.rs:?
@@ -73259,12 +73223,9 @@ pub fn sub_6cc8a0(mut a1: i64) {
 // evidence=ida-playable | addr=0x6cc900 | size=34B | source=crates/kr-app/src/play/ioui.rs:?
 #[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
 pub fn sub_6cc900(mut a1: i64, mut a2: i64) -> i64 {
-    #[allow(non_snake_case)] let sub_6cc8a0 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let sub_6cc930 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    let _ = sub_6cc930(&[a1]);
-    let _ = sub_6cc8a0(&[a2]);
-    return a1;
-    0_i64
+    let _ = sub_6cc930(a1, 0_i64, 0_i64, 0_u32);
+    sub_6cc8a0(a2);
+    a1
 }
 
 // evidence=ida-playable | addr=0x6cce50 | size=46B | source=crates/kr-app/src/play/ioui.rs:?
@@ -73656,12 +73617,9 @@ pub fn sub_6cdad0(mut a1: i64, mut a2: i64) -> i64 {
 // evidence=ida-playable | addr=0x6cdce0 | size=34B | source=crates/kr-app/src/play/ioui.rs:?
 #[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
 pub fn sub_6cdce0(mut a1: i64, mut a2: i64) -> i64 {
-    #[allow(non_snake_case)] let sub_6cc8a0 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let sub_6cdd10 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    let _ = sub_6cdd10(&[a1]);
-    let _ = sub_6cc8a0(&[a2]);
-    return a1;
-    0_i64
+    let _ = sub_6cdd10(a1, 0_i64, 0_i64, 0_u32);
+    sub_6cc8a0(a2);
+    a1
 }
 
 // evidence=ida-playable | addr=0x6ce130 | size=26B | source=crates/kr-app/src/play/ioui.rs:?
@@ -73895,12 +73853,9 @@ pub fn sub_6ce740(mut a1: i64) {
 // evidence=ida-playable | addr=0x6ce7e0 | size=34B | source=crates/kr-app/src/play/ioui.rs:?
 #[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
 pub fn sub_6ce7e0(mut a1: i64, mut a2: i64) -> i64 {
-    #[allow(non_snake_case)] let sub_6ce740 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let sub_6ce810 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    let _ = sub_6ce810(&[a1]);
-    let _ = sub_6ce740(&[a2]);
-    return a1;
-    0_i64
+    let _ = sub_6ce810(a1, 0_i64, 0_i64, 0_u32);
+    sub_6ce740(a2);
+    a1
 }
 
 // evidence=ida-playable | addr=0x6d1bb0 | size=46B | source=crates/kr-app/src/play/ioui.rs:?
@@ -75023,12 +74978,9 @@ pub fn sub_6d2860(mut a1: i64, mut a2: i64, mut a3: i64, mut a4: i64, mut a5: i6
 // evidence=ida-playable | addr=0x6d2c80 | size=34B | source=crates/kr-app/src/play/ioui.rs:?
 #[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
 pub fn sub_6d2c80(mut a1: i64, mut a2: i64) -> i64 {
-    #[allow(non_snake_case)] let sub_6cc8a0 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let sub_6d2cb0 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    let _ = sub_6d2cb0(&[a1]);
-    let _ = sub_6cc8a0(&[a2]);
-    return a1;
-    0_i64
+    let _ = sub_6d2cb0(a1, 0_i64, 0_i64, 0_u32);
+    sub_6cc8a0(a2);
+    a1
 }
 
 // evidence=ida-playable | addr=0x6d31d0 | size=46B | source=crates/kr-app/src/play/ioui.rs:?
@@ -75053,9 +75005,7 @@ pub fn sub_6d31d0(mut a1: i64, mut a2: i64) -> i64 {
 // evidence=ida-playable | addr=0x6d3498 | size=5B | source=crates/kr-app/src/play/ioui.rs:?
 #[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
 pub fn sub_6d3498() -> i64 {
-    #[allow(non_snake_case)] let sub_6d34a0 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    return sub_6d34a0(&[]);
-    0_i64
+    sub_6d34a0(0_i64, 0_i64, 0_i64, 0_u32)
 }
 
 // split-locals | addr=0x6d34a0 | source=crates/kr-app/src/play/ioui.rs:? | blocks=71 | chunks=2
@@ -75684,12 +75634,9 @@ pub fn sub_6d44f0(mut a1: i64) {
 // evidence=ida-playable | addr=0x6d4550 | size=34B | source=crates/kr-app/src/play/ioui.rs:?
 #[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
 pub fn sub_6d4550(mut a1: i64, mut a2: i64) -> i64 {
-    #[allow(non_snake_case)] let sub_6d44f0 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let sub_6d4580 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    let _ = sub_6d4580(&[a1]);
-    let _ = sub_6d44f0(&[a2]);
-    return a1;
-    0_i64
+    let _ = sub_6d4580(a1, 0_i64, 0_i64, 0_u32);
+    sub_6d44f0(a2);
+    a1
 }
 
 // evidence=ida-playable | addr=0x6d4cf0 | size=43B | source=crates/kr-app/src/play/ioui.rs:?
@@ -79289,12 +79236,9 @@ pub fn sub_6e1b50(mut a1: i64) {
 // evidence=ida-playable | addr=0x6e1bd0 | size=34B | source=crates/kr-app/src/play/ioui.rs:?
 #[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
 pub fn sub_6e1bd0(mut a1: i64, mut a2: i64) -> i64 {
-    #[allow(non_snake_case)] let sub_6e1b50 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let sub_6e1c00 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    let _ = sub_6e1c00(&[a1]);
-    let _ = sub_6e1b50(&[a2]);
-    return a1;
-    0_i64
+    let _ = sub_6e1c00(a1, 0_i64, 0_i64, 0_u32);
+    sub_6e1b50(a2);
+    a1
 }
 
 // evidence=ida-playable | addr=0x6e2280 | size=442B | source=crates/kr-app/src/play/ioui.rs:?
@@ -79986,6 +79930,7 @@ pub fn sub_826940(mut a1: i64, mut a2: i64, mut a3: i64, mut a4: f64, mut a5: i1
         }
     }
 }
+
 
 // evidence=ida-playable | addr=0x826d10 | size=672B | source=crates/kr-app/src/play/ioui.rs:?
 #[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
@@ -80773,5 +80718,44 @@ pub fn sub_826fb0(mut a1: i64, mut a2: i64, mut a3: i64, mut a4: i64, mut a5: f6
             Some(n) => _pc = n,
             None => break 'cfg,
         }
+    }
+}
+
+
+#[cfg(test)]
+mod ioui_lifted_tests {
+    use super::*;
+
+    #[test]
+    fn test_0x63d720_sorts_i32_float_bit_order() {
+        let input: [f32; 7] = [3.5, -1.0, 0.0, -10.25, 1.0, 2.0, -0.5];
+        let mut bits: Vec<i32> = input.iter().map(|v| v.to_bits() as i32).collect();
+        let end_ptr = sub_63d720(bits.as_mut_ptr() as usize as i64, bits.len() as i64);
+        assert_eq!(end_ptr, unsafe { bits.as_mut_ptr().add(bits.len()) } as usize as i64);
+        let got: Vec<f32> = bits.iter().map(|&b| f32::from_bits(b as u32)).collect();
+        assert_eq!(got, vec![-10.25, -1.0, -0.5, 0.0, 1.0, 2.0, 3.5]);
+    }
+
+    #[test]
+    fn test_0x63d720_handles_empty_single_and_duplicates() {
+        let mut single = [42_i32];
+        let end = sub_63d720(single.as_mut_ptr() as usize as i64, 1);
+        assert_eq!(end, unsafe { single.as_mut_ptr().add(1) } as usize as i64);
+        assert_eq!(single, [42_i32]);
+
+        let mut dup: Vec<i32> = [2.0_f32, -2.0, 2.0, 0.0, -2.0]
+            .iter()
+            .map(|v| v.to_bits() as i32)
+            .collect();
+        let _ = sub_63d720(dup.as_mut_ptr() as usize as i64, dup.len() as i64);
+        let got: Vec<f32> = dup.iter().map(|&b| f32::from_bits(b as u32)).collect();
+        assert_eq!(got, vec![-2.0, -2.0, 0.0, 2.0, 2.0]);
+    }
+
+    #[test]
+    fn test_0x63d720_reverse_sorted_positive_ints() {
+        let mut vals = [9_i32, 7, 5, 3, 1, 0];
+        let _ = sub_63d720(vals.as_mut_ptr() as usize as i64, vals.len() as i64);
+        assert_eq!(vals, [0, 1, 3, 5, 7, 9]);
     }
 }
