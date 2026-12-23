@@ -1,10 +1,7 @@
 name: Fidelity gate
 
+# Automatic push/PR CI runs on holywisp-ci (https://ci.eli.gift, lint,build,test,cross:all).
 on:
-  push:
-    branches: [main]
-  pull_request:
-    branches: [main]
   workflow_dispatch:
 
 jobs:

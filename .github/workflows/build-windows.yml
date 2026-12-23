@@ -1,11 +1,7 @@
 name: Build Windows (x64)
 
+# Automatic push/PR CI runs on holywisp-ci (https://ci.eli.gift, lint,build,test,cross:all).
 on:
-  push:
-    branches: [main]
-    tags: ["release-v*"]
-  pull_request:
-    branches: [main]
   workflow_dispatch:
 
 jobs:
