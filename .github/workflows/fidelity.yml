@@ -27,3 +27,19 @@ jobs:
           rustc -O tools/build_release.rs -o /tmp/build_release
           rustc -O tools/package_release.rs -o /tmp/package_release
           rustc -O tools/fetch_assets.rs -o /tmp/fetch_assets
+
+  check-extension-crates:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        crate: [kr-connect, kr-console, kr-patch, kr-live]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Check extension crate
+        run: cargo test -p ${{ matrix.crate }}

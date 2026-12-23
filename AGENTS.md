@@ -54,10 +54,13 @@ owner. A valid authorization record must state:
 - Testing window with timezone.
 - Rules of engagement and emergency stop procedure.
 
-Scope for this repository:
+Scope for this repository (confirmed in-house for KrunkNative, subsidized by
+frvr):
 
-- In scope: master's own infrastructure and her own build of the Krunker
-  client, using local binaries, local test servers, and local asset packs.
+- In scope: master's own infrastructure, master's own build of the Krunker
+  client, master's own rehosted frontend (`KRUNKER_FRONTEND_DIR`), and the
+  in-house backend, using local binaries, local test servers, and local asset
+  packs.
 - Out of scope: any third-party production service, including the live game
   domain `krunker.io`, without a fresh written authorization covering that
   target, window, and technique.

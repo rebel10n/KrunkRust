@@ -978,7 +978,7 @@ impl SimEngine {
                     victim: victim.clone(),
                     weapon: weapon.clone(),
                     headshot: *headshot,
-                    ttl: 6.0,
+                    age: 0.0,
                 });
             }
             ServerPacket::Chat { .. } | ServerPacket::Pong { .. } => {}

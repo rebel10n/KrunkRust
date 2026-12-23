@@ -1,0 +1,8 @@
+[package]
+name = "kr-console"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+kr-ui = { path = "../kr-ui" }

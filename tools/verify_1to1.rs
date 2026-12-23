@@ -517,7 +517,11 @@ fn index_rust_crates(
     let mut ida_named_fns: BTreeMap<String, Vec<InventedFn>> = BTreeMap::new();
     let mut invented_fns: Vec<InventedFn> = Vec::new();
 
-    let crates_dir = root.join("crates");
+    let crates_dir = if root.join("engine").is_dir() {
+        root.join("engine")
+    } else {
+        root.join("crates")
+    };
     let entries = match fs::read_dir(&crates_dir) {
         Ok(e) => e,
         Err(_) => return (sub_fns, ida_named_fns, invented_fns),
@@ -2489,7 +2493,11 @@ fn main() {
 
     let manifest_fn_names: BTreeSet<String> = rows.iter().map(|r| r.fn_name.clone()).collect();
 
-    let linebyline_path = cfg.root.join("_meta/IDA-LINEBYLINE.md");
+    let linebyline_path = if cfg.root.join("meta/IDA-LINEBYLINE.md").is_file() {
+        cfg.root.join("meta/IDA-LINEBYLINE.md")
+    } else {
+        cfg.root.join("_meta/IDA-LINEBYLINE.md")
+    };
     let linebyline_addrs = fs::read_to_string(&linebyline_path)
         .map(|s| extract_hex_addrs_from_text(&s))
         .unwrap_or_default();

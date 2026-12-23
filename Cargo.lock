@@ -1242,6 +1242,17 @@ name = "kr-clipboard"
 version = "0.1.0"
 
 [[package]]
+name = "kr-connect"
+version = "0.1.0"
+
+[[package]]
+name = "kr-console"
+version = "0.1.0"
+dependencies = [
+ "kr-ui",
+]
+
+[[package]]
 name = "kr-data"
 version = "0.1.0"
 dependencies = [
@@ -1295,6 +1306,10 @@ dependencies = [
  "tungstenite",
  "ureq",
 ]
+
+[[package]]
+name = "kr-patch"
+version = "0.1.0"
 
 [[package]]
 name = "kr-platform"

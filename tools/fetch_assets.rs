@@ -1,8 +1,9 @@
-// KrunkRust Runtime Asset Manifest Verifier (pure Rust, std-only)
+// KrunkRust Runtime Asset and Frontend Manifest Verifier (pure Rust, std-only)
 //
-// Resolves KRUNKER_NATIVE_ASSETS_DIR and KRUNKER_BETA_PACK_DIR and verifies
-// required real runtime assets exist on disk. Fails loudly (exit 1) if any
-// required root or asset is missing; never substitutes placeholders.
+// Resolves KRUNKER_NATIVE_ASSETS_DIR, KRUNKER_BETA_PACK_DIR, and
+// KRUNKER_FRONTEND_DIR and verifies required real runtime assets and the
+// rehosted frontend tree exist on disk. Fails loudly (exit 1) if any required
+// root or asset is missing; never substitutes placeholders.
 
 use std::env;
 use std::fs;
@@ -22,6 +23,8 @@ const REQUIRED_ASSETS: &[RequiredEntry] = &[
     RequiredEntry { root_kind: "native", rel_path: "img", expect_dir: true },
     RequiredEntry { root_kind: "beta", rel_path: "assets", expect_dir: true },
     RequiredEntry { root_kind: "beta", rel_path: "assets/data", expect_dir: true },
+    RequiredEntry { root_kind: "frontend", rel_path: "index.html", expect_dir: false },
+    RequiredEntry { root_kind: "frontend", rel_path: "css", expect_dir: true },
 ];
 
 fn count_files(dir: &Path) -> (usize, u64) {
@@ -48,6 +51,7 @@ fn main() {
     let args: Vec<String> = env::args().skip(1).collect();
     let mut native_dir = env::var("KRUNKER_NATIVE_ASSETS_DIR").ok().map(PathBuf::from);
     let mut beta_dir = env::var("KRUNKER_BETA_PACK_DIR").ok().map(PathBuf::from);
+    let mut frontend_dir = env::var("KRUNKER_FRONTEND_DIR").ok().map(PathBuf::from);
 
     let mut i = 0;
     while i < args.len() {
@@ -68,9 +72,19 @@ fn main() {
                 i += 1;
                 beta_dir = Some(PathBuf::from(&args[i]));
             }
+            "--frontend-dir" => {
+                if i + 1 >= args.len() {
+                    eprintln!("error: --frontend-dir requires a value");
+                    process::exit(2);
+                }
+                i += 1;
+                frontend_dir = Some(PathBuf::from(&args[i]));
+            }
             "-h" | "--help" => {
-                println!("Usage: fetch_assets [--native-dir <path>] [--beta-dir <path>]");
-                println!("Env:   KRUNKER_NATIVE_ASSETS_DIR, KRUNKER_BETA_PACK_DIR");
+                println!(
+                    "Usage: fetch_assets [--native-dir <path>] [--beta-dir <path>] [--frontend-dir <path>]"
+                );
+                println!("Env:   KRUNKER_NATIVE_ASSETS_DIR, KRUNKER_BETA_PACK_DIR, KRUNKER_FRONTEND_DIR");
                 process::exit(0);
             }
             other => {
@@ -83,7 +97,7 @@ fn main() {
 
     let mut missing = 0usize;
 
-    println!("# KrunkRust runtime asset manifest");
+    println!("# KrunkRust runtime asset and frontend manifest");
     println!(
         "KRUNKER_NATIVE_ASSETS_DIR={}",
         native_dir
@@ -98,6 +112,13 @@ fn main() {
             .map(|p| p.display().to_string())
             .unwrap_or_else(|| "<UNSET>".to_string())
     );
+    println!(
+        "KRUNKER_FRONTEND_DIR={}",
+        frontend_dir
+            .as_ref()
+            .map(|p| p.display().to_string())
+            .unwrap_or_else(|| "<UNSET>".to_string())
+    );
     println!();
     println!("| Status | Root | Relative path | Files | Bytes |");
     println!("| --- | --- | --- | ---: | ---: |");
@@ -106,6 +127,7 @@ fn main() {
         let base = match req.root_kind {
             "native" => native_dir.as_ref(),
             "beta" => beta_dir.as_ref(),
+            "frontend" => frontend_dir.as_ref(),
             _ => None,
         };
         let Some(base_path) = base else {
@@ -142,7 +164,7 @@ fn main() {
 
     if missing > 0 {
         eprintln!(
-            "fetch_assets: {} required real asset root(s) or path(s) missing; refusing to substitute placeholders",
+            "fetch_assets: {} required real asset/frontend root(s) or path(s) missing; refusing to substitute placeholders",
             missing
         );
         process::exit(1);

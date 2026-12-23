@@ -1,16 +1,16 @@
 addr	crate	module	fn	source_file	line	status
-0x577710	kr-airig	kr_airig_lib	sub_577710	engine/kr-airig/src/lib.rs	511	PORTED_PARTIAL
-0x577ff0	kr-airig	kr_airig_lib	sub_577ff0	engine/kr-airig/src/lib.rs	511	PORTED_PARTIAL
-0x5780b0	kr-airig	kr_airig_lib	sub_5780b0	engine/kr-airig/src/lib.rs	511	PORTED_PARTIAL
+0x577710	kr-airig	kr_airig_lib	sub_577710	engine/kr-airig/src/lib.rs	511	PORTED_1TO1
+0x577ff0	kr-airig	kr_airig_lib	sub_577ff0	engine/kr-airig/src/lib.rs	511	PORTED_1TO1
+0x5780b0	kr-airig	kr_airig_lib	sub_5780b0	engine/kr-airig/src/lib.rs	511	PORTED_1TO1
 0x57a610	kr-airig	kr_airig_lib	sub_57a610	engine/kr-airig/src/lib.rs	338	PORTED_PARTIAL
-0x57b060	kr-airig	kr_airig_lib	sub_57b060	engine/kr-airig/src/lib.rs		PORTED_PARTIAL
-0x57b2b0	kr-airig	kr_airig_lib	sub_57b2b0	engine/kr-airig/src/lib.rs	466	PORTED_PARTIAL
+0x57b060	kr-airig	kr_airig_lib	sub_57b060	engine/kr-airig/src/lib.rs		PORTED_1TO1
+0x57b2b0	kr-airig	kr_airig_lib	sub_57b2b0	engine/kr-airig/src/lib.rs	466	PORTED_1TO1
 0x57b740	kr-airig	kr_airig_lib	sub_57b740	engine/kr-airig/src/lib.rs		PORTED_PARTIAL
 0x57bc40	kr-airig	kr_airig_lib	sub_57bc40	engine/kr-airig/src/lib.rs	424	PORTED_PARTIAL
-0x57c2d0	kr-airig	kr_airig_lib	sub_57c2d0	engine/kr-airig/src/lib.rs	511	PORTED_PARTIAL
-0x57c430	kr-airig	kr_airig_lib	sub_57c430	engine/kr-airig/src/lib.rs		PORTED_PARTIAL
-0x57c6a0	kr-airig	kr_airig_lib	sub_57c6a0	engine/kr-airig/src/lib.rs		PORTED_PARTIAL
-0x57c730	kr-airig	kr_airig_lib	sub_57c730	engine/kr-airig/src/lib.rs	144	PORTED_PARTIAL
+0x57c2d0	kr-airig	kr_airig_lib	sub_57c2d0	engine/kr-airig/src/lib.rs	511	PORTED_1TO1
+0x57c430	kr-airig	kr_airig_lib	sub_57c430	engine/kr-airig/src/lib.rs		PORTED_1TO1
+0x57c6a0	kr-airig	kr_airig_lib	sub_57c6a0	engine/kr-airig/src/lib.rs		PORTED_1TO1
+0x57c730	kr-airig	kr_airig_lib	sub_57c730	engine/kr-airig/src/lib.rs	144	PORTED_1TO1
 0x57d140	kr-airig	kr_airig_lib	sub_57d140	engine/kr-airig/src/lib.rs	170	PORTED_PARTIAL
 0x57e690	kr-airig	kr_airig_lib	sub_57e690	engine/kr-airig/src/lib.rs	615	PORTED_PARTIAL
 0x27c2a0	kr-app	kr_app_rz	sub_27c2a0	engine/kr-app/src/rz.rs	145	PORTED_PARTIAL
@@ -19,7 +19,7 @@ addr	crate	module	fn	source_file	line	status
 0x2c20e0	kr-app	kr_app_main	sub_2c20e0	engine/kr-app/src/main.rs	9	PORTED_PARTIAL
 0x2cbac0	kr-app	kr_app_play_mod	sub_2cbac0	engine/kr-app/src/play/mod.rs	2118	PORTED_PARTIAL
 0x2cd850	kr-app	kr_app_gpu	sub_2cd850	engine/kr-app/src/gpu.rs	1067	PORTED_PARTIAL
-0x2d1b50	kr-app	kr_app_play_collector	sub_2d1b50	engine/kr-app/src/play/collector.rs	12	PORTED_PARTIAL
+0x2d1b50	kr-app	kr_app_play_collector	sub_2d1b50	engine/kr-app/src/play/collector.rs	12	PORTED_1TO1
 0x2e0440	kr-app	kr_app_native	sub_2e0440	engine/kr-app/src/native.rs	1632	PORTED_PARTIAL
 0x2e50d0	kr-app	kr_app_gpu	sub_2e50d0	engine/kr-app/src/gpu.rs	683	PORTED_PARTIAL
 0x59ccc0	kr-app	kr_app_cheat_js	sub_59ccc0	engine/kr-app/src/cheat_js.rs	75	PORTED_PARTIAL
@@ -27,219 +27,219 @@ addr	crate	module	fn	source_file	line	status
 0x59f680	kr-app	kr_app_cheat_js	sub_59f680	engine/kr-app/src/cheat_js.rs	41	PORTED_PARTIAL
 0x5a17b0	kr-app	kr_app_cheat_js	sub_5a17b0	engine/kr-app/src/cheat_js.rs	281	PORTED_PARTIAL
 0x5a3b70	kr-app	kr_app_cheat_js	sub_5a3b70	engine/kr-app/src/cheat_js.rs	304	PORTED_PARTIAL
-0x5a4150	kr-app	kr_app_cheat_js	sub_5a4150	engine/kr-app/src/cheat_js.rs		PORTED_PARTIAL
-0x5a4240	kr-app	kr_app_cheat_js	sub_5a4240	engine/kr-app/src/cheat_js.rs		PORTED_PARTIAL
-0x5a44c0	kr-app	kr_app_cheat_js	sub_5a44c0	engine/kr-app/src/cheat_js.rs		PORTED_PARTIAL
-0x5a48c0	kr-app	kr_app_cheat_js	sub_5a48c0	engine/kr-app/src/cheat_js.rs	316	PORTED_PARTIAL
-0x5abed0	kr-app	kr_app_play_vdec_mod	sub_5abed0	engine/kr-app/src/play/vdec/mod.rs	130	PORTED_PARTIAL
+0x5a4150	kr-app	kr_app_cheat_js	sub_5a4150	engine/kr-app/src/cheat_js.rs		PORTED_1TO1
+0x5a4240	kr-app	kr_app_cheat_js	sub_5a4240	engine/kr-app/src/cheat_js.rs		PORTED_1TO1
+0x5a44c0	kr-app	kr_app_cheat_js	sub_5a44c0	engine/kr-app/src/cheat_js.rs		PORTED_1TO1
+0x5a48c0	kr-app	kr_app_cheat_js	sub_5a48c0	engine/kr-app/src/cheat_js.rs	316	PORTED_1TO1
+0x5abed0	kr-app	kr_app_play_vdec_mod	sub_5abed0	engine/kr-app/src/play/vdec/mod.rs	130	PORTED_1TO1
 0x5af860	kr-app	kr_app_play_vdec_linux	sub_5af860	engine/kr-app/src/play/vdec/linux.rs	124	PORTED_PARTIAL
-0x5b0370	kr-app	kr_app_play_vdec_linux	sub_5b0370	engine/kr-app/src/play/vdec/linux.rs		PORTED_PARTIAL
-0x5b0390	kr-app	kr_app_play_vdec_linux	sub_5b0390	engine/kr-app/src/play/vdec/linux.rs		PORTED_PARTIAL
-0x5b0410	kr-app	kr_app_play_vdec_linux	sub_5b0410	engine/kr-app/src/play/vdec/linux.rs	88	PORTED_PARTIAL
+0x5b0370	kr-app	kr_app_play_vdec_linux	sub_5b0370	engine/kr-app/src/play/vdec/linux.rs		PORTED_1TO1
+0x5b0390	kr-app	kr_app_play_vdec_linux	sub_5b0390	engine/kr-app/src/play/vdec/linux.rs		PORTED_1TO1
+0x5b0410	kr-app	kr_app_play_vdec_linux	sub_5b0410	engine/kr-app/src/play/vdec/linux.rs	88	PORTED_1TO1
 0x5b25a0	kr-app	kr_app_play_vdec_linux	sub_5b25a0	engine/kr-app/src/play/vdec/linux.rs	579	PORTED_PARTIAL
-0x5c3000	kr-app	kr_app_play_ioleaders	sub_5c3000	engine/kr-app/src/play/ioleaders.rs	448	PORTED_PARTIAL
-0x5c3910	kr-app	kr_app_play_ioleaders	sub_5c3910	engine/kr-app/src/play/ioleaders.rs	448	PORTED_PARTIAL
-0x5c4b00	kr-app	kr_app_play_ioleaders	sub_5c4b00	engine/kr-app/src/play/ioleaders.rs	448	PORTED_PARTIAL
-0x5c4dd0	kr-app	kr_app_play_ioleaders	sub_5c4dd0	engine/kr-app/src/play/ioleaders.rs	448	PORTED_PARTIAL
-0x5c4ff0	kr-app	kr_app_play_ioleaders	sub_5c4ff0	engine/kr-app/src/play/ioleaders.rs	448	PORTED_PARTIAL
+0x5c3000	kr-app	kr_app_play_ioleaders	sub_5c3000	engine/kr-app/src/play/ioleaders.rs	448	PORTED_1TO1
+0x5c3910	kr-app	kr_app_play_ioleaders	sub_5c3910	engine/kr-app/src/play/ioleaders.rs	448	PORTED_1TO1
+0x5c4b00	kr-app	kr_app_play_ioleaders	sub_5c4b00	engine/kr-app/src/play/ioleaders.rs	448	PORTED_1TO1
+0x5c4dd0	kr-app	kr_app_play_ioleaders	sub_5c4dd0	engine/kr-app/src/play/ioleaders.rs	448	PORTED_1TO1
+0x5c4ff0	kr-app	kr_app_play_ioleaders	sub_5c4ff0	engine/kr-app/src/play/ioleaders.rs	448	PORTED_1TO1
 0x5c6690	kr-app	kr_app_play_mod	sub_5c6690	engine/kr-app/src/play/mod.rs	301	PORTED_PARTIAL
-0x5e6c70	kr-app	kr_app_play_customize_slot	sub_5e6c70	engine/kr-app/src/play/customize_slot.rs	14	PORTED_PARTIAL
-0x5e6ce0	kr-app	kr_app_play_customize_slot	sub_5e6ce0	engine/kr-app/src/play/customize_slot.rs	14	PORTED_PARTIAL
-0x5e6d90	kr-app	kr_app_play_mini_board	sub_5e6d90	engine/kr-app/src/play/mini_board.rs	24	PORTED_PARTIAL
-0x5e6e00	kr-app	kr_app_play_mini_board	sub_5e6e00	engine/kr-app/src/play/mini_board.rs	24	PORTED_PARTIAL
+0x5e6c70	kr-app	kr_app_play_customize_slot	sub_5e6c70	engine/kr-app/src/play/customize_slot.rs	14	PORTED_1TO1
+0x5e6ce0	kr-app	kr_app_play_customize_slot	sub_5e6ce0	engine/kr-app/src/play/customize_slot.rs	14	PORTED_1TO1
+0x5e6d90	kr-app	kr_app_play_mini_board	sub_5e6d90	engine/kr-app/src/play/mini_board.rs	24	PORTED_1TO1
+0x5e6e00	kr-app	kr_app_play_mini_board	sub_5e6e00	engine/kr-app/src/play/mini_board.rs	24	PORTED_1TO1
 0x5e9d00	kr-app	kr_app_play_front	sub_5e9d00	engine/kr-app/src/play/front.rs	96	PORTED_PARTIAL
 0x5f5210	kr-app	kr_app_play_boot_assets	sub_5f5210	engine/kr-app/src/play/boot_assets.rs	43	PORTED_PARTIAL
 0x5f7170	kr-app	kr_app_play_boot_assets	sub_5f7170	engine/kr-app/src/play/boot_assets.rs	43	PORTED_PARTIAL
 0x5ffb00	kr-app	kr_app_look_input	sub_5ffb00	engine/kr-app/src/look_input.rs	170	PORTED_PARTIAL
 0x601660	kr-app	kr_app_url	sub_601660	engine/kr-app/src/url.rs	84	PORTED_PARTIAL
-0x601920	kr-app	kr_app_url	sub_601920	engine/kr-app/src/url.rs		PORTED_PARTIAL
+0x601920	kr-app	kr_app_url	sub_601920	engine/kr-app/src/url.rs		PORTED_1TO1
 0x601b10	kr-app	kr_app_url	sub_601b10	engine/kr-app/src/url.rs	63	PORTED_PARTIAL
-0x602050	kr-app	kr_app_url	sub_602050	engine/kr-app/src/url.rs	25	PORTED_PARTIAL
-0x602340	kr-app	kr_app_url	sub_602340	engine/kr-app/src/url.rs		PORTED_PARTIAL
-0x6023a0	kr-app	kr_app_url	sub_6023a0	engine/kr-app/src/url.rs		PORTED_PARTIAL
-0x6029f0	kr-app	kr_app_url	sub_6029f0	engine/kr-app/src/url.rs	169	PORTED_PARTIAL
-0x604c40	kr-app	kr_app_device	sub_604c40	engine/kr-app/src/device.rs	5	PORTED_PARTIAL
-0x6056b0	kr-app	kr_app_cheat_js	sub_6056b0	engine/kr-app/src/cheat_js.rs	317	PORTED_PARTIAL
+0x602050	kr-app	kr_app_url	sub_602050	engine/kr-app/src/url.rs	25	PORTED_1TO1
+0x602340	kr-app	kr_app_url	sub_602340	engine/kr-app/src/url.rs		PORTED_1TO1
+0x6023a0	kr-app	kr_app_url	sub_6023a0	engine/kr-app/src/url.rs		PORTED_1TO1
+0x6029f0	kr-app	kr_app_url	sub_6029f0	engine/kr-app/src/url.rs	169	PORTED_1TO1
+0x604c40	kr-app	kr_app_device	sub_604c40	engine/kr-app/src/device.rs	5	PORTED_1TO1
+0x6056b0	kr-app	kr_app_cheat_js	sub_6056b0	engine/kr-app/src/cheat_js.rs	317	PORTED_1TO1
 0x60b100	kr-app	kr_app_play_demo	sub_60b100	engine/kr-app/src/play/demo.rs	55	PORTED_PARTIAL
 0x61b6a0	kr-app	kr_app_play_ranked	sub_61b6a0	engine/kr-app/src/play/ranked.rs	39	PORTED_PARTIAL
-0x61d5a0	kr-app	kr_app_play_ranked	sub_61d5a0	engine/kr-app/src/play/ranked.rs	98	PORTED_PARTIAL
-0x61f0a0	kr-app	kr_app_play_script	sub_61f0a0	engine/kr-app/src/play/script.rs	79	PORTED_PARTIAL
+0x61d5a0	kr-app	kr_app_play_ranked	sub_61d5a0	engine/kr-app/src/play/ranked.rs	98	PORTED_1TO1
+0x61f0a0	kr-app	kr_app_play_script	sub_61f0a0	engine/kr-app/src/play/script.rs	79	PORTED_1TO1
 0x625eb0	kr-app	kr_app_play_collector	sub_625eb0	engine/kr-app/src/play/collector.rs	185	PORTED_PARTIAL
-0x62acd0	kr-app	kr_app_play_iominimap	sub_62acd0	engine/kr-app/src/play/iominimap.rs	502	PORTED_PARTIAL
+0x62acd0	kr-app	kr_app_play_iominimap	sub_62acd0	engine/kr-app/src/play/iominimap.rs	502	PORTED_1TO1
 0x62dbb0	kr-app	kr_app_play_ioui	sub_62dbb0	engine/kr-app/src/play/ioui.rs	1476	PORTED_PARTIAL
-0x638650	kr-app	kr_app_play_ioui	sub_638650	engine/kr-app/src/play/ioui.rs	2275	PORTED_PARTIAL
-0x638740	kr-app	kr_app_play_ioui	sub_638740	engine/kr-app/src/play/ioui.rs	2275	PORTED_PARTIAL
+0x638650	kr-app	kr_app_play_ioui	sub_638650	engine/kr-app/src/play/ioui.rs	2275	PORTED_1TO1
+0x638740	kr-app	kr_app_play_ioui	sub_638740	engine/kr-app/src/play/ioui.rs	2275	PORTED_1TO1
 0x639980	kr-app	kr_app_play_ioui	sub_639980	engine/kr-app/src/play/ioui.rs	1397	PORTED_PARTIAL
-0x63d5a0	kr-app	kr_app_play_ioui	sub_63d5a0	engine/kr-app/src/play/ioui.rs	1411	PORTED_PARTIAL
-0x63d720	kr-app	kr_app_play_ioui	sub_63d720	engine/kr-app/src/play/ioui.rs		PORTED_PARTIAL
-0x63d7b0	kr-app	kr_app_play_ioui	sub_63d7b0	engine/kr-app/src/play/ioui.rs	1433	PORTED_PARTIAL
+0x63d5a0	kr-app	kr_app_play_ioui	sub_63d5a0	engine/kr-app/src/play/ioui.rs	1411	PORTED_1TO1
+0x63d720	kr-app	kr_app_play_ioui	sub_63d720	engine/kr-app/src/play/ioui.rs		PORTED_1TO1
+0x63d7b0	kr-app	kr_app_play_ioui	sub_63d7b0	engine/kr-app/src/play/ioui.rs	1433	PORTED_1TO1
 0x649b60	kr-app	kr_app_play_ioui	sub_649b60	engine/kr-app/src/play/ioui.rs	2019	PORTED_PARTIAL
-0x659660	kr-app	kr_app_play_ioui	sub_659660	engine/kr-app/src/play/ioui.rs	1838	PORTED_PARTIAL
+0x659660	kr-app	kr_app_play_ioui	sub_659660	engine/kr-app/src/play/ioui.rs	1838	PORTED_1TO1
 0x65fec0	kr-app	kr_app_play_ioui	sub_65fec0	engine/kr-app/src/play/ioui.rs	2154	PORTED_PARTIAL
 0x6613c0	kr-app	kr_app_play_ioui	sub_6613c0	engine/kr-app/src/play/ioui.rs	2154	PORTED_PARTIAL
-0x663b60	kr-app	kr_app_play_ioui	sub_663b60	engine/kr-app/src/play/ioui.rs	570	PORTED_PARTIAL
+0x663b60	kr-app	kr_app_play_ioui	sub_663b60	engine/kr-app/src/play/ioui.rs	570	PORTED_1TO1
 0x667770	kr-app	kr_app_play_ioui	sub_667770	engine/kr-app/src/play/ioui.rs	589	PORTED_PARTIAL
-0x6695a0	kr-app	kr_app_play_iopay	sub_6695a0	engine/kr-app/src/play/iopay.rs	243	PORTED_PARTIAL
-0x6697b0	kr-app	kr_app_play_iopay	sub_6697b0	engine/kr-app/src/play/iopay.rs	247	PORTED_PARTIAL
-0x669c60	kr-app	kr_app_play_iopay	sub_669c60	engine/kr-app/src/play/iopay.rs		PORTED_PARTIAL
+0x6695a0	kr-app	kr_app_play_iopay	sub_6695a0	engine/kr-app/src/play/iopay.rs	243	PORTED_1TO1
+0x6697b0	kr-app	kr_app_play_iopay	sub_6697b0	engine/kr-app/src/play/iopay.rs	247	PORTED_1TO1
+0x669c60	kr-app	kr_app_play_iopay	sub_669c60	engine/kr-app/src/play/iopay.rs		PORTED_1TO1
 0x669c70	kr-app	kr_app_play_iopay	sub_669c70	engine/kr-app/src/play/iopay.rs		PORTED_PARTIAL
-0x66aca0	kr-app	kr_app_play_iopay	sub_66aca0	engine/kr-app/src/play/iopay.rs		PORTED_PARTIAL
-0x66ace0	kr-app	kr_app_play_iopay	sub_66ace0	engine/kr-app/src/play/iopay.rs		PORTED_PARTIAL
-0x66aeb0	kr-app	kr_app_play_iopay	sub_66aeb0	engine/kr-app/src/play/iopay.rs	124	PORTED_PARTIAL
+0x66aca0	kr-app	kr_app_play_iopay	sub_66aca0	engine/kr-app/src/play/iopay.rs		PORTED_1TO1
+0x66ace0	kr-app	kr_app_play_iopay	sub_66ace0	engine/kr-app/src/play/iopay.rs		PORTED_1TO1
+0x66aeb0	kr-app	kr_app_play_iopay	sub_66aeb0	engine/kr-app/src/play/iopay.rs	124	PORTED_1TO1
 0x66e4b0	kr-app	kr_app_play_uisock	sub_66e4b0	engine/kr-app/src/play/uisock.rs	115	PORTED_PARTIAL
 0x66e830	kr-app	kr_app_play_uisock	sub_66e830	engine/kr-app/src/play/uisock.rs	84	PORTED_PARTIAL
 0x685c00	kr-app	kr_app_play_avatars	sub_685c00	engine/kr-app/src/play/avatars.rs	349	PORTED_PARTIAL
 0x68c570	kr-app	kr_app_play_avatars	sub_68c570	engine/kr-app/src/play/avatars.rs	349	PORTED_PARTIAL
-0x6b8db0	kr-app	kr_app_play_avatars	sub_6b8db0	engine/kr-app/src/play/avatars.rs	349	PORTED_PARTIAL
-0x6b9690	kr-app	kr_app_play_ioui	sub_6b9690	engine/kr-app/src/play/ioui.rs	2758	PORTED_PARTIAL
-0x6b9aa0	kr-app	kr_app_play_ioui	sub_6b9aa0	engine/kr-app/src/play/ioui.rs		PORTED_PARTIAL
-0x6b9cc0	kr-app	kr_app_play_ioui	sub_6b9cc0	engine/kr-app/src/play/ioui.rs		PORTED_PARTIAL
-0x6ba070	kr-app	kr_app_play_ioui	sub_6ba070	engine/kr-app/src/play/ioui.rs		PORTED_PARTIAL
-0x6ba0a0	kr-app	kr_app_play_ioui	sub_6ba0a0	engine/kr-app/src/play/ioui.rs	2783	PORTED_PARTIAL
-0x6bddb0	kr-app	kr_app_play_ioui	sub_6bddb0	engine/kr-app/src/play/ioui.rs	2989	PORTED_PARTIAL
-0x6be820	kr-app	kr_app_play_ioui	sub_6be820	engine/kr-app/src/play/ioui.rs		PORTED_PARTIAL
-0x6be9d0	kr-app	kr_app_play_ioui	sub_6be9d0	engine/kr-app/src/play/ioui.rs		PORTED_PARTIAL
-0x6bea00	kr-app	kr_app_play_ioui	sub_6bea00	engine/kr-app/src/play/ioui.rs	3364	PORTED_PARTIAL
-0x6bedc0	kr-app	kr_app_play_ioui	sub_6bedc0	engine/kr-app/src/play/ioui.rs		PORTED_PARTIAL
+0x6b8db0	kr-app	kr_app_play_avatars	sub_6b8db0	engine/kr-app/src/play/avatars.rs	349	PORTED_1TO1
+0x6b9690	kr-app	kr_app_play_ioui	sub_6b9690	engine/kr-app/src/play/ioui.rs	2758	PORTED_1TO1
+0x6b9aa0	kr-app	kr_app_play_ioui	sub_6b9aa0	engine/kr-app/src/play/ioui.rs		PORTED_1TO1
+0x6b9cc0	kr-app	kr_app_play_ioui	sub_6b9cc0	engine/kr-app/src/play/ioui.rs		PORTED_1TO1
+0x6ba070	kr-app	kr_app_play_ioui	sub_6ba070	engine/kr-app/src/play/ioui.rs		PORTED_1TO1
+0x6ba0a0	kr-app	kr_app_play_ioui	sub_6ba0a0	engine/kr-app/src/play/ioui.rs	2783	PORTED_1TO1
+0x6bddb0	kr-app	kr_app_play_ioui	sub_6bddb0	engine/kr-app/src/play/ioui.rs	2989	PORTED_1TO1
+0x6be820	kr-app	kr_app_play_ioui	sub_6be820	engine/kr-app/src/play/ioui.rs		PORTED_1TO1
+0x6be9d0	kr-app	kr_app_play_ioui	sub_6be9d0	engine/kr-app/src/play/ioui.rs		PORTED_1TO1
+0x6bea00	kr-app	kr_app_play_ioui	sub_6bea00	engine/kr-app/src/play/ioui.rs	3364	PORTED_1TO1
+0x6bedc0	kr-app	kr_app_play_ioui	sub_6bedc0	engine/kr-app/src/play/ioui.rs		PORTED_1TO1
 0x6bedf0	kr-app	kr_app_play_ioui	sub_6bedf0	engine/kr-app/src/play/ioui.rs	3356	PORTED_PARTIAL
 0x6c1ad0	kr-app	kr_app_play_iopay	sub_6c1ad0	engine/kr-app/src/play/iopay.rs	170	PORTED_PARTIAL
 0x6c5530	kr-app	kr_app_play_ioui	sub_6c5530	engine/kr-app/src/play/ioui.rs	3344	PORTED_PARTIAL
-0x6ca870	kr-app	kr_app_play_ioui	sub_6ca870	engine/kr-app/src/play/ioui.rs	3330	PORTED_PARTIAL
-0x6caaf0	kr-app	kr_app_play_ioui	sub_6caaf0	engine/kr-app/src/play/ioui.rs		PORTED_PARTIAL
-0x6cab20	kr-app	kr_app_play_ioui	sub_6cab20	engine/kr-app/src/play/ioui.rs	3269	PORTED_PARTIAL
-0x6cae90	kr-app	kr_app_play_ioui	sub_6cae90	engine/kr-app/src/play/ioui.rs		PORTED_PARTIAL
-0x6cb310	kr-app	kr_app_play_ioui	sub_6cb310	engine/kr-app/src/play/ioui.rs		PORTED_PARTIAL
-0x6cb340	kr-app	kr_app_play_ioui	sub_6cb340	engine/kr-app/src/play/ioui.rs	3264	PORTED_PARTIAL
-0x6cb5d0	kr-app	kr_app_play_ioui	sub_6cb5d0	engine/kr-app/src/play/ioui.rs		PORTED_PARTIAL
-0x6cb600	kr-app	kr_app_play_ioui	sub_6cb600	engine/kr-app/src/play/ioui.rs	3262	PORTED_PARTIAL
-0x6cb890	kr-app	kr_app_play_ioui	sub_6cb890	engine/kr-app/src/play/ioui.rs		PORTED_PARTIAL
-0x6cb8c0	kr-app	kr_app_play_ioui	sub_6cb8c0	engine/kr-app/src/play/ioui.rs	3256	PORTED_PARTIAL
+0x6ca870	kr-app	kr_app_play_ioui	sub_6ca870	engine/kr-app/src/play/ioui.rs	3330	PORTED_1TO1
+0x6caaf0	kr-app	kr_app_play_ioui	sub_6caaf0	engine/kr-app/src/play/ioui.rs		PORTED_1TO1
+0x6cab20	kr-app	kr_app_play_ioui	sub_6cab20	engine/kr-app/src/play/ioui.rs	3269	PORTED_1TO1
+0x6cae90	kr-app	kr_app_play_ioui	sub_6cae90	engine/kr-app/src/play/ioui.rs		PORTED_1TO1
+0x6cb310	kr-app	kr_app_play_ioui	sub_6cb310	engine/kr-app/src/play/ioui.rs		PORTED_1TO1
+0x6cb340	kr-app	kr_app_play_ioui	sub_6cb340	engine/kr-app/src/play/ioui.rs	3264	PORTED_1TO1
+0x6cb5d0	kr-app	kr_app_play_ioui	sub_6cb5d0	engine/kr-app/src/play/ioui.rs		PORTED_1TO1
+0x6cb600	kr-app	kr_app_play_ioui	sub_6cb600	engine/kr-app/src/play/ioui.rs	3262	PORTED_1TO1
+0x6cb890	kr-app	kr_app_play_ioui	sub_6cb890	engine/kr-app/src/play/ioui.rs		PORTED_1TO1
+0x6cb8c0	kr-app	kr_app_play_ioui	sub_6cb8c0	engine/kr-app/src/play/ioui.rs	3256	PORTED_1TO1
 0x6cbc80	kr-app	kr_app_play_ioui	sub_6cbc80	engine/kr-app/src/play/ioui.rs		PORTED_PARTIAL
 0x6cbcc0	kr-app	kr_app_play_ioui	sub_6cbcc0	engine/kr-app/src/play/ioui.rs		PORTED_PARTIAL
-0x6cbd20	kr-app	kr_app_play_ioui	sub_6cbd20	engine/kr-app/src/play/ioui.rs		PORTED_PARTIAL
+0x6cbd20	kr-app	kr_app_play_ioui	sub_6cbd20	engine/kr-app/src/play/ioui.rs		PORTED_1TO1
 0x6cc280	kr-app	kr_app_play_ioui	sub_6cc280	engine/kr-app/src/play/ioui.rs		PORTED_PARTIAL
-0x6cc2e0	kr-app	kr_app_play_ioui	sub_6cc2e0	engine/kr-app/src/play/ioui.rs		PORTED_PARTIAL
-0x6cc310	kr-app	kr_app_play_ioui	sub_6cc310	engine/kr-app/src/play/ioui.rs	3240	PORTED_PARTIAL
+0x6cc2e0	kr-app	kr_app_play_ioui	sub_6cc2e0	engine/kr-app/src/play/ioui.rs		PORTED_1TO1
+0x6cc310	kr-app	kr_app_play_ioui	sub_6cc310	engine/kr-app/src/play/ioui.rs	3240	PORTED_1TO1
 0x6cc8a0	kr-app	kr_app_play_ioui	sub_6cc8a0	engine/kr-app/src/play/ioui.rs		PORTED_PARTIAL
-0x6cc900	kr-app	kr_app_play_ioui	sub_6cc900	engine/kr-app/src/play/ioui.rs		PORTED_PARTIAL
-0x6cc930	kr-app	kr_app_play_ioui	sub_6cc930	engine/kr-app/src/play/ioui.rs	3234	PORTED_PARTIAL
-0x6cce50	kr-app	kr_app_play_ioui	sub_6cce50	engine/kr-app/src/play/ioui.rs		PORTED_PARTIAL
-0x6cce80	kr-app	kr_app_play_ioui	sub_6cce80	engine/kr-app/src/play/ioui.rs	3226	PORTED_PARTIAL
-0x6cd140	kr-app	kr_app_play_ioui	sub_6cd140	engine/kr-app/src/play/ioui.rs		PORTED_PARTIAL
+0x6cc900	kr-app	kr_app_play_ioui	sub_6cc900	engine/kr-app/src/play/ioui.rs		PORTED_1TO1
+0x6cc930	kr-app	kr_app_play_ioui	sub_6cc930	engine/kr-app/src/play/ioui.rs	3234	PORTED_1TO1
+0x6cce50	kr-app	kr_app_play_ioui	sub_6cce50	engine/kr-app/src/play/ioui.rs		PORTED_1TO1
+0x6cce80	kr-app	kr_app_play_ioui	sub_6cce80	engine/kr-app/src/play/ioui.rs	3226	PORTED_1TO1
+0x6cd140	kr-app	kr_app_play_ioui	sub_6cd140	engine/kr-app/src/play/ioui.rs		PORTED_1TO1
 0x6cd170	kr-app	kr_app_play_ioui	sub_6cd170	engine/kr-app/src/play/ioui.rs	3223	PORTED_PARTIAL
-0x6cd300	kr-app	kr_app_play_ioui	sub_6cd300	engine/kr-app/src/play/ioui.rs		PORTED_PARTIAL
+0x6cd300	kr-app	kr_app_play_ioui	sub_6cd300	engine/kr-app/src/play/ioui.rs		PORTED_1TO1
 0x6cd330	kr-app	kr_app_play_ioui	sub_6cd330	engine/kr-app/src/play/ioui.rs	3221	PORTED_PARTIAL
-0x6cd7b0	kr-app	kr_app_play_ioui	sub_6cd7b0	engine/kr-app/src/play/ioui.rs	2701	PORTED_PARTIAL
+0x6cd7b0	kr-app	kr_app_play_ioui	sub_6cd7b0	engine/kr-app/src/play/ioui.rs	2701	PORTED_1TO1
 0x6cdad0	kr-app	kr_app_play_ioui	sub_6cdad0	engine/kr-app/src/play/ioui.rs		PORTED_PARTIAL
-0x6cdce0	kr-app	kr_app_play_ioui	sub_6cdce0	engine/kr-app/src/play/ioui.rs		PORTED_PARTIAL
+0x6cdce0	kr-app	kr_app_play_ioui	sub_6cdce0	engine/kr-app/src/play/ioui.rs		PORTED_1TO1
 0x6cdd10	kr-app	kr_app_play_ioui	sub_6cdd10	engine/kr-app/src/play/ioui.rs	2695	PORTED_PARTIAL
-0x6ce130	kr-app	kr_app_play_ioui	sub_6ce130	engine/kr-app/src/play/ioui.rs		PORTED_PARTIAL
-0x6ce150	kr-app	kr_app_play_ioui	sub_6ce150	engine/kr-app/src/play/ioui.rs		PORTED_PARTIAL
+0x6ce130	kr-app	kr_app_play_ioui	sub_6ce130	engine/kr-app/src/play/ioui.rs		PORTED_1TO1
+0x6ce150	kr-app	kr_app_play_ioui	sub_6ce150	engine/kr-app/src/play/ioui.rs		PORTED_1TO1
 0x6ce190	kr-app	kr_app_play_ioui	sub_6ce190	engine/kr-app/src/play/ioui.rs	2689	PORTED_PARTIAL
-0x6ce660	kr-app	kr_app_play_ioui	sub_6ce660	engine/kr-app/src/play/ioui.rs		PORTED_PARTIAL
-0x6ce6e0	kr-app	kr_app_play_ioui	sub_6ce6e0	engine/kr-app/src/play/ioui.rs		PORTED_PARTIAL
+0x6ce660	kr-app	kr_app_play_ioui	sub_6ce660	engine/kr-app/src/play/ioui.rs		PORTED_1TO1
+0x6ce6e0	kr-app	kr_app_play_ioui	sub_6ce6e0	engine/kr-app/src/play/ioui.rs		PORTED_1TO1
 0x6ce740	kr-app	kr_app_play_ioui	sub_6ce740	engine/kr-app/src/play/ioui.rs		PORTED_PARTIAL
-0x6ce7e0	kr-app	kr_app_play_ioui	sub_6ce7e0	engine/kr-app/src/play/ioui.rs		PORTED_PARTIAL
+0x6ce7e0	kr-app	kr_app_play_ioui	sub_6ce7e0	engine/kr-app/src/play/ioui.rs		PORTED_1TO1
 0x6ce810	kr-app	kr_app_play_ioui	sub_6ce810	engine/kr-app/src/play/ioui.rs	2678	PORTED_PARTIAL
 0x6d1640	kr-app	kr_app_play_ioui	sub_6d1640	engine/kr-app/src/play/ioui.rs	2656	PORTED_PARTIAL
-0x6d1bb0	kr-app	kr_app_play_ioui	sub_6d1bb0	engine/kr-app/src/play/ioui.rs		PORTED_PARTIAL
+0x6d1bb0	kr-app	kr_app_play_ioui	sub_6d1bb0	engine/kr-app/src/play/ioui.rs		PORTED_1TO1
 0x6d1be0	kr-app	kr_app_play_ioui	sub_6d1be0	engine/kr-app/src/play/ioui.rs	2645	PORTED_PARTIAL
 0x6d1f20	kr-app	kr_app_play_ioui	sub_6d1f20	engine/kr-app/src/play/ioui.rs		PORTED_PARTIAL
-0x6d1f60	kr-app	kr_app_play_ioui	sub_6d1f60	engine/kr-app/src/play/ioui.rs		PORTED_PARTIAL
+0x6d1f60	kr-app	kr_app_play_ioui	sub_6d1f60	engine/kr-app/src/play/ioui.rs		PORTED_1TO1
 0x6d26f0	kr-app	kr_app_play_ioui	sub_6d26f0	engine/kr-app/src/play/ioui.rs		PORTED_PARTIAL
-0x6d2860	kr-app	kr_app_play_ioui	sub_6d2860	engine/kr-app/src/play/ioui.rs		PORTED_PARTIAL
-0x6d2c80	kr-app	kr_app_play_ioui	sub_6d2c80	engine/kr-app/src/play/ioui.rs		PORTED_PARTIAL
-0x6d2cb0	kr-app	kr_app_play_ioui	sub_6d2cb0	engine/kr-app/src/play/ioui.rs	3196	PORTED_PARTIAL
-0x6d31d0	kr-app	kr_app_play_ioui	sub_6d31d0	engine/kr-app/src/play/ioui.rs		PORTED_PARTIAL
-0x6d3200	kr-app	kr_app_play_ioui	sub_6d3200	engine/kr-app/src/play/ioui.rs	3180	PORTED_PARTIAL
-0x6d3498	kr-app	kr_app_play_ioui	sub_6d3498	engine/kr-app/src/play/ioui.rs		PORTED_PARTIAL
-0x6d34a0	kr-app	kr_app_play_ioui	sub_6d34a0	engine/kr-app/src/play/ioui.rs		PORTED_PARTIAL
-0x6d3840	kr-app	kr_app_play_ioui	sub_6d3840	engine/kr-app/src/play/ioui.rs		PORTED_PARTIAL
-0x6d3870	kr-app	kr_app_play_ioui	sub_6d3870	engine/kr-app/src/play/ioui.rs	3165	PORTED_PARTIAL
-0x6d3a70	kr-app	kr_app_play_ioui	sub_6d3a70	engine/kr-app/src/play/ioui.rs		PORTED_PARTIAL
-0x6d3aa0	kr-app	kr_app_play_ioui	sub_6d3aa0	engine/kr-app/src/play/ioui.rs	3154	PORTED_PARTIAL
-0x6d3e80	kr-app	kr_app_play_ioui	sub_6d3e80	engine/kr-app/src/play/ioui.rs		PORTED_PARTIAL
-0x6d3eb0	kr-app	kr_app_play_ioui	sub_6d3eb0	engine/kr-app/src/play/ioui.rs	3142	PORTED_PARTIAL
-0x6d4010	kr-app	kr_app_play_ioui	sub_6d4010	engine/kr-app/src/play/ioui.rs		PORTED_PARTIAL
-0x6d4040	kr-app	kr_app_play_ioui	sub_6d4040	engine/kr-app/src/play/ioui.rs	3135	PORTED_PARTIAL
-0x6d4240	kr-app	kr_app_play_ioui	sub_6d4240	engine/kr-app/src/play/ioui.rs		PORTED_PARTIAL
-0x6d4270	kr-app	kr_app_play_ioui	sub_6d4270	engine/kr-app/src/play/ioui.rs	3127	PORTED_PARTIAL
+0x6d2860	kr-app	kr_app_play_ioui	sub_6d2860	engine/kr-app/src/play/ioui.rs		PORTED_1TO1
+0x6d2c80	kr-app	kr_app_play_ioui	sub_6d2c80	engine/kr-app/src/play/ioui.rs		PORTED_1TO1
+0x6d2cb0	kr-app	kr_app_play_ioui	sub_6d2cb0	engine/kr-app/src/play/ioui.rs	3196	PORTED_1TO1
+0x6d31d0	kr-app	kr_app_play_ioui	sub_6d31d0	engine/kr-app/src/play/ioui.rs		PORTED_1TO1
+0x6d3200	kr-app	kr_app_play_ioui	sub_6d3200	engine/kr-app/src/play/ioui.rs	3180	PORTED_1TO1
+0x6d3498	kr-app	kr_app_play_ioui	sub_6d3498	engine/kr-app/src/play/ioui.rs		PORTED_1TO1
+0x6d34a0	kr-app	kr_app_play_ioui	sub_6d34a0	engine/kr-app/src/play/ioui.rs		PORTED_1TO1
+0x6d3840	kr-app	kr_app_play_ioui	sub_6d3840	engine/kr-app/src/play/ioui.rs		PORTED_1TO1
+0x6d3870	kr-app	kr_app_play_ioui	sub_6d3870	engine/kr-app/src/play/ioui.rs	3165	PORTED_1TO1
+0x6d3a70	kr-app	kr_app_play_ioui	sub_6d3a70	engine/kr-app/src/play/ioui.rs		PORTED_1TO1
+0x6d3aa0	kr-app	kr_app_play_ioui	sub_6d3aa0	engine/kr-app/src/play/ioui.rs	3154	PORTED_1TO1
+0x6d3e80	kr-app	kr_app_play_ioui	sub_6d3e80	engine/kr-app/src/play/ioui.rs		PORTED_1TO1
+0x6d3eb0	kr-app	kr_app_play_ioui	sub_6d3eb0	engine/kr-app/src/play/ioui.rs	3142	PORTED_1TO1
+0x6d4010	kr-app	kr_app_play_ioui	sub_6d4010	engine/kr-app/src/play/ioui.rs		PORTED_1TO1
+0x6d4040	kr-app	kr_app_play_ioui	sub_6d4040	engine/kr-app/src/play/ioui.rs	3135	PORTED_1TO1
+0x6d4240	kr-app	kr_app_play_ioui	sub_6d4240	engine/kr-app/src/play/ioui.rs		PORTED_1TO1
+0x6d4270	kr-app	kr_app_play_ioui	sub_6d4270	engine/kr-app/src/play/ioui.rs	3127	PORTED_1TO1
 0x6d44f0	kr-app	kr_app_play_ioui	sub_6d44f0	engine/kr-app/src/play/ioui.rs		PORTED_PARTIAL
-0x6d4550	kr-app	kr_app_play_ioui	sub_6d4550	engine/kr-app/src/play/ioui.rs		PORTED_PARTIAL
+0x6d4550	kr-app	kr_app_play_ioui	sub_6d4550	engine/kr-app/src/play/ioui.rs		PORTED_1TO1
 0x6d4580	kr-app	kr_app_play_ioui	sub_6d4580	engine/kr-app/src/play/ioui.rs	3115	PORTED_PARTIAL
-0x6d4cf0	kr-app	kr_app_play_ioui	sub_6d4cf0	engine/kr-app/src/play/ioui.rs		PORTED_PARTIAL
-0x6d4d20	kr-app	kr_app_play_ioui	sub_6d4d20	engine/kr-app/src/play/ioui.rs		PORTED_PARTIAL
-0x6d4d60	kr-app	kr_app_play_ioui	sub_6d4d60	engine/kr-app/src/play/ioui.rs	3119	PORTED_PARTIAL
+0x6d4cf0	kr-app	kr_app_play_ioui	sub_6d4cf0	engine/kr-app/src/play/ioui.rs		PORTED_1TO1
+0x6d4d20	kr-app	kr_app_play_ioui	sub_6d4d20	engine/kr-app/src/play/ioui.rs		PORTED_1TO1
+0x6d4d60	kr-app	kr_app_play_ioui	sub_6d4d60	engine/kr-app/src/play/ioui.rs	3119	PORTED_1TO1
 0x6d4f80	kr-app	kr_app_play_ioui	sub_6d4f80	engine/kr-app/src/play/ioui.rs		PORTED_PARTIAL
-0x6d4fc0	kr-app	kr_app_play_ioui	sub_6d4fc0	engine/kr-app/src/play/ioui.rs		PORTED_PARTIAL
-0x6d5600	kr-app	kr_app_play_ioui	sub_6d5600	engine/kr-app/src/play/ioui.rs		PORTED_PARTIAL
+0x6d4fc0	kr-app	kr_app_play_ioui	sub_6d4fc0	engine/kr-app/src/play/ioui.rs		PORTED_1TO1
+0x6d5600	kr-app	kr_app_play_ioui	sub_6d5600	engine/kr-app/src/play/ioui.rs		PORTED_1TO1
 0x6d5720	kr-app	kr_app_play_ioui	sub_6d5720	engine/kr-app/src/play/ioui.rs		PORTED_PARTIAL
-0x6d5750	kr-app	kr_app_play_ioui	sub_6d5750	engine/kr-app/src/play/ioui.rs		PORTED_PARTIAL
-0x6d5780	kr-app	kr_app_play_ioui	sub_6d5780	engine/kr-app/src/play/ioui.rs	3099	PORTED_PARTIAL
-0x6d58e0	kr-app	kr_app_play_ioui	sub_6d58e0	engine/kr-app/src/play/ioui.rs		PORTED_PARTIAL
-0x6d5910	kr-app	kr_app_play_ioui	sub_6d5910	engine/kr-app/src/play/ioui.rs	3094	PORTED_PARTIAL
-0x6d5c50	kr-app	kr_app_play_ioui	sub_6d5c50	engine/kr-app/src/play/ioui.rs		PORTED_PARTIAL
-0x6d5c80	kr-app	kr_app_play_ioui	sub_6d5c80	engine/kr-app/src/play/ioui.rs	3087	PORTED_PARTIAL
-0x6d5de0	kr-app	kr_app_play_ioui	sub_6d5de0	engine/kr-app/src/play/ioui.rs		PORTED_PARTIAL
-0x6d5e10	kr-app	kr_app_play_ioui	sub_6d5e10	engine/kr-app/src/play/ioui.rs	3079	PORTED_PARTIAL
-0x6d62a0	kr-app	kr_app_play_iomobile	sub_6d62a0	engine/kr-app/src/play/iomobile.rs	104	PORTED_PARTIAL
-0x6d6490	kr-app	kr_app_play_iomobile	sub_6d6490	engine/kr-app/src/play/iomobile.rs		PORTED_PARTIAL
-0x6d64c0	kr-app	kr_app_play_iomobile	sub_6d64c0	engine/kr-app/src/play/iomobile.rs	96	PORTED_PARTIAL
-0x6d66b0	kr-app	kr_app_play_iomobile	sub_6d66b0	engine/kr-app/src/play/iomobile.rs		PORTED_PARTIAL
-0x6d66e0	kr-app	kr_app_play_iomobile	sub_6d66e0	engine/kr-app/src/play/iomobile.rs	88	PORTED_PARTIAL
-0x6d6880	kr-app	kr_app_play_iomobile	sub_6d6880	engine/kr-app/src/play/iomobile.rs		PORTED_PARTIAL
+0x6d5750	kr-app	kr_app_play_ioui	sub_6d5750	engine/kr-app/src/play/ioui.rs		PORTED_1TO1
+0x6d5780	kr-app	kr_app_play_ioui	sub_6d5780	engine/kr-app/src/play/ioui.rs	3099	PORTED_1TO1
+0x6d58e0	kr-app	kr_app_play_ioui	sub_6d58e0	engine/kr-app/src/play/ioui.rs		PORTED_1TO1
+0x6d5910	kr-app	kr_app_play_ioui	sub_6d5910	engine/kr-app/src/play/ioui.rs	3094	PORTED_1TO1
+0x6d5c50	kr-app	kr_app_play_ioui	sub_6d5c50	engine/kr-app/src/play/ioui.rs		PORTED_1TO1
+0x6d5c80	kr-app	kr_app_play_ioui	sub_6d5c80	engine/kr-app/src/play/ioui.rs	3087	PORTED_1TO1
+0x6d5de0	kr-app	kr_app_play_ioui	sub_6d5de0	engine/kr-app/src/play/ioui.rs		PORTED_1TO1
+0x6d5e10	kr-app	kr_app_play_ioui	sub_6d5e10	engine/kr-app/src/play/ioui.rs	3079	PORTED_1TO1
+0x6d62a0	kr-app	kr_app_play_iomobile	sub_6d62a0	engine/kr-app/src/play/iomobile.rs	104	PORTED_1TO1
+0x6d6490	kr-app	kr_app_play_iomobile	sub_6d6490	engine/kr-app/src/play/iomobile.rs		PORTED_1TO1
+0x6d64c0	kr-app	kr_app_play_iomobile	sub_6d64c0	engine/kr-app/src/play/iomobile.rs	96	PORTED_1TO1
+0x6d66b0	kr-app	kr_app_play_iomobile	sub_6d66b0	engine/kr-app/src/play/iomobile.rs		PORTED_1TO1
+0x6d66e0	kr-app	kr_app_play_iomobile	sub_6d66e0	engine/kr-app/src/play/iomobile.rs	88	PORTED_1TO1
+0x6d6880	kr-app	kr_app_play_iomobile	sub_6d6880	engine/kr-app/src/play/iomobile.rs		PORTED_1TO1
 0x6d68b0	kr-app	kr_app_play_iomobile	sub_6d68b0	engine/kr-app/src/play/iomobile.rs	85	PORTED_PARTIAL
-0x6d6a40	kr-app	kr_app_play_iomobile	sub_6d6a40	engine/kr-app/src/play/iomobile.rs		PORTED_PARTIAL
+0x6d6a40	kr-app	kr_app_play_iomobile	sub_6d6a40	engine/kr-app/src/play/iomobile.rs		PORTED_1TO1
 0x6d6a70	kr-app	kr_app_play_iomobile	sub_6d6a70	engine/kr-app/src/play/iomobile.rs	83	PORTED_PARTIAL
-0x6d6c00	kr-app	kr_app_play_iomobile	sub_6d6c00	engine/kr-app/src/play/iomobile.rs		PORTED_PARTIAL
+0x6d6c00	kr-app	kr_app_play_iomobile	sub_6d6c00	engine/kr-app/src/play/iomobile.rs		PORTED_1TO1
 0x6d6c30	kr-app	kr_app_play_iomobile	sub_6d6c30	engine/kr-app/src/play/iomobile.rs	81	PORTED_PARTIAL
-0x6d6dc0	kr-app	kr_app_play_iomobile	sub_6d6dc0	engine/kr-app/src/play/iomobile.rs		PORTED_PARTIAL
-0x6d6df0	kr-app	kr_app_play_iomobile	sub_6d6df0	engine/kr-app/src/play/iomobile.rs	77	PORTED_PARTIAL
-0x6d6f90	kr-app	kr_app_play_iomobile	sub_6d6f90	engine/kr-app/src/play/iomobile.rs		PORTED_PARTIAL
+0x6d6dc0	kr-app	kr_app_play_iomobile	sub_6d6dc0	engine/kr-app/src/play/iomobile.rs		PORTED_1TO1
+0x6d6df0	kr-app	kr_app_play_iomobile	sub_6d6df0	engine/kr-app/src/play/iomobile.rs	77	PORTED_1TO1
+0x6d6f90	kr-app	kr_app_play_iomobile	sub_6d6f90	engine/kr-app/src/play/iomobile.rs		PORTED_1TO1
 0x6d6fc0	kr-app	kr_app_play_iomobile	sub_6d6fc0	engine/kr-app/src/play/iomobile.rs	70	PORTED_PARTIAL
-0x6d7af0	kr-app	kr_app_play_ioui	sub_6d7af0	engine/kr-app/src/play/ioui.rs	3072	PORTED_PARTIAL
-0x6d7d50	kr-app	kr_app_play_ioui	sub_6d7d50	engine/kr-app/src/play/ioui.rs		PORTED_PARTIAL
-0x6d7ee0	kr-app	kr_app_play_ioui	sub_6d7ee0	engine/kr-app/src/play/ioui.rs		PORTED_PARTIAL
-0x6d7f10	kr-app	kr_app_play_ioui	sub_6d7f10	engine/kr-app/src/play/ioui.rs	3062	PORTED_PARTIAL
-0x6d81b0	kr-app	kr_app_play_ioui	sub_6d81b0	engine/kr-app/src/play/ioui.rs		PORTED_PARTIAL
-0x6d81e0	kr-app	kr_app_play_ioui	sub_6d81e0	engine/kr-app/src/play/ioui.rs	3045	PORTED_PARTIAL
-0x6d84a0	kr-app	kr_app_play_ioui	sub_6d84a0	engine/kr-app/src/play/ioui.rs		PORTED_PARTIAL
-0x6d8500	kr-app	kr_app_play_ioui	sub_6d8500	engine/kr-app/src/play/ioui.rs	3038	PORTED_PARTIAL
-0x6d89e0	kr-app	kr_app_play_ioui	sub_6d89e0	engine/kr-app/src/play/ioui.rs		PORTED_PARTIAL
-0x6d8a10	kr-app	kr_app_play_ioui	sub_6d8a10	engine/kr-app/src/play/ioui.rs	3029	PORTED_PARTIAL
-0x6d8d30	kr-app	kr_app_play_ioui	sub_6d8d30	engine/kr-app/src/play/ioui.rs		PORTED_PARTIAL
-0x6d8d60	kr-app	kr_app_play_ioui	sub_6d8d60	engine/kr-app/src/play/ioui.rs	3022	PORTED_PARTIAL
-0x6d8f90	kr-app	kr_app_play_ioui	sub_6d8f90	engine/kr-app/src/play/ioui.rs		PORTED_PARTIAL
-0x6d8fc0	kr-app	kr_app_play_ioui	sub_6d8fc0	engine/kr-app/src/play/ioui.rs	3016	PORTED_PARTIAL
-0x6d9120	kr-app	kr_app_play_ioui	sub_6d9120	engine/kr-app/src/play/ioui.rs		PORTED_PARTIAL
-0x6d9150	kr-app	kr_app_play_ioui	sub_6d9150	engine/kr-app/src/play/ioui.rs	3010	PORTED_PARTIAL
-0x6d9410	kr-app	kr_app_play_ioui	sub_6d9410	engine/kr-app/src/play/ioui.rs		PORTED_PARTIAL
-0x6d9440	kr-app	kr_app_play_ioui	sub_6d9440	engine/kr-app/src/play/ioui.rs	3003	PORTED_PARTIAL
-0x6d9740	kr-app	kr_app_play_ioui	sub_6d9740	engine/kr-app/src/play/ioui.rs		PORTED_PARTIAL
+0x6d7af0	kr-app	kr_app_play_ioui	sub_6d7af0	engine/kr-app/src/play/ioui.rs	3072	PORTED_1TO1
+0x6d7d50	kr-app	kr_app_play_ioui	sub_6d7d50	engine/kr-app/src/play/ioui.rs		PORTED_1TO1
+0x6d7ee0	kr-app	kr_app_play_ioui	sub_6d7ee0	engine/kr-app/src/play/ioui.rs		PORTED_1TO1
+0x6d7f10	kr-app	kr_app_play_ioui	sub_6d7f10	engine/kr-app/src/play/ioui.rs	3062	PORTED_1TO1
+0x6d81b0	kr-app	kr_app_play_ioui	sub_6d81b0	engine/kr-app/src/play/ioui.rs		PORTED_1TO1
+0x6d81e0	kr-app	kr_app_play_ioui	sub_6d81e0	engine/kr-app/src/play/ioui.rs	3045	PORTED_1TO1
+0x6d84a0	kr-app	kr_app_play_ioui	sub_6d84a0	engine/kr-app/src/play/ioui.rs		PORTED_1TO1
+0x6d8500	kr-app	kr_app_play_ioui	sub_6d8500	engine/kr-app/src/play/ioui.rs	3038	PORTED_1TO1
+0x6d89e0	kr-app	kr_app_play_ioui	sub_6d89e0	engine/kr-app/src/play/ioui.rs		PORTED_1TO1
+0x6d8a10	kr-app	kr_app_play_ioui	sub_6d8a10	engine/kr-app/src/play/ioui.rs	3029	PORTED_1TO1
+0x6d8d30	kr-app	kr_app_play_ioui	sub_6d8d30	engine/kr-app/src/play/ioui.rs		PORTED_1TO1
+0x6d8d60	kr-app	kr_app_play_ioui	sub_6d8d60	engine/kr-app/src/play/ioui.rs	3022	PORTED_1TO1
+0x6d8f90	kr-app	kr_app_play_ioui	sub_6d8f90	engine/kr-app/src/play/ioui.rs		PORTED_1TO1
+0x6d8fc0	kr-app	kr_app_play_ioui	sub_6d8fc0	engine/kr-app/src/play/ioui.rs	3016	PORTED_1TO1
+0x6d9120	kr-app	kr_app_play_ioui	sub_6d9120	engine/kr-app/src/play/ioui.rs		PORTED_1TO1
+0x6d9150	kr-app	kr_app_play_ioui	sub_6d9150	engine/kr-app/src/play/ioui.rs	3010	PORTED_1TO1
+0x6d9410	kr-app	kr_app_play_ioui	sub_6d9410	engine/kr-app/src/play/ioui.rs		PORTED_1TO1
+0x6d9440	kr-app	kr_app_play_ioui	sub_6d9440	engine/kr-app/src/play/ioui.rs	3003	PORTED_1TO1
+0x6d9740	kr-app	kr_app_play_ioui	sub_6d9740	engine/kr-app/src/play/ioui.rs		PORTED_1TO1
 0x6d9770	kr-app	kr_app_play_ioui	sub_6d9770	engine/kr-app/src/play/ioui.rs	2994	PORTED_PARTIAL
-0x6d9a50	kr-app	kr_app_play_ioui	sub_6d9a50	engine/kr-app/src/play/ioui.rs		PORTED_PARTIAL
+0x6d9a50	kr-app	kr_app_play_ioui	sub_6d9a50	engine/kr-app/src/play/ioui.rs		PORTED_1TO1
 0x6d9a80	kr-app	kr_app_play_ioui	sub_6d9a80	engine/kr-app/src/play/ioui.rs	2961	PORTED_PARTIAL
-0x6ddc10	kr-app	kr_app_play_ioui	sub_6ddc10	engine/kr-app/src/play/ioui.rs	2926	PORTED_PARTIAL
+0x6ddc10	kr-app	kr_app_play_ioui	sub_6ddc10	engine/kr-app/src/play/ioui.rs	2926	PORTED_1TO1
 0x6ddfc0	kr-app	kr_app_play_ioui	sub_6ddfc0	engine/kr-app/src/play/ioui.rs		PORTED_PARTIAL
-0x6de3e0	kr-app	kr_app_play_ioui	sub_6de3e0	engine/kr-app/src/play/ioui.rs		PORTED_PARTIAL
-0x6dece0	kr-app	kr_app_play_ioui	sub_6dece0	engine/kr-app/src/play/ioui.rs		PORTED_PARTIAL
-0x6ded10	kr-app	kr_app_play_ioui	sub_6ded10	engine/kr-app/src/play/ioui.rs	2912	PORTED_PARTIAL
-0x6def60	kr-app	kr_app_play_ioui	sub_6def60	engine/kr-app/src/play/ioui.rs		PORTED_PARTIAL
-0x6def90	kr-app	kr_app_play_ioui	sub_6def90	engine/kr-app/src/play/ioui.rs	2904	PORTED_PARTIAL
-0x6df210	kr-app	kr_app_play_ioui	sub_6df210	engine/kr-app/src/play/ioui.rs		PORTED_PARTIAL
-0x6df240	kr-app	kr_app_play_ioui	sub_6df240	engine/kr-app/src/play/ioui.rs	2897	PORTED_PARTIAL
-0x6df5c0	kr-app	kr_app_play_ioui	sub_6df5c0	engine/kr-app/src/play/ioui.rs		PORTED_PARTIAL
-0x6df5f0	kr-app	kr_app_play_ioui	sub_6df5f0	engine/kr-app/src/play/ioui.rs	2889	PORTED_PARTIAL
-0x6e14f0	kr-app	kr_app_play_ioui	sub_6e14f0	engine/kr-app/src/play/ioui.rs	2871	PORTED_PARTIAL
-0x6e1a10	kr-app	kr_app_play_ioui	sub_6e1a10	engine/kr-app/src/play/ioui.rs		PORTED_PARTIAL
-0x6e1a20	kr-app	kr_app_play_ioui	sub_6e1a20	engine/kr-app/src/play/ioui.rs		PORTED_PARTIAL
+0x6de3e0	kr-app	kr_app_play_ioui	sub_6de3e0	engine/kr-app/src/play/ioui.rs		PORTED_1TO1
+0x6dece0	kr-app	kr_app_play_ioui	sub_6dece0	engine/kr-app/src/play/ioui.rs		PORTED_1TO1
+0x6ded10	kr-app	kr_app_play_ioui	sub_6ded10	engine/kr-app/src/play/ioui.rs	2912	PORTED_1TO1
+0x6def60	kr-app	kr_app_play_ioui	sub_6def60	engine/kr-app/src/play/ioui.rs		PORTED_1TO1
+0x6def90	kr-app	kr_app_play_ioui	sub_6def90	engine/kr-app/src/play/ioui.rs	2904	PORTED_1TO1
+0x6df210	kr-app	kr_app_play_ioui	sub_6df210	engine/kr-app/src/play/ioui.rs		PORTED_1TO1
+0x6df240	kr-app	kr_app_play_ioui	sub_6df240	engine/kr-app/src/play/ioui.rs	2897	PORTED_1TO1
+0x6df5c0	kr-app	kr_app_play_ioui	sub_6df5c0	engine/kr-app/src/play/ioui.rs		PORTED_1TO1
+0x6df5f0	kr-app	kr_app_play_ioui	sub_6df5f0	engine/kr-app/src/play/ioui.rs	2889	PORTED_1TO1
+0x6e14f0	kr-app	kr_app_play_ioui	sub_6e14f0	engine/kr-app/src/play/ioui.rs	2871	PORTED_1TO1
+0x6e1a10	kr-app	kr_app_play_ioui	sub_6e1a10	engine/kr-app/src/play/ioui.rs		PORTED_1TO1
+0x6e1a20	kr-app	kr_app_play_ioui	sub_6e1a20	engine/kr-app/src/play/ioui.rs		PORTED_1TO1
 0x6e1b50	kr-app	kr_app_play_ioui	sub_6e1b50	engine/kr-app/src/play/ioui.rs		PORTED_PARTIAL
-0x6e1bd0	kr-app	kr_app_play_ioui	sub_6e1bd0	engine/kr-app/src/play/ioui.rs		PORTED_PARTIAL
-0x6e1c00	kr-app	kr_app_play_ioui	sub_6e1c00	engine/kr-app/src/play/ioui.rs	2854	PORTED_PARTIAL
+0x6e1bd0	kr-app	kr_app_play_ioui	sub_6e1bd0	engine/kr-app/src/play/ioui.rs		PORTED_1TO1
+0x6e1c00	kr-app	kr_app_play_ioui	sub_6e1c00	engine/kr-app/src/play/ioui.rs	2854	PORTED_1TO1
 0x6e2280	kr-app	kr_app_play_ioui	sub_6e2280	engine/kr-app/src/play/ioui.rs		PORTED_PARTIAL
-0x6e2440	kr-app	kr_app_play_ioui	sub_6e2440	engine/kr-app/src/play/ioui.rs		PORTED_PARTIAL
-0x6e24a0	kr-app	kr_app_play_ioui	sub_6e24a0	engine/kr-app/src/play/ioui.rs	2838	PORTED_PARTIAL
-0x6e42f0	kr-app	kr_app_play_uisock	sub_6e42f0	engine/kr-app/src/play/uisock.rs	73	PORTED_PARTIAL
+0x6e2440	kr-app	kr_app_play_ioui	sub_6e2440	engine/kr-app/src/play/ioui.rs		PORTED_1TO1
+0x6e24a0	kr-app	kr_app_play_ioui	sub_6e24a0	engine/kr-app/src/play/ioui.rs	2838	PORTED_1TO1
+0x6e42f0	kr-app	kr_app_play_uisock	sub_6e42f0	engine/kr-app/src/play/uisock.rs	73	PORTED_1TO1
 0x6e5050	kr-app	kr_app_play_uisock	sub_6e5050	engine/kr-app/src/play/uisock.rs	78	PORTED_PARTIAL
 0x6e5220	kr-app	kr_app_play_uisock	sub_6e5220	engine/kr-app/src/play/uisock.rs	92	PORTED_PARTIAL
 0x6e5550	kr-app	kr_app_play_uisock	sub_6e5550	engine/kr-app/src/play/uisock.rs	115	PORTED_PARTIAL
@@ -250,29 +250,29 @@ addr	crate	module	fn	source_file	line	status
 0x6f5f40	kr-app	kr_app_play_ioui	sub_6f5f40	engine/kr-app/src/play/ioui.rs	1168	PORTED_PARTIAL
 0x6f6630	kr-app	kr_app_play_ioui	sub_6f6630	engine/kr-app/src/play/ioui.rs	827	PORTED_PARTIAL
 0x6f7d10	kr-app	kr_app_play_ioleaders	sub_6f7d10	engine/kr-app/src/play/ioleaders.rs	22	PORTED_PARTIAL
-0x6ffda0	kr-app	kr_app_play_ioleaders	sub_6ffda0	engine/kr-app/src/play/ioleaders.rs	448	PORTED_PARTIAL
+0x6ffda0	kr-app	kr_app_play_ioleaders	sub_6ffda0	engine/kr-app/src/play/ioleaders.rs	448	PORTED_1TO1
 0x701d30	kr-app	kr_app_play_ioui	sub_701d30	engine/kr-app/src/play/ioui.rs	2427	PORTED_PARTIAL
-0x703430	kr-app	kr_app_play_script	sub_703430	engine/kr-app/src/play/script.rs	1539	PORTED_PARTIAL
-0x703520	kr-app	kr_app_play_script	sub_703520	engine/kr-app/src/play/script.rs	1539	PORTED_PARTIAL
+0x703430	kr-app	kr_app_play_script	sub_703430	engine/kr-app/src/play/script.rs	1539	PORTED_1TO1
+0x703520	kr-app	kr_app_play_script	sub_703520	engine/kr-app/src/play/script.rs	1539	PORTED_1TO1
 0x713380	kr-app	kr_app_play_avatars	sub_713380	engine/kr-app/src/play/avatars.rs	2075	PORTED_PARTIAL
-0x735c70	kr-app	kr_app_metrics	sub_735c70	engine/kr-app/src/metrics.rs	242	PORTED_PARTIAL
+0x735c70	kr-app	kr_app_metrics	sub_735c70	engine/kr-app/src/metrics.rs	242	PORTED_1TO1
 0x735e80	kr-app	kr_app_metrics	sub_735e80	engine/kr-app/src/metrics.rs		PORTED_PARTIAL
-0x736800	kr-app	kr_app_metrics	sub_736800	engine/kr-app/src/metrics.rs	181	PORTED_PARTIAL
-0x737680	kr-app	kr_app_url	sub_737680	engine/kr-app/src/url.rs	124	PORTED_PARTIAL
+0x736800	kr-app	kr_app_metrics	sub_736800	engine/kr-app/src/metrics.rs	181	PORTED_1TO1
+0x737680	kr-app	kr_app_url	sub_737680	engine/kr-app/src/url.rs	124	PORTED_1TO1
 0x738740	kr-app	kr_app_play_bench	sub_738740	engine/kr-app/src/play/bench.rs	325	PORTED_PARTIAL
 0x75d180	kr-app	kr_app_play_front	sub_75d180	engine/kr-app/src/play/front.rs	347	PORTED_PARTIAL
-0x75f530	kr-app	kr_app_url	sub_75f530	engine/kr-app/src/url.rs	312	PORTED_PARTIAL
-0x75f7e0	kr-app	kr_app_url	sub_75f7e0	engine/kr-app/src/url.rs	296	PORTED_PARTIAL
+0x75f530	kr-app	kr_app_url	sub_75f530	engine/kr-app/src/url.rs	312	PORTED_1TO1
+0x75f7e0	kr-app	kr_app_url	sub_75f7e0	engine/kr-app/src/url.rs	296	PORTED_1TO1
 0x789440	kr-app	kr_app_backend	sub_789440	engine/kr-app/src/backend.rs	201	PORTED_PARTIAL
-0x78dc60	kr-app	kr_app_backend	sub_78dc60			MISSING
-0x78e160	kr-app	kr_app_deeplink	sub_78e160			MISSING
+0x78dc60	kr-app	kr_app_backend	sub_78dc60			PORTED_PARTIAL
+0x78e160	kr-app	kr_app_deeplink	sub_78e160			PORTED_PARTIAL
 0x78e6e0	kr-app	kr_app_deeplink	sub_78e6e0	engine/kr-app/src/deeplink.rs	46	PORTED_PARTIAL
 0x796500	kr-app	kr_app_play_boot_assets	sub_796500	engine/kr-app/src/play/boot_assets.rs	51	PORTED_PARTIAL
-0x79a0e0	kr-app	kr_app_play_settings_apply	sub_79a0e0	engine/kr-app/src/play/settings_apply.rs	47	PORTED_PARTIAL
-0x79a230	kr-app	kr_app_play_settings_apply	sub_79a230	engine/kr-app/src/play/settings_apply.rs	47	PORTED_PARTIAL
+0x79a0e0	kr-app	kr_app_play_settings_apply	sub_79a0e0	engine/kr-app/src/play/settings_apply.rs	47	PORTED_1TO1
+0x79a230	kr-app	kr_app_play_settings_apply	sub_79a230	engine/kr-app/src/play/settings_apply.rs	47	PORTED_1TO1
 0x79a4d0	kr-app	kr_app_play_share	sub_79a4d0	engine/kr-app/src/play/share.rs	264	PORTED_PARTIAL
-0x7aff20	kr-app	kr_app_native	sub_7aff20			MISSING
-0x7b0a90	kr-app	kr_app_native	sub_7b0a90			MISSING
+0x7aff20	kr-app	kr_app_native	sub_7aff20			PORTED_PARTIAL
+0x7b0a90	kr-app	kr_app_native	sub_7b0a90			PORTED_PARTIAL
 0x7bd940	kr-app	kr_app_play_ioui	sub_7bd940	engine/kr-app/src/play/ioui.rs	3440	PORTED_PARTIAL
 0x7bfb60	kr-app	kr_app_play_mod	sub_7bfb60	engine/kr-app/src/play/mod.rs	2199	PORTED_PARTIAL
 0x7f3ae0	kr-app	kr_app_play_mod	sub_7f3ae0	engine/kr-app/src/play/mod.rs	617	PORTED_PARTIAL
@@ -287,9 +287,9 @@ addr	crate	module	fn	source_file	line	status
 0x826940	kr-app	kr_app_play_ioui	sub_826940	engine/kr-app/src/play/ioui.rs		PORTED_PARTIAL
 0x826d10	kr-app	kr_app_play_ioui	sub_826d10	engine/kr-app/src/play/ioui.rs		PORTED_PARTIAL
 0x826fb0	kr-app	kr_app_play_ioui	sub_826fb0	engine/kr-app/src/play/ioui.rs		PORTED_PARTIAL
-0x827530	kr-app	kr_app_play_ioui	sub_827530	engine/kr-app/src/play/ioui.rs	4186	PORTED_PARTIAL
+0x827530	kr-app	kr_app_play_ioui	sub_827530	engine/kr-app/src/play/ioui.rs	4186	PORTED_1TO1
 0x8277e0	kr-app	kr_app_play_ioui	sub_8277e0	engine/kr-app/src/play/ioui.rs	4210	PORTED_PARTIAL
-0x82cdb0	kr-app	kr_app_play_ioui	sub_82cdb0	engine/kr-app/src/play/ioui.rs	4750	PORTED_PARTIAL
+0x82cdb0	kr-app	kr_app_play_ioui	sub_82cdb0	engine/kr-app/src/play/ioui.rs	4750	PORTED_1TO1
 0x82ce70	kr-app	kr_app_play_ioui	sub_82ce70	engine/kr-app/src/play/ioui.rs	3456	PORTED_PARTIAL
 0x833860	kr-app	kr_app_play_ioui	sub_833860	engine/kr-app/src/play/ioui.rs	4764	PORTED_PARTIAL
 0x8379a0	kr-app	kr_app_play_flow	sub_8379a0	engine/kr-app/src/play/flow.rs	1029	PORTED_PARTIAL
@@ -299,18 +299,18 @@ addr	crate	module	fn	source_file	line	status
 0x846980	kr-app	kr_app_play_simev	sub_846980	engine/kr-app/src/play/simev.rs	93	PORTED_PARTIAL
 0x85c5f0	kr-app	kr_app_play_script	sub_85c5f0	engine/kr-app/src/play/script.rs	730	PORTED_PARTIAL
 0x873d60	kr-app	kr_app_play_voice	sub_873d60	engine/kr-app/src/play/voice.rs	250	PORTED_PARTIAL
-0x877350	kr-app	kr_app_play_script	sub_877350	engine/kr-app/src/play/script.rs	1757	PORTED_PARTIAL
+0x877350	kr-app	kr_app_play_script	sub_877350	engine/kr-app/src/play/script.rs	1757	PORTED_1TO1
 0x877640	kr-app	kr_app_play_script	sub_877640	engine/kr-app/src/play/script.rs		UNMAPPED
-0x877650	kr-app	kr_app_play_script	sub_877650	engine/kr-app/src/play/script.rs		PORTED_PARTIAL
+0x877650	kr-app	kr_app_play_script	sub_877650	engine/kr-app/src/play/script.rs		PORTED_1TO1
 0x877680	kr-app	kr_app_play_script	sub_877680	engine/kr-app/src/play/script.rs	606	PORTED_PARTIAL
 0x87de50	kr-app	kr_app_play_script	sub_87de50	engine/kr-app/src/play/script.rs	349	PORTED_PARTIAL
 0x88d590	kr-app	kr_app_play_flow	sub_88d590	engine/kr-app/src/play/flow.rs	880	PORTED_PARTIAL
-0x894010	kr-app	kr_app_play_share	sub_894010	engine/kr-app/src/play/share.rs	95	PORTED_PARTIAL
+0x894010	kr-app	kr_app_play_share	sub_894010	engine/kr-app/src/play/share.rs	95	PORTED_1TO1
 0x894280	kr-app	kr_app_play_share	sub_894280	engine/kr-app/src/play/share.rs	50	PORTED_PARTIAL
 0x898e40	kr-app	kr_app_play_flow	sub_898e40	engine/kr-app/src/play/flow.rs	1393	PORTED_PARTIAL
 0x89d5f0	kr-app	kr_app_play_flow	sub_89d5f0	engine/kr-app/src/play/flow.rs	529	PORTED_PARTIAL
 0x8a0ad0	kr-app	kr_app_cheat_js	sub_8a0ad0	engine/kr-app/src/cheat_js.rs	521	PORTED_PARTIAL
-0x8d3b50	kr-app	kr_app_play_ranked	sub_8d3b50	engine/kr-app/src/play/ranked.rs	81	PORTED_PARTIAL
+0x8d3b50	kr-app	kr_app_play_ranked	sub_8d3b50	engine/kr-app/src/play/ranked.rs	81	PORTED_1TO1
 0x8d8020	kr-app	kr_app_play_share	sub_8d8020	engine/kr-app/src/play/share.rs	165	PORTED_PARTIAL
 0x8d8ca0	kr-app	kr_app_play_ioui	sub_8d8ca0	engine/kr-app/src/play/ioui.rs	1026	PORTED_PARTIAL
 0x8dd180	kr-app	kr_app_deeplink	sub_8dd180	engine/kr-app/src/deeplink.rs	20	PORTED_PARTIAL
@@ -325,20 +325,20 @@ addr	crate	module	fn	source_file	line	status
 0x5f6fb0	kr-assets	kr_assets_cache	sub_5f6fb0	engine/kr-assets/src/cache.rs	358	PORTED_PARTIAL
 0x8f4ae0	kr-assets	kr_assets_geometry	sub_8f4ae0	engine/kr-assets/src/geometry.rs	107	PORTED_PARTIAL
 0x8f51f0	kr-assets	kr_assets_geometry	sub_8f51f0	engine/kr-assets/src/geometry.rs	123	PORTED_PARTIAL
-0x8f75a0	kr-assets	kr_assets_anim	sub_8f75a0	engine/kr-assets/src/anim.rs	143	PORTED_PARTIAL
-0x8f7970	kr-assets	kr_assets_anim	sub_8f7970	engine/kr-assets/src/anim.rs	43	PORTED_PARTIAL
+0x8f75a0	kr-assets	kr_assets_anim	sub_8f75a0	engine/kr-assets/src/anim.rs	143	PORTED_1TO1
+0x8f7970	kr-assets	kr_assets_anim	sub_8f7970	engine/kr-assets/src/anim.rs	43	PORTED_1TO1
 0x8f7ce0	kr-assets	kr_assets_geometry	sub_8f7ce0	engine/kr-assets/src/geometry.rs	237	PORTED_PARTIAL
-0x8faba0	kr-assets	kr_assets_geometry	sub_8faba0	engine/kr-assets/src/geometry.rs	331	PORTED_PARTIAL
-0x8fce60	kr-assets	kr_assets_loaders_fbx_tree	sub_8fce60	engine/kr-assets/src/loaders/fbx/tree.rs	211	PORTED_PARTIAL
-0x8fd720	kr-assets	kr_assets_anim	sub_8fd720	engine/kr-assets/src/anim.rs	425	PORTED_PARTIAL
+0x8faba0	kr-assets	kr_assets_geometry	sub_8faba0	engine/kr-assets/src/geometry.rs	331	PORTED_1TO1
+0x8fce60	kr-assets	kr_assets_loaders_fbx_tree	sub_8fce60	engine/kr-assets/src/loaders/fbx/tree.rs	211	PORTED_1TO1
+0x8fd720	kr-assets	kr_assets_anim	sub_8fd720	engine/kr-assets/src/anim.rs	425	PORTED_1TO1
 0x8fd800	kr-assets	kr_assets_anim	sub_8fd800	engine/kr-assets/src/anim.rs	644	PORTED_PARTIAL
-0x8ffc40	kr-assets	kr_assets_anim	sub_8ffc40	engine/kr-assets/src/anim.rs	425	PORTED_PARTIAL
+0x8ffc40	kr-assets	kr_assets_anim	sub_8ffc40	engine/kr-assets/src/anim.rs	425	PORTED_1TO1
 0x901af0	kr-assets	kr_assets_manager	sub_901af0	engine/kr-assets/src/manager.rs	408	PORTED_PARTIAL
 0x902200	kr-assets	kr_assets_cache	sub_902200	engine/kr-assets/src/cache.rs	358	PORTED_PARTIAL
-0x905e70	kr-assets	kr_assets_loaders_mod	sub_905e70	engine/kr-assets/src/loaders/mod.rs	14	PORTED_PARTIAL
-0x90ab20	kr-assets	kr_assets_cache	sub_90ab20	engine/kr-assets/src/cache.rs	292	PORTED_PARTIAL
+0x905e70	kr-assets	kr_assets_loaders_mod	sub_905e70	engine/kr-assets/src/loaders/mod.rs	14	PORTED_1TO1
+0x90ab20	kr-assets	kr_assets_cache	sub_90ab20	engine/kr-assets/src/cache.rs	292	PORTED_1TO1
 0x90ae80	kr-assets	kr_assets_cache	sub_90ae80	engine/kr-assets/src/cache.rs	66	PORTED_PARTIAL
-0x910d10	kr-assets	kr_assets_loaders_mod	sub_910d10	engine/kr-assets/src/loaders/mod.rs	34	PORTED_PARTIAL
+0x910d10	kr-assets	kr_assets_loaders_mod	sub_910d10	engine/kr-assets/src/loaders/mod.rs	34	PORTED_1TO1
 0x914110	kr-assets	kr_assets_manager	sub_914110	engine/kr-assets/src/manager.rs	86	PORTED_PARTIAL
 0x917180	kr-assets	kr_assets_loaders_mod	sub_917180	engine/kr-assets/src/loaders/mod.rs	104	PORTED_PARTIAL
 0x917c20	kr-assets	kr_assets_loaders_obj	sub_917c20	engine/kr-assets/src/loaders/obj.rs	120	PORTED_PARTIAL
@@ -346,23 +346,23 @@ addr	crate	module	fn	source_file	line	status
 0x929980	kr-assets	kr_assets_loaders_fbx_mod	sub_929980	engine/kr-assets/src/loaders/fbx/mod.rs	932	PORTED_PARTIAL
 0x9368d0	kr-assets	kr_assets_loaders_fbx_ascii	sub_9368d0	engine/kr-assets/src/loaders/fbx/ascii.rs	137	PORTED_PARTIAL
 0x93b4b0	kr-assets	kr_assets_loaders_fbx_mod	sub_93b4b0	engine/kr-assets/src/loaders/fbx/mod.rs	692	PORTED_PARTIAL
-0x93f780	kr-assets	kr_assets_loaders_fbx_mod	sub_93f780	engine/kr-assets/src/loaders/fbx/mod.rs		PORTED_PARTIAL
+0x93f780	kr-assets	kr_assets_loaders_fbx_mod	sub_93f780	engine/kr-assets/src/loaders/fbx/mod.rs		PORTED_1TO1
 0x93fa00	kr-assets	kr_assets_loaders_fbx_mod	sub_93fa00	engine/kr-assets/src/loaders/fbx/mod.rs		PORTED_PARTIAL
 0x93fac0	kr-assets	kr_assets_loaders_fbx_mod	sub_93fac0	engine/kr-assets/src/loaders/fbx/mod.rs	1218	PORTED_PARTIAL
-0x948200	kr-assets	kr_assets_loaders_fbx_mod	sub_948200	engine/kr-assets/src/loaders/fbx/mod.rs	1130	PORTED_PARTIAL
-0x948860	kr-assets	kr_assets_loaders_fbx_mod	sub_948860	engine/kr-assets/src/loaders/fbx/mod.rs		PORTED_PARTIAL
-0x948bc0	kr-assets	kr_assets_loaders_fbx_mod	sub_948bc0	engine/kr-assets/src/loaders/fbx/mod.rs		PORTED_PARTIAL
+0x948200	kr-assets	kr_assets_loaders_fbx_mod	sub_948200	engine/kr-assets/src/loaders/fbx/mod.rs	1130	PORTED_1TO1
+0x948860	kr-assets	kr_assets_loaders_fbx_mod	sub_948860	engine/kr-assets/src/loaders/fbx/mod.rs		PORTED_1TO1
+0x948bc0	kr-assets	kr_assets_loaders_fbx_mod	sub_948bc0	engine/kr-assets/src/loaders/fbx/mod.rs		PORTED_1TO1
 0x949060	kr-assets	kr_assets_loaders_fbx_mod	sub_949060	engine/kr-assets/src/loaders/fbx/mod.rs		PORTED_PARTIAL
 0x9493c0	kr-assets	kr_assets_loaders_fbx_mod	sub_9493c0	engine/kr-assets/src/loaders/fbx/mod.rs	483	PORTED_PARTIAL
 0x970c40	kr-assets	kr_assets_loaders_fbx_binary	sub_970c40	engine/kr-assets/src/loaders/fbx/binary.rs	24	PORTED_PARTIAL
-0x971720	kr-assets	kr_assets_loaders_fbx_binary	sub_971720	engine/kr-assets/src/loaders/fbx/binary.rs	24	PORTED_PARTIAL
-0x971870	kr-assets	kr_assets_loaders_fbx_binary	sub_971870	engine/kr-assets/src/loaders/fbx/binary.rs	24	PORTED_PARTIAL
-0x974950	kr-assets	kr_assets_loaders_gltf_pre	sub_974950	engine/kr-assets/src/loaders/gltf_pre.rs	148	PORTED_PARTIAL
+0x971720	kr-assets	kr_assets_loaders_fbx_binary	sub_971720	engine/kr-assets/src/loaders/fbx/binary.rs	24	PORTED_1TO1
+0x971870	kr-assets	kr_assets_loaders_fbx_binary	sub_971870	engine/kr-assets/src/loaders/fbx/binary.rs	24	PORTED_1TO1
+0x974950	kr-assets	kr_assets_loaders_gltf_pre	sub_974950	engine/kr-assets/src/loaders/gltf_pre.rs	148	PORTED_1TO1
 0x976110	kr-assets	kr_assets_loaders_gltf	sub_976110	engine/kr-assets/src/loaders/gltf.rs	259	PORTED_PARTIAL
 0x9764f0	kr-assets	kr_assets_loaders_gltf	sub_9764f0	engine/kr-assets/src/loaders/gltf.rs		PORTED_PARTIAL
 0x976a30	kr-assets	kr_assets_loaders_gltf	sub_976a30	engine/kr-assets/src/loaders/gltf.rs	175	PORTED_PARTIAL
-0x9860b0	kr-assets	kr_assets_loaders_gltf_pre	sub_9860b0	engine/kr-assets/src/loaders/gltf_pre.rs	78	PORTED_PARTIAL
-0x9886b0	kr-assets	kr_assets_loaders_obj	sub_9886b0	engine/kr-assets/src/loaders/obj.rs	69	PORTED_PARTIAL
+0x9860b0	kr-assets	kr_assets_loaders_gltf_pre	sub_9860b0	engine/kr-assets/src/loaders/gltf_pre.rs	78	PORTED_1TO1
+0x9886b0	kr-assets	kr_assets_loaders_obj	sub_9886b0	engine/kr-assets/src/loaders/obj.rs	69	PORTED_1TO1
 0x988900	kr-assets	kr_assets_loaders_obj	sub_988900	engine/kr-assets/src/loaders/obj.rs	319	PORTED_PARTIAL
 0x98c020	kr-assets	kr_assets_manager	sub_98c020	engine/kr-assets/src/manager.rs	439	PORTED_PARTIAL
 0x98c4b0	kr-assets	kr_assets_loaders_image	sub_98c4b0	engine/kr-assets/src/loaders/image.rs	97	PORTED_PARTIAL
@@ -380,7 +380,7 @@ addr	crate	module	fn	source_file	line	status
 0x9af9f0	kr-audio	kr_audio_engine	sub_9af9f0	engine/kr-audio/src/engine.rs	818	PORTED_PARTIAL
 0x9b17d0	kr-audio	kr_audio_engine	sub_9b17d0	engine/kr-audio/src/engine.rs	853	PORTED_PARTIAL
 0x9b1b30	kr-audio	kr_audio_engine	sub_9b1b30	engine/kr-audio/src/engine.rs	738	PORTED_PARTIAL
-0x9b3d20	kr-audio	kr_audio_binaural	sub_9b3d20	engine/kr-audio/src/binaural.rs	172	PORTED_PARTIAL
+0x9b3d20	kr-audio	kr_audio_binaural	sub_9b3d20	engine/kr-audio/src/binaural.rs	172	PORTED_1TO1
 0x9c5020	kr-audio	kr_audio_voice	sub_9c5020	engine/kr-audio/src/voice.rs	117	PORTED_PARTIAL
 0x9c9ac0	kr-audio	kr_audio_manager	sub_9c9ac0	engine/kr-audio/src/manager.rs	539	PORTED_PARTIAL
 0x9c9e10	kr-audio	kr_audio_manager	sub_9c9e10	engine/kr-audio/src/manager.rs	539	PORTED_PARTIAL
@@ -401,7 +401,7 @@ addr	crate	module	fn	source_file	line	status
 0x798210	kr-data	kr_data_settings	sub_798210	engine/kr-data/src/settings.rs	752	PORTED_PARTIAL
 0x7b6990	kr-data	kr_data_settings	sub_7b6990	engine/kr-data/src/settings.rs	752	PORTED_PARTIAL
 0x7c47e0	kr-data	kr_data_settings	sub_7c47e0	engine/kr-data/src/settings.rs	756	PORTED_PARTIAL
-0x7c98f0	kr-data	kr_data_settings	sub_7c98f0	engine/kr-data/src/settings.rs	756	PORTED_PARTIAL
+0x7c98f0	kr-data	kr_data_settings	sub_7c98f0	engine/kr-data/src/settings.rs	756	PORTED_1TO1
 0x7fe670	kr-data	kr_data_settings	sub_7fe670	engine/kr-data/src/settings.rs	756	PORTED_PARTIAL
 0x808240	kr-data	kr_data_settings	sub_808240	engine/kr-data/src/settings.rs	756	PORTED_PARTIAL
 0x844cf0	kr-data	kr_data_settings	sub_844cf0	engine/kr-data/src/settings.rs	756	PORTED_PARTIAL
@@ -410,7 +410,7 @@ addr	crate	module	fn	source_file	line	status
 0x88cb30	kr-data	kr_data_settings	sub_88cb30	engine/kr-data/src/settings.rs	756	PORTED_PARTIAL
 0x8a96f0	kr-data	kr_data_fetch	sub_8a96f0	engine/kr-data/src/fetch.rs	83	PORTED_PARTIAL
 0xa07480	kr-data	kr_data_js	sub_a07480	engine/kr-data/src/js.rs	91	PORTED_PARTIAL
-0xa07f50	kr-data	kr_data_js	sub_a07f50	engine/kr-data/src/js.rs		PORTED_PARTIAL
+0xa07f50	kr-data	kr_data_js	sub_a07f50	engine/kr-data/src/js.rs		PORTED_1TO1
 0xa07fc0	kr-data	kr_data_js	sub_a07fc0	engine/kr-data/src/js.rs	74	PORTED_PARTIAL
 0xa2bca0	kr-data	kr_data_dictionary	sub_a2bca0	engine/kr-data/src/dictionary.rs	11	PORTED_PARTIAL
 0xa2feb0	kr-data	kr_data_settings	sub_a2feb0	engine/kr-data/src/settings.rs	538	PORTED_PARTIAL
@@ -426,31 +426,31 @@ addr	crate	module	fn	source_file	line	status
 0xa31530	kr-data	kr_data_streaks	sub_a31530	engine/kr-data/src/streaks.rs	4	PORTED_PARTIAL
 0xa31730	kr-data	kr_data_effects	sub_a31730	engine/kr-data/src/effects.rs	4	PORTED_PARTIAL
 0xa31930	kr-data	kr_data_attach	sub_a31930	engine/kr-data/src/attach.rs	8	PORTED_PARTIAL
-0xa33850	kr-data	kr_data_js	sub_a33850	engine/kr-data/src/js.rs	274	PORTED_PARTIAL
+0xa33850	kr-data	kr_data_js	sub_a33850	engine/kr-data/src/js.rs	274	PORTED_1TO1
 0xa39240	kr-data	kr_data_i18n	sub_a39240	engine/kr-data/src/i18n.rs	65	PORTED_PARTIAL
 0xa4a610	kr-data	kr_data_settings	sub_a4a610	engine/kr-data/src/settings.rs	872	PORTED_PARTIAL
 0xa4a930	kr-data	kr_data_settings	sub_a4a930	engine/kr-data/src/settings.rs	782	PORTED_PARTIAL
 0xa4b370	kr-data	kr_data_settings	sub_a4b370	engine/kr-data/src/settings.rs	832	PORTED_PARTIAL
 0xa4dd10	kr-data	kr_data_settings	sub_a4dd10	engine/kr-data/src/settings.rs	669	PORTED_PARTIAL
 0xa4dd90	kr-data	kr_data_settings	sub_a4dd90	engine/kr-data/src/settings.rs		PORTED_PARTIAL
-0xa4e260	kr-data	kr_data_settings	sub_a4e260	engine/kr-data/src/settings.rs		PORTED_PARTIAL
+0xa4e260	kr-data	kr_data_settings	sub_a4e260	engine/kr-data/src/settings.rs		PORTED_1TO1
 0xa4e550	kr-data	kr_data_settings	sub_a4e550	engine/kr-data/src/settings.rs		PORTED_PARTIAL
 0xa4e900	kr-data	kr_data_settings	sub_a4e900	engine/kr-data/src/settings.rs		PORTED_PARTIAL
-0xa4f6d0	kr-data	kr_data_settings	sub_a4f6d0	engine/kr-data/src/settings.rs	743	PORTED_PARTIAL
-0xa4f710	kr-data	kr_data_settings	sub_a4f710	engine/kr-data/src/settings.rs	752	PORTED_PARTIAL
+0xa4f6d0	kr-data	kr_data_settings	sub_a4f6d0	engine/kr-data/src/settings.rs	743	PORTED_1TO1
+0xa4f710	kr-data	kr_data_settings	sub_a4f710	engine/kr-data/src/settings.rs	752	PORTED_1TO1
 0xa4f750	kr-data	kr_data_settings	sub_a4f750	engine/kr-data/src/settings.rs	889	PORTED_PARTIAL
-0xa4fc70	kr-data	kr_data_settings	sub_a4fc70	engine/kr-data/src/settings.rs	756	PORTED_PARTIAL
-0xa4fcc0	kr-data	kr_data_settings	sub_a4fcc0	engine/kr-data/src/settings.rs	777	PORTED_PARTIAL
+0xa4fc70	kr-data	kr_data_settings	sub_a4fc70	engine/kr-data/src/settings.rs	756	PORTED_1TO1
+0xa4fcc0	kr-data	kr_data_settings	sub_a4fcc0	engine/kr-data/src/settings.rs	777	PORTED_1TO1
 0xa4fdb0	kr-data	kr_data_settings	sub_a4fdb0	engine/kr-data/src/settings.rs	752	PORTED_PARTIAL
 0xa504b0	kr-data	kr_data_dictionary	sub_a504b0	engine/kr-data/src/dictionary.rs	45	PORTED_PARTIAL
 0xa515f0	kr-data	kr_data_js	sub_a515f0	engine/kr-data/src/js.rs	500	PORTED_PARTIAL
 0xa518d0	kr-data	kr_data_js	sub_a518d0	engine/kr-data/src/js.rs	484	PORTED_PARTIAL
 0xa51f30	kr-data	kr_data_word_filter	sub_a51f30	engine/kr-data/src/word_filter.rs	5	PORTED_PARTIAL
 0xa52770	kr-data	kr_data_js	sub_a52770	engine/kr-data/src/js.rs	580	PORTED_PARTIAL
-0xa52df0	kr-data	kr_data_js	sub_a52df0	engine/kr-data/src/js.rs		PORTED_PARTIAL
+0xa52df0	kr-data	kr_data_js	sub_a52df0	engine/kr-data/src/js.rs		PORTED_1TO1
 0xa53430	kr-data	kr_data_js	sub_a53430	engine/kr-data/src/js.rs		PORTED_PARTIAL
-0xa53680	kr-data	kr_data_js	sub_a53680	engine/kr-data/src/js.rs		PORTED_PARTIAL
-0xa53c60	kr-data	kr_data_js	sub_a53c60	engine/kr-data/src/js.rs		PORTED_PARTIAL
+0xa53680	kr-data	kr_data_js	sub_a53680	engine/kr-data/src/js.rs		PORTED_1TO1
+0xa53c60	kr-data	kr_data_js	sub_a53c60	engine/kr-data/src/js.rs		PORTED_1TO1
 0xa53cb0	kr-data	kr_data_js	sub_a53cb0	engine/kr-data/src/js.rs	188	PORTED_PARTIAL
 0xa58e10	kr-data	kr_data_frvr	sub_a58e10	engine/kr-data/src/frvr.rs	35	PORTED_PARTIAL
 0xa5bb60	kr-data	kr_data_flags	sub_a5bb60	engine/kr-data/src/flags.rs	3	PORTED_PARTIAL
@@ -463,23 +463,23 @@ addr	crate	module	fn	source_file	line	status
 0xa6fd90	kr-data	kr_data_classes	sub_a6fd90	engine/kr-data/src/classes.rs	30	PORTED_PARTIAL
 0xa6ff80	kr-data	kr_data_effects	sub_a6ff80	engine/kr-data/src/effects.rs	45	PORTED_PARTIAL
 0xa701f0	kr-data	kr_data_weapons	sub_a701f0	engine/kr-data/src/weapons.rs	20	PORTED_PARTIAL
-0xa70330	kr-data	kr_data_weapons	sub_a70330	engine/kr-data/src/weapons.rs		PORTED_PARTIAL
-0xa703b0	kr-data	kr_data_weapons	sub_a703b0	engine/kr-data/src/weapons.rs		PORTED_PARTIAL
-0xa70430	kr-data	kr_data_weapons	sub_a70430	engine/kr-data/src/weapons.rs		PORTED_PARTIAL
+0xa70330	kr-data	kr_data_weapons	sub_a70330	engine/kr-data/src/weapons.rs		PORTED_1TO1
+0xa703b0	kr-data	kr_data_weapons	sub_a703b0	engine/kr-data/src/weapons.rs		PORTED_1TO1
+0xa70430	kr-data	kr_data_weapons	sub_a70430	engine/kr-data/src/weapons.rs		PORTED_1TO1
 0xa70600	kr-data	kr_data_weapons	sub_a70600	engine/kr-data/src/weapons.rs	96	PORTED_PARTIAL
 0xa70a30	kr-data	kr_data_weapons	sub_a70a30	engine/kr-data/src/weapons.rs	95	PORTED_PARTIAL
-0xa70ee0	kr-data	kr_data_movement	sub_a70ee0	engine/kr-data/src/movement.rs	10	PORTED_PARTIAL
+0xa70ee0	kr-data	kr_data_movement	sub_a70ee0	engine/kr-data/src/movement.rs	10	PORTED_1TO1
 0xa9d000	kr-data	kr_data_word_filter	sub_a9d000	engine/kr-data/src/word_filter.rs	32	PORTED_PARTIAL
 0xd5ad97	kr-data	kr_data_js	sub_d5ad97	engine/kr-data/src/js.rs	235	PORTED_PARTIAL
 0x105ce80	kr-entity	kr_entity_sys	sub_105ce80	engine/kr-entity/src/sys.rs	481	PORTED_PARTIAL
-0x105d1e0	kr-entity	kr_entity_sys	sub_105d1e0	engine/kr-entity/src/sys.rs		PORTED_PARTIAL
-0x105d3b0	kr-entity	kr_entity_sys	sub_105d3b0	engine/kr-entity/src/sys.rs		PORTED_PARTIAL
-0x105d3c0	kr-entity	kr_entity_sys	sub_105d3c0	engine/kr-entity/src/sys.rs		PORTED_PARTIAL
+0x105d1e0	kr-entity	kr_entity_sys	sub_105d1e0	engine/kr-entity/src/sys.rs		PORTED_1TO1
+0x105d3b0	kr-entity	kr_entity_sys	sub_105d3b0	engine/kr-entity/src/sys.rs		PORTED_1TO1
+0x105d3c0	kr-entity	kr_entity_sys	sub_105d3c0	engine/kr-entity/src/sys.rs		PORTED_1TO1
 0x105d480	kr-entity	kr_entity_sys	sub_105d480	engine/kr-entity/src/sys.rs	481	PORTED_PARTIAL
 0x1063020	kr-entity	kr_entity_sys	sub_1063020	engine/kr-entity/src/sys.rs	1474	PORTED_PARTIAL
 0xa714f0	kr-entity	kr_entity_sys	sub_a714f0	engine/kr-entity/src/sys.rs	52	PORTED_PARTIAL
 0xa744c0	kr-entity	kr_entity_carry	sub_a744c0	engine/kr-entity/src/carry.rs	27	PORTED_PARTIAL
-0xa74cc0	kr-entity	kr_entity_tri_grid	sub_a74cc0	engine/kr-entity/src/tri_grid.rs	155	PORTED_PARTIAL
+0xa74cc0	kr-entity	kr_entity_tri_grid	sub_a74cc0	engine/kr-entity/src/tri_grid.rs	155	PORTED_1TO1
 0xa74ef0	kr-entity	kr_entity_tri_grid	sub_a74ef0	engine/kr-entity/src/tri_grid.rs	81	PORTED_PARTIAL
 0xa75410	kr-entity	kr_entity_tri_grid	sub_a75410	engine/kr-entity/src/tri_grid.rs		PORTED_PARTIAL
 0xa75620	kr-entity	kr_entity_tri_grid	sub_a75620	engine/kr-entity/src/tri_grid.rs	66	PORTED_PARTIAL
@@ -487,23 +487,23 @@ addr	crate	module	fn	source_file	line	status
 0xa75e50	kr-entity	kr_entity_tri_grid	sub_a75e50	engine/kr-entity/src/tri_grid.rs	81	PORTED_PARTIAL
 0xa77030	kr-entity	kr_entity_geom	sub_a77030	engine/kr-entity/src/geom.rs	337	PORTED_PARTIAL
 0xa775e0	kr-entity	kr_entity_sys	sub_a775e0	engine/kr-entity/src/sys.rs	234	PORTED_PARTIAL
-0xa780e0	kr-entity	kr_entity_sys	sub_a780e0	engine/kr-entity/src/sys.rs		PORTED_PARTIAL
-0xa783c0	kr-entity	kr_entity_sys	sub_a783c0	engine/kr-entity/src/sys.rs		PORTED_PARTIAL
+0xa780e0	kr-entity	kr_entity_sys	sub_a780e0	engine/kr-entity/src/sys.rs		PORTED_1TO1
+0xa783c0	kr-entity	kr_entity_sys	sub_a783c0	engine/kr-entity/src/sys.rs		PORTED_1TO1
 0xa78570	kr-entity	kr_entity_sys	sub_a78570	engine/kr-entity/src/sys.rs		PORTED_PARTIAL
 0xa789a0	kr-entity	kr_entity_sys	sub_a789a0	engine/kr-entity/src/sys.rs		PORTED_PARTIAL
-0xa78aa0	kr-entity	kr_entity_sys	sub_a78aa0	engine/kr-entity/src/sys.rs		PORTED_PARTIAL
+0xa78aa0	kr-entity	kr_entity_sys	sub_a78aa0	engine/kr-entity/src/sys.rs		PORTED_1TO1
 0xa78b10	kr-entity	kr_entity_sys	sub_a78b10	engine/kr-entity/src/sys.rs	702	PORTED_PARTIAL
 0xa7ca00	kr-entity	kr_entity_sys	sub_a7ca00	engine/kr-entity/src/sys.rs	1318	PORTED_PARTIAL
 0xa81e10	kr-entity	kr_entity_sys	sub_a81e10	engine/kr-entity/src/sys.rs	2374	PORTED_PARTIAL
 0xa85f90	kr-entity	kr_entity_carry	sub_a85f90	engine/kr-entity/src/carry.rs	79	PORTED_PARTIAL
 0xa86740	kr-entity	kr_entity_tri	sub_a86740	engine/kr-entity/src/tri.rs	205	PORTED_PARTIAL
 0xa87480	kr-entity	kr_entity_sys	sub_a87480	engine/kr-entity/src/sys.rs	1141	PORTED_PARTIAL
-0xa88460	kr-entity	kr_entity_sys	sub_a88460	engine/kr-entity/src/sys.rs		PORTED_PARTIAL
+0xa88460	kr-entity	kr_entity_sys	sub_a88460	engine/kr-entity/src/sys.rs		PORTED_1TO1
 0xa889a0	kr-entity	kr_entity_sys	sub_a889a0	engine/kr-entity/src/sys.rs	924	PORTED_PARTIAL
-0xa89cf0	kr-entity	kr_entity_sys	sub_a89cf0	engine/kr-entity/src/sys.rs	1157	PORTED_PARTIAL
-0xa8a0a0	kr-entity	kr_entity_sys	sub_a8a0a0	engine/kr-entity/src/sys.rs		PORTED_PARTIAL
+0xa89cf0	kr-entity	kr_entity_sys	sub_a89cf0	engine/kr-entity/src/sys.rs	1157	PORTED_1TO1
+0xa8a0a0	kr-entity	kr_entity_sys	sub_a8a0a0	engine/kr-entity/src/sys.rs		PORTED_1TO1
 0xa8a2f0	kr-entity	kr_entity_sys	sub_a8a2f0	engine/kr-entity/src/sys.rs		PORTED_PARTIAL
-0xa8ab40	kr-entity	kr_entity_sys	sub_a8ab40	engine/kr-entity/src/sys.rs		PORTED_PARTIAL
+0xa8ab40	kr-entity	kr_entity_sys	sub_a8ab40	engine/kr-entity/src/sys.rs		PORTED_1TO1
 0xa8adf0	kr-entity	kr_entity_sys	sub_a8adf0	engine/kr-entity/src/sys.rs	898	PORTED_PARTIAL
 0xa8c310	kr-entity	kr_entity_tri	sub_a8c310	engine/kr-entity/src/tri.rs	157	PORTED_PARTIAL
 0xa8c690	kr-entity	kr_entity_tri	sub_a8c690	engine/kr-entity/src/tri.rs	125	PORTED_PARTIAL
@@ -549,77 +549,77 @@ addr	crate	module	fn	source_file	line	status
 0x84a020	kr-input	kr_input_binds	sub_84a020	engine/kr-input/src/binds.rs	311	PORTED_PARTIAL
 0x89f7f0	kr-input	kr_input_binds	sub_89f7f0	engine/kr-input/src/binds.rs	311	PORTED_PARTIAL
 0xafcbe0	kr-input	kr_input_binds	sub_afcbe0	engine/kr-input/src/binds.rs	311	PORTED_PARTIAL
-0xafd4b0	kr-input	kr_input_binds	sub_afd4b0	engine/kr-input/src/binds.rs		PORTED_PARTIAL
-0xafd670	kr-input	kr_input_binds	sub_afd670	engine/kr-input/src/binds.rs	316	PORTED_PARTIAL
-0xafd7a0	kr-input	kr_input_binds	sub_afd7a0	engine/kr-input/src/binds.rs		PORTED_PARTIAL
-0xafdad0	kr-input	kr_input_binds	sub_afdad0	engine/kr-input/src/binds.rs		PORTED_PARTIAL
+0xafd4b0	kr-input	kr_input_binds	sub_afd4b0	engine/kr-input/src/binds.rs		PORTED_1TO1
+0xafd670	kr-input	kr_input_binds	sub_afd670	engine/kr-input/src/binds.rs	316	PORTED_1TO1
+0xafd7a0	kr-input	kr_input_binds	sub_afd7a0	engine/kr-input/src/binds.rs		PORTED_1TO1
+0xafdad0	kr-input	kr_input_binds	sub_afdad0	engine/kr-input/src/binds.rs		PORTED_1TO1
 0xafdb60	kr-input	kr_input_binds	sub_afdb60	engine/kr-input/src/binds.rs	311	PORTED_PARTIAL
-0xafdcf0	kr-input	kr_input_binds	sub_afdcf0	engine/kr-input/src/binds.rs		PORTED_PARTIAL
+0xafdcf0	kr-input	kr_input_binds	sub_afdcf0	engine/kr-input/src/binds.rs		PORTED_1TO1
 0xafdf30	kr-input	kr_input_binds	sub_afdf30	engine/kr-input/src/binds.rs	321	PORTED_PARTIAL
 0xafe090	kr-input	kr_input_binds	sub_afe090	engine/kr-input/src/binds.rs	311	PORTED_PARTIAL
 0xafe700	kr-input	kr_input_state	sub_afe700	engine/kr-input/src/state.rs	885	PORTED_PARTIAL
 0xb00ac0	kr-input	kr_input_binds	sub_b00ac0	engine/kr-input/src/binds.rs	321	PORTED_PARTIAL
-0xb01de0	kr-input	kr_input_binds	sub_b01de0	engine/kr-input/src/binds.rs		PORTED_PARTIAL
-0xb01fc0	kr-input	kr_input_binds	sub_b01fc0	engine/kr-input/src/binds.rs		PORTED_PARTIAL
+0xb01de0	kr-input	kr_input_binds	sub_b01de0	engine/kr-input/src/binds.rs		PORTED_1TO1
+0xb01fc0	kr-input	kr_input_binds	sub_b01fc0	engine/kr-input/src/binds.rs		PORTED_1TO1
 0xb022b0	kr-input	kr_input_binds	sub_b022b0	engine/kr-input/src/binds.rs	321	PORTED_PARTIAL
-0xb023e0	kr-input	kr_input_binds	sub_b023e0	engine/kr-input/src/binds.rs		PORTED_PARTIAL
+0xb023e0	kr-input	kr_input_binds	sub_b023e0	engine/kr-input/src/binds.rs		PORTED_1TO1
 0xb02570	kr-input	kr_input_binds	sub_b02570	engine/kr-input/src/binds.rs	321	PORTED_PARTIAL
 0xb041d0	kr-input	kr_input_binds	sub_b041d0	engine/kr-input/src/binds.rs	321	PORTED_PARTIAL
 0xb042e0	kr-input	kr_input_binds	sub_b042e0	engine/kr-input/src/binds.rs		PORTED_PARTIAL
-0xb054e0	kr-input	kr_input_binds	sub_b054e0	engine/kr-input/src/binds.rs		PORTED_PARTIAL
-0xb057d0	kr-input	kr_input_binds	sub_b057d0	engine/kr-input/src/binds.rs	311	PORTED_PARTIAL
+0xb054e0	kr-input	kr_input_binds	sub_b054e0	engine/kr-input/src/binds.rs		PORTED_1TO1
+0xb057d0	kr-input	kr_input_binds	sub_b057d0	engine/kr-input/src/binds.rs	311	PORTED_1TO1
 0xb05a90	kr-input	kr_input_state	sub_b05a90	engine/kr-input/src/state.rs	1170	PORTED_PARTIAL
 0xb07010	kr-input	kr_input_binds	sub_b07010	engine/kr-input/src/binds.rs	311	PORTED_PARTIAL
 0x61d710	kr-net	kr_net_match_service	sub_61d710	engine/kr-net/src/match_service.rs	193	PORTED_PARTIAL
 0x626590	kr-net	kr_net_util	sub_626590	engine/kr-net/src/util.rs	2	PORTED_PARTIAL
 0x6c87d0	kr-net	kr_net_client_manager	sub_6c87d0	engine/kr-net/src/client_manager.rs	426	PORTED_PARTIAL
-0x6c9bc0	kr-net	kr_net_http	sub_6c9bc0	engine/kr-net/src/http.rs	19	PORTED_PARTIAL
+0x6c9bc0	kr-net	kr_net_http	sub_6c9bc0	engine/kr-net/src/http.rs	19	PORTED_1TO1
 0x6c9eb0	kr-net	kr_net_client_manager	sub_6c9eb0	engine/kr-net/src/client_manager.rs	449	PORTED_PARTIAL
 0x711b70	kr-net	kr_net_http	sub_711b70	engine/kr-net/src/http.rs	236	PORTED_PARTIAL
 0x83a030	kr-net	kr_net_client_manager	sub_83a030	engine/kr-net/src/client_manager.rs	263	PORTED_PARTIAL
-0x83a530	kr-net	kr_net_client_manager	sub_83a530	engine/kr-net/src/client_manager.rs		PORTED_PARTIAL
-0x83a8d0	kr-net	kr_net_client_manager	sub_83a8d0	engine/kr-net/src/client_manager.rs	247	PORTED_PARTIAL
+0x83a530	kr-net	kr_net_client_manager	sub_83a530	engine/kr-net/src/client_manager.rs		PORTED_1TO1
+0x83a8d0	kr-net	kr_net_client_manager	sub_83a8d0	engine/kr-net/src/client_manager.rs	247	PORTED_1TO1
 0x840660	kr-net	kr_net_client_manager	sub_840660	engine/kr-net/src/client_manager.rs		PORTED_PARTIAL
 0x8407b0	kr-net	kr_net_client_manager	sub_8407b0	engine/kr-net/src/client_manager.rs	228	PORTED_PARTIAL
 0x897c80	kr-net	kr_net_http	sub_897c80	engine/kr-net/src/http.rs	256	PORTED_PARTIAL
-0x8b4b70	kr-net	kr_net_api_actions	sub_8b4b70	engine/kr-net/src/api/actions.rs	70	PORTED_PARTIAL
-0xb08ed0	kr-net	kr_net_config	sub_b08ed0	engine/kr-net/src/config.rs	371	PORTED_PARTIAL
+0x8b4b70	kr-net	kr_net_api_actions	sub_8b4b70	engine/kr-net/src/api/actions.rs	70	PORTED_1TO1
+0xb08ed0	kr-net	kr_net_config	sub_b08ed0	engine/kr-net/src/config.rs	371	PORTED_1TO1
 0xb1ece0	kr-net	kr_net_altcha	sub_b1ece0	engine/kr-net/src/altcha.rs	38	PORTED_PARTIAL
 0xb228e0	kr-net	kr_net_socket_native	sub_b228e0	engine/kr-net/src/socket/native.rs	228	PORTED_PARTIAL
-0xb3fd30	kr-net	kr_net_auth	sub_b3fd30	engine/kr-net/src/auth.rs	70	PORTED_PARTIAL
+0xb3fd30	kr-net	kr_net_auth	sub_b3fd30	engine/kr-net/src/auth.rs	70	PORTED_1TO1
 0xcd3bfe	kr-net	kr_net_http	sub_cd3bfe	engine/kr-net/src/http.rs	236	PORTED_PARTIAL
-0xcd7873	kr-net	kr_net_http	sub_cd7873	engine/kr-net/src/http.rs	256	PORTED_PARTIAL
-0xcdaf86	kr-net	kr_net_http	sub_cdaf86	engine/kr-net/src/http.rs	256	PORTED_PARTIAL
-0xcdd4a8	kr-net	kr_net_api_actions	sub_cdd4a8	engine/kr-net/src/api/actions.rs	139	PORTED_PARTIAL
-0xcdd740	kr-net	kr_net_http	sub_cdd740	engine/kr-net/src/http.rs	247	PORTED_PARTIAL
-0xcde89d	kr-net	kr_net_http	sub_cde89d	engine/kr-net/src/http.rs	256	PORTED_PARTIAL
-0xcdf400	kr-net	kr_net_api_routes	sub_cdf400	engine/kr-net/src/api/routes.rs	244	PORTED_PARTIAL
+0xcd7873	kr-net	kr_net_http	sub_cd7873	engine/kr-net/src/http.rs	256	PORTED_1TO1
+0xcdaf86	kr-net	kr_net_http	sub_cdaf86	engine/kr-net/src/http.rs	256	PORTED_1TO1
+0xcdd4a8	kr-net	kr_net_api_actions	sub_cdd4a8	engine/kr-net/src/api/actions.rs	139	PORTED_1TO1
+0xcdd740	kr-net	kr_net_http	sub_cdd740	engine/kr-net/src/http.rs	247	PORTED_1TO1
+0xcde89d	kr-net	kr_net_http	sub_cde89d	engine/kr-net/src/http.rs	256	PORTED_1TO1
+0xcdf400	kr-net	kr_net_api_routes	sub_cdf400	engine/kr-net/src/api/routes.rs	244	PORTED_1TO1
 0xce0d4e	kr-net	kr_net_api_routes	sub_ce0d4e	engine/kr-net/src/api/routes.rs	85	PORTED_PARTIAL
 0xce1c4c	kr-net	kr_net_api_actions	sub_ce1c4c	engine/kr-net/src/api/actions.rs	97	PORTED_PARTIAL
-0xce28bb	kr-net	kr_net_http	sub_ce28bb	engine/kr-net/src/http.rs	261	PORTED_PARTIAL
+0xce28bb	kr-net	kr_net_http	sub_ce28bb	engine/kr-net/src/http.rs	261	PORTED_1TO1
 0xce4c7e	kr-net	kr_net_http	sub_ce4c7e	engine/kr-net/src/http.rs	261	PORTED_PARTIAL
-0xce6d05	kr-net	kr_net_api_routes	sub_ce6d05	engine/kr-net/src/api/routes.rs	312	PORTED_PARTIAL
-0xce6e4d	kr-net	kr_net_http	sub_ce6e4d	engine/kr-net/src/http.rs	261	PORTED_PARTIAL
-0xce78a5	kr-net	kr_net_api_routes	sub_ce78a5	engine/kr-net/src/api/routes.rs	317	PORTED_PARTIAL
-0xce9774	kr-net	kr_net_api_actions	sub_ce9774	engine/kr-net/src/api/actions.rs	58	PORTED_PARTIAL
+0xce6d05	kr-net	kr_net_api_routes	sub_ce6d05	engine/kr-net/src/api/routes.rs	312	PORTED_1TO1
+0xce6e4d	kr-net	kr_net_http	sub_ce6e4d	engine/kr-net/src/http.rs	261	PORTED_1TO1
+0xce78a5	kr-net	kr_net_api_routes	sub_ce78a5	engine/kr-net/src/api/routes.rs	317	PORTED_1TO1
+0xce9774	kr-net	kr_net_api_actions	sub_ce9774	engine/kr-net/src/api/actions.rs	58	PORTED_1TO1
 0xeab86d	kr-net	kr_net_http	sub_eab86d	engine/kr-net/src/http.rs	2	PORTED_PARTIAL
-0xeb6142	kr-net	kr_net_http	sub_eb6142	engine/kr-net/src/http.rs	256	PORTED_PARTIAL
-0xeb985a	kr-net	kr_net_http	sub_eb985a	engine/kr-net/src/http.rs	256	PORTED_PARTIAL
-0xebdb01	kr-net	kr_net_api_routes	sub_ebdb01	engine/kr-net/src/api/routes.rs	85	PORTED_PARTIAL
+0xeb6142	kr-net	kr_net_http	sub_eb6142	engine/kr-net/src/http.rs	256	PORTED_1TO1
+0xeb985a	kr-net	kr_net_http	sub_eb985a	engine/kr-net/src/http.rs	256	PORTED_1TO1
+0xebdb01	kr-net	kr_net_api_routes	sub_ebdb01	engine/kr-net/src/api/routes.rs	85	PORTED_1TO1
 0xec7df4	kr-net	kr_net_api_actions	sub_ec7df4	engine/kr-net/src/api/actions.rs	37	PORTED_PARTIAL
-0xec805d	kr-net	kr_net_http	sub_ec805d	engine/kr-net/src/http.rs	247	PORTED_PARTIAL
-0xecaed5	kr-net	kr_net_api_routes	sub_ecaed5	engine/kr-net/src/api/routes.rs	152	PORTED_PARTIAL
-0xecaf7b	kr-net	kr_net_http	sub_ecaf7b	engine/kr-net/src/http.rs	256	PORTED_PARTIAL
-0xecba31	kr-net	kr_net_api_routes	sub_ecba31	engine/kr-net/src/api/routes.rs	275	PORTED_PARTIAL
-0xecbac4	kr-net	kr_net_http	sub_ecbac4	engine/kr-net/src/http.rs	261	PORTED_PARTIAL
-0xed033a	kr-net	kr_net_api_routes	sub_ed033a	engine/kr-net/src/api/routes.rs	312	PORTED_PARTIAL
-0xed05e7	kr-net	kr_net_http	sub_ed05e7	engine/kr-net/src/http.rs	261	PORTED_PARTIAL
+0xec805d	kr-net	kr_net_http	sub_ec805d	engine/kr-net/src/http.rs	247	PORTED_1TO1
+0xecaed5	kr-net	kr_net_api_routes	sub_ecaed5	engine/kr-net/src/api/routes.rs	152	PORTED_1TO1
+0xecaf7b	kr-net	kr_net_http	sub_ecaf7b	engine/kr-net/src/http.rs	256	PORTED_1TO1
+0xecba31	kr-net	kr_net_api_routes	sub_ecba31	engine/kr-net/src/api/routes.rs	275	PORTED_1TO1
+0xecbac4	kr-net	kr_net_http	sub_ecbac4	engine/kr-net/src/http.rs	261	PORTED_1TO1
+0xed033a	kr-net	kr_net_api_routes	sub_ed033a	engine/kr-net/src/api/routes.rs	312	PORTED_1TO1
+0xed05e7	kr-net	kr_net_http	sub_ed05e7	engine/kr-net/src/http.rs	261	PORTED_1TO1
 0xed15a2	kr-net	kr_net_api_routes	sub_ed15a2	engine/kr-net/src/api/routes.rs	317	PORTED_PARTIAL
-0xed7fc3	kr-net	kr_net_http	sub_ed7fc3	engine/kr-net/src/http.rs	261	PORTED_PARTIAL
+0xed7fc3	kr-net	kr_net_http	sub_ed7fc3	engine/kr-net/src/http.rs	261	PORTED_1TO1
 0xed8f11	kr-net	kr_net_api_routes	sub_ed8f11	engine/kr-net/src/api/routes.rs	85	PORTED_PARTIAL
-0xedb09a	kr-net	kr_net_http	sub_edb09a	engine/kr-net/src/http.rs	256	PORTED_PARTIAL
+0xedb09a	kr-net	kr_net_http	sub_edb09a	engine/kr-net/src/http.rs	256	PORTED_1TO1
 0xf31f8e	kr-net	kr_net_match_service	sub_f31f8e	engine/kr-net/src/match_service.rs	228	PORTED_PARTIAL
-0x106aaf0	kr-platform	kr_platform_storage	sub_106aaf0	engine/kr-platform/src/storage.rs	14	PORTED_PARTIAL
+0x106aaf0	kr-platform	kr_platform_storage	sub_106aaf0	engine/kr-platform/src/storage.rs	14	PORTED_1TO1
 0x12e6f00	kr-platform	kr_platform_http	sub_12e6f00	engine/kr-platform/src/http.rs	518	PORTED_PARTIAL
 0x12e7440	kr-platform	kr_platform_http	sub_12e7440	engine/kr-platform/src/http.rs	221	PORTED_PARTIAL
 0x12e7f50	kr-platform	kr_platform_http	sub_12e7f50	engine/kr-platform/src/http.rs	452	PORTED_PARTIAL
@@ -631,11 +631,11 @@ addr	crate	module	fn	source_file	line	status
 0x132dab0	kr-platform	kr_platform_http	sub_132dab0	engine/kr-platform/src/http.rs	452	PORTED_PARTIAL
 0x139d8d0	kr-platform	kr_platform_collate	sub_139d8d0	engine/kr-platform/src/collate.rs	131	PORTED_PARTIAL
 0x2cc500	kr-platform	kr_platform_storage	sub_2cc500	engine/kr-platform/src/storage.rs	26	PORTED_PARTIAL
-0x5a6470	kr-platform	kr_platform_storage	sub_5a6470	engine/kr-platform/src/storage.rs	14	PORTED_PARTIAL
+0x5a6470	kr-platform	kr_platform_storage	sub_5a6470	engine/kr-platform/src/storage.rs	14	PORTED_1TO1
 0x5eb560	kr-platform	kr_platform_http	sub_5eb560	engine/kr-platform/src/http.rs	221	PORTED_PARTIAL
 0x5ec2f0	kr-platform	kr_platform_http	sub_5ec2f0	engine/kr-platform/src/http.rs	452	PORTED_PARTIAL
 0x5f6cf0	kr-platform	kr_platform_http	sub_5f6cf0	engine/kr-platform/src/http.rs	518	PORTED_PARTIAL
-0x602c00	kr-platform	kr_platform_storage	sub_602c00	engine/kr-platform/src/storage.rs	14	PORTED_PARTIAL
+0x602c00	kr-platform	kr_platform_storage	sub_602c00	engine/kr-platform/src/storage.rs	14	PORTED_1TO1
 0x6c5fd0	kr-platform	kr_platform_lib	sub_6c5fd0	engine/kr-platform/src/lib.rs	141	PORTED_PARTIAL
 0x908ce0	kr-platform	kr_platform_http	sub_908ce0	engine/kr-platform/src/http.rs	221	PORTED_PARTIAL
 0x90abc0	kr-platform	kr_platform_http	sub_90abc0	engine/kr-platform/src/http.rs	518	PORTED_PARTIAL
@@ -643,74 +643,74 @@ addr	crate	module	fn	source_file	line	status
 0x9bd900	kr-platform	kr_platform_http	sub_9bd900	engine/kr-platform/src/http.rs	221	PORTED_PARTIAL
 0x9be410	kr-platform	kr_platform_http	sub_9be410	engine/kr-platform/src/http.rs	518	PORTED_PARTIAL
 0x9be6d0	kr-platform	kr_platform_http	sub_9be6d0	engine/kr-platform/src/http.rs		PORTED_PARTIAL
-0x9bf4f0	kr-platform	kr_platform_http	sub_9bf4f0	engine/kr-platform/src/http.rs		PORTED_PARTIAL
-0x9bf530	kr-platform	kr_platform_http	sub_9bf530	engine/kr-platform/src/http.rs		PORTED_PARTIAL
+0x9bf4f0	kr-platform	kr_platform_http	sub_9bf4f0	engine/kr-platform/src/http.rs		PORTED_1TO1
+0x9bf530	kr-platform	kr_platform_http	sub_9bf530	engine/kr-platform/src/http.rs		PORTED_1TO1
 0x9bfc20	kr-platform	kr_platform_http	sub_9bfc20	engine/kr-platform/src/http.rs	452	PORTED_PARTIAL
-0xa4c310	kr-platform	kr_platform_storage	sub_a4c310	engine/kr-platform/src/storage.rs	14	PORTED_PARTIAL
-0xa6f5a0	kr-platform	kr_platform_storage	sub_a6f5a0	engine/kr-platform/src/storage.rs	14	PORTED_PARTIAL
-0xaf5fd0	kr-platform	kr_platform_storage	sub_af5fd0	engine/kr-platform/src/storage.rs	14	PORTED_PARTIAL
-0xb4ad40	kr-platform	kr_platform_storage	sub_b4ad40	engine/kr-platform/src/storage.rs	14	PORTED_PARTIAL
+0xa4c310	kr-platform	kr_platform_storage	sub_a4c310	engine/kr-platform/src/storage.rs	14	PORTED_1TO1
+0xa6f5a0	kr-platform	kr_platform_storage	sub_a6f5a0	engine/kr-platform/src/storage.rs	14	PORTED_1TO1
+0xaf5fd0	kr-platform	kr_platform_storage	sub_af5fd0	engine/kr-platform/src/storage.rs	14	PORTED_1TO1
+0xb4ad40	kr-platform	kr_platform_storage	sub_b4ad40	engine/kr-platform/src/storage.rs	14	PORTED_1TO1
 0xb53f00	kr-platform	kr_platform_storage	sub_b53f00	engine/kr-platform/src/storage.rs	98	PORTED_PARTIAL
 0xb56bd0	kr-platform	kr_platform_lib	sub_b56bd0	engine/kr-platform/src/lib.rs	153	PORTED_PARTIAL
 0xb62550	kr-platform	kr_platform_http	sub_b62550	engine/kr-platform/src/http.rs	175	PORTED_PARTIAL
-0xb68380	kr-platform	kr_platform_time	sub_b68380	engine/kr-platform/src/time.rs	72	PORTED_PARTIAL
+0xb68380	kr-platform	kr_platform_time	sub_b68380	engine/kr-platform/src/time.rs	72	PORTED_1TO1
 0xb69900	kr-platform	kr_platform_hitch	sub_b69900	engine/kr-platform/src/hitch.rs	195	PORTED_PARTIAL
 0xb6ad00	kr-platform	kr_platform_hitch	sub_b6ad00	engine/kr-platform/src/hitch.rs		PORTED_PARTIAL
 0xb6adf0	kr-platform	kr_platform_hitch	sub_b6adf0	engine/kr-platform/src/hitch.rs	92	PORTED_PARTIAL
-0xb70a60	kr-platform	kr_platform_storage	sub_b70a60	engine/kr-platform/src/storage.rs	9	PORTED_PARTIAL
-0xb70d20	kr-platform	kr_platform_storage	sub_b70d20	engine/kr-platform/src/storage.rs	20	PORTED_PARTIAL
-0xb712c0	kr-platform	kr_platform_storage	sub_b712c0	engine/kr-platform/src/storage.rs	42	PORTED_PARTIAL
+0xb70a60	kr-platform	kr_platform_storage	sub_b70a60	engine/kr-platform/src/storage.rs	9	PORTED_1TO1
+0xb70d20	kr-platform	kr_platform_storage	sub_b70d20	engine/kr-platform/src/storage.rs	20	PORTED_1TO1
+0xb712c0	kr-platform	kr_platform_storage	sub_b712c0	engine/kr-platform/src/storage.rs	42	PORTED_1TO1
 0xb71920	kr-platform	kr_platform_hitch	sub_b71920	engine/kr-platform/src/hitch.rs	92	PORTED_PARTIAL
-0xc38380	kr-platform	kr_platform_storage	sub_c38380	engine/kr-platform/src/storage.rs	14	PORTED_PARTIAL
+0xc38380	kr-platform	kr_platform_storage	sub_c38380	engine/kr-platform/src/storage.rs	14	PORTED_1TO1
 0xcd56ba	kr-platform	kr_platform_http	sub_cd56ba	engine/kr-platform/src/http.rs	452	PORTED_PARTIAL
-0xe104a1	kr-platform	kr_platform_storage	sub_e104a1	engine/kr-platform/src/storage.rs	14	PORTED_PARTIAL
+0xe104a1	kr-platform	kr_platform_storage	sub_e104a1	engine/kr-platform/src/storage.rs	14	PORTED_1TO1
 0xeb0f1d	kr-platform	kr_platform_http	sub_eb0f1d	engine/kr-platform/src/http.rs	221	PORTED_PARTIAL
 0xeb14c2	kr-platform	kr_platform_http	sub_eb14c2	engine/kr-platform/src/http.rs	452	PORTED_PARTIAL
-0xf30011	kr-platform	kr_platform_storage	sub_f30011	engine/kr-platform/src/storage.rs	14	PORTED_PARTIAL
+0xf30011	kr-platform	kr_platform_storage	sub_f30011	engine/kr-platform/src/storage.rs	14	PORTED_1TO1
 0x605ae0	kr-protocol	kr_protocol_demo	sub_605ae0	engine/kr-protocol/src/demo.rs	98	PORTED_PARTIAL
 0xb74ee0	kr-protocol	kr_protocol_js	sub_b74ee0	engine/kr-protocol/src/js.rs	199	PORTED_PARTIAL
 0xb76c10	kr-protocol	kr_protocol_js	sub_b76c10	engine/kr-protocol/src/js.rs	124	PORTED_PARTIAL
 0xb77720	kr-protocol	kr_protocol_read	sub_b77720	engine/kr-protocol/src/read.rs	121	PORTED_PARTIAL
-0xb77c00	kr-protocol	kr_protocol_read	sub_b77c00	engine/kr-protocol/src/read.rs		PORTED_PARTIAL
-0xb781b0	kr-protocol	kr_protocol_read	sub_b781b0	engine/kr-protocol/src/read.rs	79	PORTED_PARTIAL
-0xb78210	kr-protocol	kr_protocol_read	sub_b78210	engine/kr-protocol/src/read.rs	79	PORTED_PARTIAL
-0xb78270	kr-protocol	kr_protocol_read	sub_b78270	engine/kr-protocol/src/read.rs	79	PORTED_PARTIAL
-0xb7d910	kr-protocol	kr_protocol_demo	sub_b7d910	engine/kr-protocol/src/demo.rs	525	PORTED_PARTIAL
-0xb7dd90	kr-protocol	kr_protocol_demo	sub_b7dd90	engine/kr-protocol/src/demo.rs		PORTED_PARTIAL
+0xb77c00	kr-protocol	kr_protocol_read	sub_b77c00	engine/kr-protocol/src/read.rs		PORTED_1TO1
+0xb781b0	kr-protocol	kr_protocol_read	sub_b781b0	engine/kr-protocol/src/read.rs	79	PORTED_1TO1
+0xb78210	kr-protocol	kr_protocol_read	sub_b78210	engine/kr-protocol/src/read.rs	79	PORTED_1TO1
+0xb78270	kr-protocol	kr_protocol_read	sub_b78270	engine/kr-protocol/src/read.rs	79	PORTED_1TO1
+0xb7d910	kr-protocol	kr_protocol_demo	sub_b7d910	engine/kr-protocol/src/demo.rs	525	PORTED_1TO1
+0xb7dd90	kr-protocol	kr_protocol_demo	sub_b7dd90	engine/kr-protocol/src/demo.rs		PORTED_1TO1
 0xb7e0e0	kr-protocol	kr_protocol_demo	sub_b7e0e0	engine/kr-protocol/src/demo.rs	484	PORTED_PARTIAL
-0x2c79d0	kr-render	kr_render_renderer	sub_2c79d0	engine/kr-render/src/renderer.rs	349	STUB_TODO
-0x60cae0	kr-render	kr_render_canvas_text	sub_60cae0	engine/kr-render/src/canvas_text.rs	197	STUB_TODO
-0x619150	kr-render	kr_render_scene	sub_619150	engine/kr-render/src/scene.rs	345	STUB_TODO
-0x619610	kr-render	kr_render_scene	sub_619610	engine/kr-render/src/scene.rs	470	STUB_TODO
-0x61eec0	kr-render	kr_render_renderer	sub_61eec0	engine/kr-render/src/renderer.rs	349	STUB_TODO
+0x2c79d0	kr-render	kr_render_renderer	sub_2c79d0	engine/kr-render/src/renderer.rs	349	PORTED_PARTIAL
+0x60cae0	kr-render	kr_render_canvas_text	sub_60cae0	engine/kr-render/src/canvas_text.rs	197	PORTED_PARTIAL
+0x619150	kr-render	kr_render_scene	sub_619150	engine/kr-render/src/scene.rs	345	PORTED_1TO1
+0x619610	kr-render	kr_render_scene	sub_619610	engine/kr-render/src/scene.rs	470	PORTED_PARTIAL
+0x61eec0	kr-render	kr_render_renderer	sub_61eec0	engine/kr-render/src/renderer.rs	349	PORTED_PARTIAL
 0x6846c0	kr-render	kr_render_scene	sub_6846c0	engine/kr-render/src/scene.rs	349	PORTED_PARTIAL
-0x6b04d0	kr-render	kr_render_renderer	sub_6b04d0	engine/kr-render/src/renderer.rs	349	STUB_TODO
-0x6b0da0	kr-render	kr_render_renderer	sub_6b0da0	engine/kr-render/src/renderer.rs		STUB_TODO
-0x6b6350	kr-render	kr_render_renderer	sub_6b6350	engine/kr-render/src/renderer.rs		STUB_TODO
-0x6b7740	kr-render	kr_render_renderer	sub_6b7740	engine/kr-render/src/renderer.rs	349	STUB_TODO
-0x704ca0	kr-render	kr_render_renderer	sub_704ca0	engine/kr-render/src/renderer.rs	747	STUB_TODO
-0x70c260	kr-render	kr_render_primitives	sub_70c260	engine/kr-render/src/primitives.rs	322	STUB_TODO
-0x7109b0	kr-render	kr_render_renderer	sub_7109b0	engine/kr-render/src/renderer.rs	349	STUB_TODO
-0x7113d0	kr-render	kr_render_scene	sub_7113d0	engine/kr-render/src/scene.rs	442	STUB_TODO
+0x6b04d0	kr-render	kr_render_renderer	sub_6b04d0	engine/kr-render/src/renderer.rs	349	PORTED_PARTIAL
+0x6b0da0	kr-render	kr_render_renderer	sub_6b0da0	engine/kr-render/src/renderer.rs		PORTED_PARTIAL
+0x6b6350	kr-render	kr_render_renderer	sub_6b6350	engine/kr-render/src/renderer.rs		PORTED_PARTIAL
+0x6b7740	kr-render	kr_render_renderer	sub_6b7740	engine/kr-render/src/renderer.rs	349	PORTED_PARTIAL
+0x704ca0	kr-render	kr_render_renderer	sub_704ca0	engine/kr-render/src/renderer.rs	747	PORTED_PARTIAL
+0x70c260	kr-render	kr_render_primitives	sub_70c260	engine/kr-render/src/primitives.rs	322	PORTED_PARTIAL
+0x7109b0	kr-render	kr_render_renderer	sub_7109b0	engine/kr-render/src/renderer.rs	349	PORTED_PARTIAL
+0x7113d0	kr-render	kr_render_scene	sub_7113d0	engine/kr-render/src/scene.rs	442	PORTED_PARTIAL
 0x71c020	kr-render	kr_app_play_avatars_world_fx	sub_71c020	engine/kr-app/src/play/avatars/world_fx.rs	1065	PORTED_PARTIAL
 0x729410	kr-render	kr_app_play_avatars_world_fx	sub_729410	engine/kr-app/src/play/avatars/world_fx.rs		PORTED_PARTIAL
 0x7298c0	kr-render	kr_app_play_avatars_world_fx	sub_7298c0	engine/kr-app/src/play/avatars/world_fx.rs	897	PORTED_PARTIAL
-0x79d450	kr-render	kr_render_canvas_text	sub_79d450	engine/kr-render/src/canvas_text.rs	65	STUB_TODO
-0x7a1200	kr-render	kr_render_scene	sub_7a1200	engine/kr-render/src/scene.rs	38	STUB_TODO
-0x7a7780	kr-render	kr_render_primitives	sub_7a7780	engine/kr-render/src/primitives.rs	345	STUB_TODO
+0x79d450	kr-render	kr_render_canvas_text	sub_79d450	engine/kr-render/src/canvas_text.rs	65	PORTED_1TO1
+0x7a1200	kr-render	kr_render_scene	sub_7a1200	engine/kr-render/src/scene.rs	38	PORTED_1TO1
+0x7a7780	kr-render	kr_render_primitives	sub_7a7780	engine/kr-render/src/primitives.rs	345	PORTED_PARTIAL
 0x7c9d10	kr-render	kr_render_particles	sub_7c9d10	engine/kr-render/src/particles.rs	264	STUB_TODO
-0x858200	kr-render	kr_render_renderer	sub_858200	engine/kr-render/src/renderer.rs	345	STUB_TODO
-0x85f960	kr-render	kr_render_renderer	sub_85f960	engine/kr-render/src/renderer.rs	349	STUB_TODO
-0x8a7ee0	kr-render	kr_render_renderer	sub_8a7ee0	engine/kr-render/src/renderer.rs	349	STUB_TODO
-0x8bdbe0	kr-render	kr_render_renderer	sub_8bdbe0	engine/kr-render/src/renderer.rs	4005	STUB_TODO
-0xbb7500	kr-render	kr_render_resources	sub_bb7500	engine/kr-render/src/resources.rs	60	STUB_TODO
-0xbb7bc0	kr-render	kr_render_renderer	sub_bb7bc0	engine/kr-render/src/renderer.rs	331	STUB_TODO
-0xbb84e0	kr-render	kr_render_renderer	sub_bb84e0	engine/kr-render/src/renderer.rs	349	STUB_TODO
-0xbb9040	kr-render	kr_render_geom	sub_bb9040	engine/kr-render/src/geom.rs	363	STUB_TODO
-0xbb95d0	kr-render	kr_render_krunker	sub_bb95d0	engine/kr-render/src/krunker.rs	2337	STUB_TODO
-0xbb9f10	kr-render	kr_render_scene	sub_bb9f10	engine/kr-render/src/scene.rs	629	STUB_TODO
-0xbba200	kr-render	kr_render_scene	sub_bba200	engine/kr-render/src/scene.rs	567	STUB_TODO
-0xbbbfa0	kr-render	kr_render_resources	sub_bbbfa0	engine/kr-render/src/resources.rs	66	STUB_TODO
+0x858200	kr-render	kr_render_renderer	sub_858200	engine/kr-render/src/renderer.rs	345	PORTED_PARTIAL
+0x85f960	kr-render	kr_render_renderer	sub_85f960	engine/kr-render/src/renderer.rs	349	PORTED_PARTIAL
+0x8a7ee0	kr-render	kr_render_renderer	sub_8a7ee0	engine/kr-render/src/renderer.rs	349	PORTED_1TO1
+0x8bdbe0	kr-render	kr_render_renderer	sub_8bdbe0	engine/kr-render/src/renderer.rs	4005	PORTED_PARTIAL
+0xbb7500	kr-render	kr_render_resources	sub_bb7500	engine/kr-render/src/resources.rs	60	PORTED_PARTIAL
+0xbb7bc0	kr-render	kr_render_renderer	sub_bb7bc0	engine/kr-render/src/renderer.rs	331	PORTED_1TO1
+0xbb84e0	kr-render	kr_render_renderer	sub_bb84e0	engine/kr-render/src/renderer.rs	349	PORTED_PARTIAL
+0xbb9040	kr-render	kr_render_geom	sub_bb9040	engine/kr-render/src/geom.rs	363	PORTED_1TO1
+0xbb95d0	kr-render	kr_render_krunker	sub_bb95d0	engine/kr-render/src/krunker.rs	2337	PORTED_PARTIAL
+0xbb9f10	kr-render	kr_render_scene	sub_bb9f10	engine/kr-render/src/scene.rs	629	PORTED_PARTIAL
+0xbba200	kr-render	kr_render_scene	sub_bba200	engine/kr-render/src/scene.rs	567	PORTED_1TO1
+0xbbbfa0	kr-render	kr_render_resources	sub_bbbfa0	engine/kr-render/src/resources.rs	66	PORTED_PARTIAL
 0xbc5da0	kr-render	kr_render_scene	sub_bc5da0	engine/kr-render/src/scene.rs	470	STUB_TODO
 0xbc70c0	kr-render	kr_render_resources	sub_bc70c0	engine/kr-render/src/resources.rs	60	STUB_TODO
 0xbc75f0	kr-render	kr_render_resources	sub_bc75f0	engine/kr-render/src/resources.rs		STUB_TODO
@@ -737,9 +737,9 @@ addr	crate	module	fn	source_file	line	status
 0xc041d0	kr-render	kr_render_resources	sub_c041d0	engine/kr-render/src/resources.rs	60	PORTED_PARTIAL
 0xc04440	kr-render	kr_render_resources	sub_c04440	engine/kr-render/src/resources.rs	66	PORTED_PARTIAL
 0xc04810	kr-render	kr_render_resources	sub_c04810	engine/kr-render/src/resources.rs	66	PORTED_PARTIAL
-0xc04960	kr-render	kr_render_resources	sub_c04960	engine/kr-render/src/resources.rs		STUB_TODO
+0xc04960	kr-render	kr_render_resources	sub_c04960	engine/kr-render/src/resources.rs		PORTED_PARTIAL
 0xc04b70	kr-render	kr_render_resources	sub_c04b70	engine/kr-render/src/resources.rs	48	PORTED_PARTIAL
-0xc04f30	kr-render	kr_render_resources	sub_c04f30	engine/kr-render/src/resources.rs		STUB_TODO
+0xc04f30	kr-render	kr_render_resources	sub_c04f30	engine/kr-render/src/resources.rs		PORTED_1TO1
 0xc05020	kr-render	kr_render_resources	sub_c05020	engine/kr-render/src/resources.rs	1705	PORTED_PARTIAL
 0xc06320	kr-render	kr_render_resources	sub_c06320	engine/kr-render/src/resources.rs		STUB_TODO
 0xc06520	kr-render	kr_render_resources	sub_c06520	engine/kr-render/src/resources.rs		STUB_TODO
@@ -1251,13 +1251,13 @@ addr	crate	module	fn	source_file	line	status
 0xe2e730	kr-screens	kr_screens_progression_viewer_mod	sub_e2e730	engine/kr-screens/src/progression/viewer/mod.rs	945	PORTED_PARTIAL
 0x1051290	kr-script	kr_script_delivery	sub_1051290	engine/kr-script/src/delivery.rs	114	PORTED_PARTIAL
 0xe2f7e0	kr-script	kr_script_ks_lex	sub_e2f7e0	engine/kr-script/src/ks/lex.rs	240	PORTED_PARTIAL
-0xe33a70	kr-script	kr_script_ks_parse	sub_e33a70	engine/kr-script/src/ks/parse.rs	146	PORTED_PARTIAL
-0xe33b20	kr-script	kr_script_ks_parse	sub_e33b20	engine/kr-script/src/ks/parse.rs	146	PORTED_PARTIAL
-0xe33e00	kr-script	kr_script_ks_parse	sub_e33e00	engine/kr-script/src/ks/parse.rs	146	PORTED_PARTIAL
-0xe33f60	kr-script	kr_script_ks_parse	sub_e33f60	engine/kr-script/src/ks/parse.rs	146	PORTED_PARTIAL
-0xe34110	kr-script	kr_script_ks_parse	sub_e34110	engine/kr-script/src/ks/parse.rs		PORTED_PARTIAL
+0xe33a70	kr-script	kr_script_ks_parse	sub_e33a70	engine/kr-script/src/ks/parse.rs	146	PORTED_1TO1
+0xe33b20	kr-script	kr_script_ks_parse	sub_e33b20	engine/kr-script/src/ks/parse.rs	146	PORTED_1TO1
+0xe33e00	kr-script	kr_script_ks_parse	sub_e33e00	engine/kr-script/src/ks/parse.rs	146	PORTED_1TO1
+0xe33f60	kr-script	kr_script_ks_parse	sub_e33f60	engine/kr-script/src/ks/parse.rs	146	PORTED_1TO1
+0xe34110	kr-script	kr_script_ks_parse	sub_e34110	engine/kr-script/src/ks/parse.rs		PORTED_1TO1
 0xe341b0	kr-script	kr_script_ks_parse	sub_e341b0	engine/kr-script/src/ks/parse.rs	146	PORTED_PARTIAL
-0xe34400	kr-script	kr_script_ks_parse	sub_e34400	engine/kr-script/src/ks/parse.rs		PORTED_PARTIAL
+0xe34400	kr-script	kr_script_ks_parse	sub_e34400	engine/kr-script/src/ks/parse.rs		PORTED_1TO1
 0xe34460	kr-script	kr_script_ks_parse	sub_e34460	engine/kr-script/src/ks/parse.rs	146	PORTED_PARTIAL
 0xe36360	kr-script	kr_script_ks_parse	sub_e36360	engine/kr-script/src/ks/parse.rs	154	PORTED_PARTIAL
 0xe373d0	kr-script	kr_script_ks_emit	sub_e373d0	engine/kr-script/src/ks/emit.rs	587	PORTED_PARTIAL
@@ -1268,34 +1268,34 @@ addr	crate	module	fn	source_file	line	status
 0xe54950	kr-script	kr_script_ks_emit	sub_e54950	engine/kr-script/src/ks/emit.rs	1151	PORTED_PARTIAL
 0xe56970	kr-script	kr_script_ks_emit	sub_e56970	engine/kr-script/src/ks/emit.rs	838	PORTED_PARTIAL
 0xe59670	kr-script	kr_script_ks_parse	sub_e59670	engine/kr-script/src/ks/parse.rs	146	PORTED_PARTIAL
-0xe59e80	kr-script	kr_script_ks_parse	sub_e59e80	engine/kr-script/src/ks/parse.rs	154	PORTED_PARTIAL
+0xe59e80	kr-script	kr_script_ks_parse	sub_e59e80	engine/kr-script/src/ks/parse.rs	154	PORTED_1TO1
 0xe59f50	kr-script	kr_script_ks_parse	sub_e59f50	engine/kr-script/src/ks/parse.rs	603	PORTED_PARTIAL
-0xe5b490	kr-script	kr_script_ks_parse	sub_e5b490	engine/kr-script/src/ks/parse.rs	146	PORTED_PARTIAL
-0xe5b5b0	kr-script	kr_script_ks_parse	sub_e5b5b0	engine/kr-script/src/ks/parse.rs	146	PORTED_PARTIAL
-0xe5b6a0	kr-script	kr_script_ks_parse	sub_e5b6a0	engine/kr-script/src/ks/parse.rs	159	PORTED_PARTIAL
-0xe5b6f0	kr-script	kr_script_ks_parse	sub_e5b6f0	engine/kr-script/src/ks/parse.rs		PORTED_PARTIAL
+0xe5b490	kr-script	kr_script_ks_parse	sub_e5b490	engine/kr-script/src/ks/parse.rs	146	PORTED_1TO1
+0xe5b5b0	kr-script	kr_script_ks_parse	sub_e5b5b0	engine/kr-script/src/ks/parse.rs	146	PORTED_1TO1
+0xe5b6a0	kr-script	kr_script_ks_parse	sub_e5b6a0	engine/kr-script/src/ks/parse.rs	159	PORTED_1TO1
+0xe5b6f0	kr-script	kr_script_ks_parse	sub_e5b6f0	engine/kr-script/src/ks/parse.rs		PORTED_1TO1
 0xe5b720	kr-script	kr_script_ks_parse	sub_e5b720	engine/kr-script/src/ks/parse.rs	154	PORTED_PARTIAL
 0xe5bdb0	kr-script	kr_script_ks_parse	sub_e5bdb0	engine/kr-script/src/ks/parse.rs	154	PORTED_PARTIAL
-0xe5c180	kr-script	kr_script_ks_parse	sub_e5c180	engine/kr-script/src/ks/parse.rs	146	PORTED_PARTIAL
-0xe5c270	kr-script	kr_script_ks_parse	sub_e5c270	engine/kr-script/src/ks/parse.rs		PORTED_PARTIAL
+0xe5c180	kr-script	kr_script_ks_parse	sub_e5c180	engine/kr-script/src/ks/parse.rs	146	PORTED_1TO1
+0xe5c270	kr-script	kr_script_ks_parse	sub_e5c270	engine/kr-script/src/ks/parse.rs		PORTED_1TO1
 0xe5c990	kr-script	kr_script_ks_parse	sub_e5c990	engine/kr-script/src/ks/parse.rs	146	PORTED_PARTIAL
 0xe70860	kr-script	kr_script_check	sub_e70860	engine/kr-script/src/check.rs	275	PORTED_PARTIAL
 0xe7b9a0	kr-script	kr_script_luau_vm	sub_e7b9a0	engine/kr-script/src/luau_vm.rs	540	PORTED_PARTIAL
 0xe83140	kr-script	kr_script_luau_vm	sub_e83140	engine/kr-script/src/luau_vm.rs	276	PORTED_PARTIAL
-0xe871f0	kr-script	kr_script_luau_vm	sub_e871f0	engine/kr-script/src/luau_vm.rs	253	PORTED_PARTIAL
+0xe871f0	kr-script	kr_script_luau_vm	sub_e871f0	engine/kr-script/src/luau_vm.rs	253	PORTED_1TO1
 0xe87ae0	kr-script	kr_script_luau_vm	sub_e87ae0	engine/kr-script/src/luau_vm.rs	253	PORTED_PARTIAL
-0xe8b030	kr-script	kr_script_luau_vm	sub_e8b030	engine/kr-script/src/luau_vm.rs		PORTED_PARTIAL
-0xe8b090	kr-script	kr_script_luau_vm	sub_e8b090	engine/kr-script/src/luau_vm.rs		PORTED_PARTIAL
-0xe8b330	kr-script	kr_script_luau_vm	sub_e8b330	engine/kr-script/src/luau_vm.rs		PORTED_PARTIAL
-0xe8b3f0	kr-script	kr_script_luau_vm	sub_e8b3f0	engine/kr-script/src/luau_vm.rs	253	PORTED_PARTIAL
-0xe8b4e0	kr-script	kr_script_luau_vm	sub_e8b4e0	engine/kr-script/src/luau_vm.rs		PORTED_PARTIAL
-0xe8b750	kr-script	kr_script_luau_vm	sub_e8b750	engine/kr-script/src/luau_vm.rs		PORTED_PARTIAL
-0xe8b990	kr-script	kr_script_luau_vm	sub_e8b990	engine/kr-script/src/luau_vm.rs		PORTED_PARTIAL
-0xe8bb40	kr-script	kr_script_luau_vm	sub_e8bb40	engine/kr-script/src/luau_vm.rs	253	PORTED_PARTIAL
-0xe8bcc0	kr-script	kr_script_luau_vm	sub_e8bcc0	engine/kr-script/src/luau_vm.rs		PORTED_PARTIAL
+0xe8b030	kr-script	kr_script_luau_vm	sub_e8b030	engine/kr-script/src/luau_vm.rs		PORTED_1TO1
+0xe8b090	kr-script	kr_script_luau_vm	sub_e8b090	engine/kr-script/src/luau_vm.rs		PORTED_1TO1
+0xe8b330	kr-script	kr_script_luau_vm	sub_e8b330	engine/kr-script/src/luau_vm.rs		PORTED_1TO1
+0xe8b3f0	kr-script	kr_script_luau_vm	sub_e8b3f0	engine/kr-script/src/luau_vm.rs	253	PORTED_1TO1
+0xe8b4e0	kr-script	kr_script_luau_vm	sub_e8b4e0	engine/kr-script/src/luau_vm.rs		PORTED_1TO1
+0xe8b750	kr-script	kr_script_luau_vm	sub_e8b750	engine/kr-script/src/luau_vm.rs		PORTED_1TO1
+0xe8b990	kr-script	kr_script_luau_vm	sub_e8b990	engine/kr-script/src/luau_vm.rs		PORTED_1TO1
+0xe8bb40	kr-script	kr_script_luau_vm	sub_e8bb40	engine/kr-script/src/luau_vm.rs	253	PORTED_1TO1
+0xe8bcc0	kr-script	kr_script_luau_vm	sub_e8bcc0	engine/kr-script/src/luau_vm.rs		PORTED_1TO1
 0xe8bd70	kr-script	kr_script_luau_vm	sub_e8bd70	engine/kr-script/src/luau_vm.rs	253	PORTED_PARTIAL
 0xe8c8f0	kr-script	kr_script_luau_vm	sub_e8c8f0	engine/kr-script/src/luau_vm.rs	253	PORTED_PARTIAL
-0xe8e980	kr-script	kr_script_luau_vm	sub_e8e980	engine/kr-script/src/luau_vm.rs	253	PORTED_PARTIAL
+0xe8e980	kr-script	kr_script_luau_vm	sub_e8e980	engine/kr-script/src/luau_vm.rs	253	PORTED_1TO1
 0xe8ea90	kr-script	kr_script_luau_vm	sub_e8ea90	engine/kr-script/src/luau_vm.rs	276	PORTED_PARTIAL
 0xe8edc0	kr-script	kr_script_luau_vm	sub_e8edc0	engine/kr-script/src/luau_vm.rs		PORTED_PARTIAL
 0xe8f130	kr-script	kr_script_luau_vm	sub_e8f130	engine/kr-script/src/luau_vm.rs		PORTED_PARTIAL
@@ -1319,26 +1319,26 @@ addr	crate	module	fn	source_file	line	status
 0x8bc390	kr-services	kr_services_rt	sub_8bc390	engine/kr-services/src/rt.rs	85	PORTED_PARTIAL
 0x8d5f40	kr-services	kr_services_rt	sub_8d5f40	engine/kr-services/src/rt.rs	85	PORTED_PARTIAL
 0xcd3670	kr-services	kr_services_rt	sub_cd3670	engine/kr-services/src/rt.rs	85	PORTED_PARTIAL
-0xcd3774	kr-services	kr_services_items	sub_cd3774	engine/kr-services/src/items.rs	256	PORTED_PARTIAL
+0xcd3774	kr-services	kr_services_items	sub_cd3774	engine/kr-services/src/items.rs	256	PORTED_1TO1
 0xcd6aa7	kr-services	kr_services_rt	sub_cd6aa7	engine/kr-services/src/rt.rs	85	PORTED_PARTIAL
 0xcd6bab	kr-services	kr_services_items	sub_cd6bab	engine/kr-services/src/items.rs	40	PORTED_PARTIAL
 0xcd8270	kr-services	kr_services_rt	sub_cd8270	engine/kr-services/src/rt.rs	85	PORTED_PARTIAL
-0xcd8f1f	kr-services	kr_services_rt	sub_cd8f1f	engine/kr-services/src/rt.rs	85	PORTED_PARTIAL
+0xcd8f1f	kr-services	kr_services_rt	sub_cd8f1f	engine/kr-services/src/rt.rs	85	PORTED_1TO1
 0xcd8ffa	kr-services	kr_services_items	sub_cd8ffa	engine/kr-services/src/items.rs	256	PORTED_PARTIAL
-0xcda401	kr-services	kr_services_rt	sub_cda401	engine/kr-services/src/rt.rs	85	PORTED_PARTIAL
-0xcda4dc	kr-services	kr_services_items	sub_cda4dc	engine/kr-services/src/items.rs	40	PORTED_PARTIAL
-0xcdb8c2	kr-services	kr_services_rt	sub_cdb8c2	engine/kr-services/src/rt.rs	85	PORTED_PARTIAL
+0xcda401	kr-services	kr_services_rt	sub_cda401	engine/kr-services/src/rt.rs	85	PORTED_1TO1
+0xcda4dc	kr-services	kr_services_items	sub_cda4dc	engine/kr-services/src/items.rs	40	PORTED_1TO1
+0xcdb8c2	kr-services	kr_services_rt	sub_cdb8c2	engine/kr-services/src/rt.rs	85	PORTED_1TO1
 0xcdb99d	kr-services	kr_services_items	sub_cdb99d	engine/kr-services/src/items.rs	238	PORTED_PARTIAL
 0xcdc0bb	kr-services	kr_services_rt	sub_cdc0bb	engine/kr-services/src/rt.rs	85	PORTED_PARTIAL
 0xcdc597	kr-services	kr_services_rt	sub_cdc597	engine/kr-services/src/rt.rs	85	PORTED_PARTIAL
-0xcdccd8	kr-services	kr_services_rt	sub_cdccd8	engine/kr-services/src/rt.rs	85	PORTED_PARTIAL
+0xcdccd8	kr-services	kr_services_rt	sub_cdccd8	engine/kr-services/src/rt.rs	85	PORTED_1TO1
 0xcddc5a	kr-services	kr_services_rt	sub_cddc5a	engine/kr-services/src/rt.rs	85	PORTED_PARTIAL
 0xcde4e0	kr-services	kr_net_api_routes	sub_cde4e0	engine/kr-net/src/api/routes.rs	85	PORTED_PARTIAL
 0xcdf238	kr-services	kr_services_rt	sub_cdf238	engine/kr-services/src/rt.rs	85	PORTED_PARTIAL
 0xcdfcb4	kr-services	kr_services_rt	sub_cdfcb4	engine/kr-services/src/rt.rs	85	PORTED_PARTIAL
 0xce02bb	kr-services	kr_services_rt	sub_ce02bb	engine/kr-services/src/rt.rs	85	PORTED_PARTIAL
-0xce03c7	kr-services	kr_services_rt	sub_ce03c7	engine/kr-services/src/rt.rs		PORTED_PARTIAL
-0xce0511	kr-services	kr_services_rt	sub_ce0511	engine/kr-services/src/rt.rs		PORTED_PARTIAL
+0xce03c7	kr-services	kr_services_rt	sub_ce03c7	engine/kr-services/src/rt.rs		PORTED_1TO1
+0xce0511	kr-services	kr_services_rt	sub_ce0511	engine/kr-services/src/rt.rs		PORTED_1TO1
 0xce065b	kr-services	kr_services_rt	sub_ce065b	engine/kr-services/src/rt.rs	85	PORTED_PARTIAL
 0xce1ada	kr-services	kr_services_rt	sub_ce1ada	engine/kr-services/src/rt.rs	85	PORTED_PARTIAL
 0xce271f	kr-services	kr_services_rt	sub_ce271f	engine/kr-services/src/rt.rs	85	PORTED_PARTIAL
@@ -1349,15 +1349,15 @@ addr	crate	module	fn	source_file	line	status
 0xce76ec	kr-services	kr_services_rt	sub_ce76ec	engine/kr-services/src/rt.rs	85	PORTED_PARTIAL
 0xce815a	kr-services	kr_net_api_actions	sub_ce815a	engine/kr-net/src/api/actions.rs	85	PORTED_PARTIAL
 0xce8b5b	kr-services	kr_services_rt	sub_ce8b5b	engine/kr-services/src/rt.rs	85	PORTED_PARTIAL
-0xce8c6e	kr-services	kr_services_rt	sub_ce8c6e	engine/kr-services/src/rt.rs		PORTED_PARTIAL
-0xce8db8	kr-services	kr_services_rt	sub_ce8db8	engine/kr-services/src/rt.rs		PORTED_PARTIAL
+0xce8c6e	kr-services	kr_services_rt	sub_ce8c6e	engine/kr-services/src/rt.rs		PORTED_1TO1
+0xce8db8	kr-services	kr_services_rt	sub_ce8db8	engine/kr-services/src/rt.rs		PORTED_1TO1
 0xce8f02	kr-services	kr_services_rt	sub_ce8f02	engine/kr-services/src/rt.rs	85	PORTED_PARTIAL
 0xce95b4	kr-services	kr_services_rt	sub_ce95b4	engine/kr-services/src/rt.rs	85	PORTED_PARTIAL
 0xcf9dc1	kr-services	kr_services_seasonal	sub_cf9dc1	engine/kr-services/src/seasonal.rs	379	PORTED_PARTIAL
 0xcffa0c	kr-services	kr_services_notices	sub_cffa0c	engine/kr-services/src/notices.rs	246	PORTED_PARTIAL
 0xcffcbd	kr-services	kr_services_notices	sub_cffcbd	engine/kr-services/src/notices.rs		PORTED_PARTIAL
 0xcffd0f	kr-services	kr_services_notices	sub_cffd0f	engine/kr-services/src/notices.rs		PORTED_PARTIAL
-0xd0005e	kr-services	kr_services_notices	sub_d0005e	engine/kr-services/src/notices.rs		PORTED_PARTIAL
+0xd0005e	kr-services	kr_services_notices	sub_d0005e	engine/kr-services/src/notices.rs		PORTED_1TO1
 0xd00067	kr-services	kr_services_notices	sub_d00067	engine/kr-services/src/notices.rs	246	PORTED_PARTIAL
 0xd00c0a	kr-services	kr_services_referral	sub_d00c0a	engine/kr-services/src/referral.rs	46	PORTED_PARTIAL
 0xd00eec	kr-services	kr_services_social	sub_d00eec	engine/kr-services/src/social.rs	368	PORTED_PARTIAL
@@ -1369,37 +1369,37 @@ addr	crate	module	fn	source_file	line	status
 0xd027ca	kr-services	kr_services_social	sub_d027ca	engine/kr-services/src/social.rs	368	PORTED_PARTIAL
 0xd0a4ed	kr-services	kr_services_spin_wheels	sub_d0a4ed	engine/kr-services/src/spin_wheels.rs	361	PORTED_PARTIAL
 0xd0b7d0	kr-services	kr_services_spin_wheels	sub_d0b7d0	engine/kr-services/src/spin_wheels.rs		PORTED_PARTIAL
-0xd0b8a7	kr-services	kr_services_spin_wheels	sub_d0b8a7	engine/kr-services/src/spin_wheels.rs		PORTED_PARTIAL
-0xd0b903	kr-services	kr_services_spin_wheels	sub_d0b903	engine/kr-services/src/spin_wheels.rs		PORTED_PARTIAL
+0xd0b8a7	kr-services	kr_services_spin_wheels	sub_d0b8a7	engine/kr-services/src/spin_wheels.rs		PORTED_1TO1
+0xd0b903	kr-services	kr_services_spin_wheels	sub_d0b903	engine/kr-services/src/spin_wheels.rs		PORTED_1TO1
 0xd0b96e	kr-services	kr_services_spin_wheels	sub_d0b96e	engine/kr-services/src/spin_wheels.rs		PORTED_PARTIAL
-0xd0b9ae	kr-services	kr_services_spin_wheels	sub_d0b9ae	engine/kr-services/src/spin_wheels.rs		PORTED_PARTIAL
+0xd0b9ae	kr-services	kr_services_spin_wheels	sub_d0b9ae	engine/kr-services/src/spin_wheels.rs		PORTED_1TO1
 0xd0b9b3	kr-services	kr_services_spin_wheels	sub_d0b9b3	engine/kr-services/src/spin_wheels.rs	361	PORTED_PARTIAL
 0xd0d1b2	kr-services	kr_services_spin_wheels	sub_d0d1b2	engine/kr-services/src/spin_wheels.rs	222	PORTED_PARTIAL
-0xd0d34e	kr-services	kr_services_spin_wheels	sub_d0d34e	engine/kr-services/src/spin_wheels.rs		PORTED_PARTIAL
-0xd0d389	kr-services	kr_services_spin_wheels	sub_d0d389	engine/kr-services/src/spin_wheels.rs		PORTED_PARTIAL
+0xd0d34e	kr-services	kr_services_spin_wheels	sub_d0d34e	engine/kr-services/src/spin_wheels.rs		PORTED_1TO1
+0xd0d389	kr-services	kr_services_spin_wheels	sub_d0d389	engine/kr-services/src/spin_wheels.rs		PORTED_1TO1
 0xd0d391	kr-services	kr_services_spin_wheels	sub_d0d391	engine/kr-services/src/spin_wheels.rs	222	PORTED_PARTIAL
 0xd0d51f	kr-services	kr_services_spin_wheels	sub_d0d51f	engine/kr-services/src/spin_wheels.rs	256	PORTED_PARTIAL
-0xd0d9a0	kr-services	kr_services_spin_wheels	sub_d0d9a0	engine/kr-services/src/spin_wheels.rs		PORTED_PARTIAL
-0xd0de20	kr-services	kr_services_spin_wheels	sub_d0de20	engine/kr-services/src/spin_wheels.rs		PORTED_PARTIAL
+0xd0d9a0	kr-services	kr_services_spin_wheels	sub_d0d9a0	engine/kr-services/src/spin_wheels.rs		PORTED_1TO1
+0xd0de20	kr-services	kr_services_spin_wheels	sub_d0de20	engine/kr-services/src/spin_wheels.rs		PORTED_1TO1
 0xd0de25	kr-services	kr_services_spin_wheels	sub_d0de25	engine/kr-services/src/spin_wheels.rs	267	PORTED_PARTIAL
 0xd0f11c	kr-services	kr_services_ftue	sub_d0f11c	engine/kr-services/src/ftue.rs	237	PORTED_PARTIAL
-0xd0f2d5	kr-services	kr_services_ftue	sub_d0f2d5	engine/kr-services/src/ftue.rs		PORTED_PARTIAL
+0xd0f2d5	kr-services	kr_services_ftue	sub_d0f2d5	engine/kr-services/src/ftue.rs		PORTED_1TO1
 0xd0f2da	kr-services	kr_services_ftue	sub_d0f2da	engine/kr-services/src/ftue.rs	554	PORTED_PARTIAL
-0xd0f814	kr-services	kr_services_ftue	sub_d0f814	engine/kr-services/src/ftue.rs		PORTED_PARTIAL
+0xd0f814	kr-services	kr_services_ftue	sub_d0f814	engine/kr-services/src/ftue.rs		PORTED_1TO1
 0xd0f832	kr-services	kr_services_ftue	sub_d0f832	engine/kr-services/src/ftue.rs	550	PORTED_PARTIAL
 0xd0f916	kr-services	kr_services_ftue	sub_d0f916	engine/kr-services/src/ftue.rs		PORTED_PARTIAL
-0xd0faa4	kr-services	kr_services_ftue	sub_d0faa4	engine/kr-services/src/ftue.rs		PORTED_PARTIAL
-0xd0faaf	kr-services	kr_services_ftue	sub_d0faaf	engine/kr-services/src/ftue.rs		PORTED_PARTIAL
+0xd0faa4	kr-services	kr_services_ftue	sub_d0faa4	engine/kr-services/src/ftue.rs		PORTED_1TO1
+0xd0faaf	kr-services	kr_services_ftue	sub_d0faaf	engine/kr-services/src/ftue.rs		PORTED_1TO1
 0xd0fab7	kr-services	kr_services_ftue	sub_d0fab7	engine/kr-services/src/ftue.rs	237	PORTED_PARTIAL
 0xd0fc70	kr-services	kr_services_ftue	sub_d0fc70	engine/kr-services/src/ftue.rs	554	PORTED_PARTIAL
 0xd101aa	kr-services	kr_services_ftue	sub_d101aa	engine/kr-services/src/ftue.rs		PORTED_PARTIAL
 0xd10338	kr-services	kr_services_ftue	sub_d10338	engine/kr-services/src/ftue.rs	237	PORTED_PARTIAL
-0xd104f8	kr-services	kr_services_ftue	sub_d104f8	engine/kr-services/src/ftue.rs		PORTED_PARTIAL
+0xd104f8	kr-services	kr_services_ftue	sub_d104f8	engine/kr-services/src/ftue.rs		PORTED_1TO1
 0xd104fd	kr-services	kr_services_ftue	sub_d104fd	engine/kr-services/src/ftue.rs	554	PORTED_PARTIAL
 0xd10d06	kr-services	kr_services_ftue	sub_d10d06	engine/kr-services/src/ftue.rs	237	PORTED_PARTIAL
 0xd10eca	kr-services	kr_services_ftue	sub_d10eca	engine/kr-services/src/ftue.rs	554	PORTED_PARTIAL
 0xd11405	kr-services	kr_services_ftue	sub_d11405	engine/kr-services/src/ftue.rs		PORTED_PARTIAL
-0xd11594	kr-services	kr_services_ftue	sub_d11594	engine/kr-services/src/ftue.rs		PORTED_PARTIAL
+0xd11594	kr-services	kr_services_ftue	sub_d11594	engine/kr-services/src/ftue.rs		PORTED_1TO1
 0xd1159f	kr-services	kr_services_ftue	sub_d1159f	engine/kr-services/src/ftue.rs	237	PORTED_PARTIAL
 0xd11758	kr-services	kr_services_ftue	sub_d11758	engine/kr-services/src/ftue.rs	554	PORTED_PARTIAL
 0xd1256e	kr-services	kr_services_ftue	sub_d1256e	engine/kr-services/src/ftue.rs	554	PORTED_PARTIAL
@@ -1408,7 +1408,7 @@ addr	crate	module	fn	source_file	line	status
 0xd13277	kr-services	kr_services_ftue	sub_d13277	engine/kr-services/src/ftue.rs		PORTED_PARTIAL
 0xd135ab	kr-services	kr_services_ftue	sub_d135ab	engine/kr-services/src/ftue.rs		PORTED_PARTIAL
 0xd13b20	kr-services	kr_services_ftue	sub_d13b20	engine/kr-services/src/ftue.rs	229	PORTED_PARTIAL
-0xd141cd	kr-services	kr_services_ftue	sub_d141cd	engine/kr-services/src/ftue.rs		PORTED_PARTIAL
+0xd141cd	kr-services	kr_services_ftue	sub_d141cd	engine/kr-services/src/ftue.rs		PORTED_1TO1
 0xd14241	kr-services	kr_services_ftue	sub_d14241	engine/kr-services/src/ftue.rs	554	PORTED_PARTIAL
 0xd1475b	kr-services	kr_services_ftue	sub_d1475b	engine/kr-services/src/ftue.rs		PORTED_PARTIAL
 0xd1489f	kr-services	kr_services_ftue	sub_d1489f	engine/kr-services/src/ftue.rs	554	PORTED_PARTIAL
@@ -1416,29 +1416,29 @@ addr	crate	module	fn	source_file	line	status
 0xd14efa	kr-services	kr_services_ftue	sub_d14efa	engine/kr-services/src/ftue.rs	229	PORTED_PARTIAL
 0xd1763a	kr-services	kr_services_account	sub_d1763a	engine/kr-services/src/account.rs	238	PORTED_PARTIAL
 0xd2e641	kr-services	kr_services_shop	sub_d2e641	engine/kr-services/src/shop.rs	753	PORTED_PARTIAL
-0xd2e917	kr-services	kr_services_shop	sub_d2e917	engine/kr-services/src/shop.rs		PORTED_PARTIAL
-0xd2e94c	kr-services	kr_services_shop	sub_d2e94c	engine/kr-services/src/shop.rs		PORTED_PARTIAL
-0xd2e98e	kr-services	kr_services_shop	sub_d2e98e	engine/kr-services/src/shop.rs		PORTED_PARTIAL
+0xd2e917	kr-services	kr_services_shop	sub_d2e917	engine/kr-services/src/shop.rs		PORTED_1TO1
+0xd2e94c	kr-services	kr_services_shop	sub_d2e94c	engine/kr-services/src/shop.rs		PORTED_1TO1
+0xd2e98e	kr-services	kr_services_shop	sub_d2e98e	engine/kr-services/src/shop.rs		PORTED_1TO1
 0xd2e993	kr-services	kr_services_shop	sub_d2e993	engine/kr-services/src/shop.rs	724	PORTED_PARTIAL
 0xd2eedf	kr-services	kr_services_shop	sub_d2eedf	engine/kr-services/src/shop.rs		PORTED_PARTIAL
-0xd2ef4a	kr-services	kr_services_shop	sub_d2ef4a	engine/kr-services/src/shop.rs		PORTED_PARTIAL
-0xd2ef64	kr-services	kr_services_shop	sub_d2ef64	engine/kr-services/src/shop.rs		PORTED_PARTIAL
+0xd2ef4a	kr-services	kr_services_shop	sub_d2ef4a	engine/kr-services/src/shop.rs		PORTED_1TO1
+0xd2ef64	kr-services	kr_services_shop	sub_d2ef64	engine/kr-services/src/shop.rs		PORTED_1TO1
 0xd2ef69	kr-services	kr_services_shop	sub_d2ef69	engine/kr-services/src/shop.rs	910	PORTED_PARTIAL
 0xd2f6bc	kr-services	kr_services_shop	sub_d2f6bc	engine/kr-services/src/shop.rs	694	PORTED_PARTIAL
 0xd30ba8	kr-services	kr_services_shop	sub_d30ba8	engine/kr-services/src/shop.rs	753	PORTED_PARTIAL
-0xd30eb6	kr-services	kr_services_shop	sub_d30eb6	engine/kr-services/src/shop.rs		PORTED_PARTIAL
-0xd30eee	kr-services	kr_services_shop	sub_d30eee	engine/kr-services/src/shop.rs		PORTED_PARTIAL
-0xd30f0d	kr-services	kr_services_shop	sub_d30f0d	engine/kr-services/src/shop.rs		PORTED_PARTIAL
-0xd30f45	kr-services	kr_services_shop	sub_d30f45	engine/kr-services/src/shop.rs		PORTED_PARTIAL
+0xd30eb6	kr-services	kr_services_shop	sub_d30eb6	engine/kr-services/src/shop.rs		PORTED_1TO1
+0xd30eee	kr-services	kr_services_shop	sub_d30eee	engine/kr-services/src/shop.rs		PORTED_1TO1
+0xd30f0d	kr-services	kr_services_shop	sub_d30f0d	engine/kr-services/src/shop.rs		PORTED_1TO1
+0xd30f45	kr-services	kr_services_shop	sub_d30f45	engine/kr-services/src/shop.rs		PORTED_1TO1
 0xd30f4a	kr-services	kr_services_shop	sub_d30f4a	engine/kr-services/src/shop.rs	724	PORTED_PARTIAL
-0xd314b9	kr-services	kr_services_shop	sub_d314b9	engine/kr-services/src/shop.rs		PORTED_PARTIAL
-0xd314d6	kr-services	kr_services_shop	sub_d314d6	engine/kr-services/src/shop.rs		PORTED_PARTIAL
+0xd314b9	kr-services	kr_services_shop	sub_d314b9	engine/kr-services/src/shop.rs		PORTED_1TO1
+0xd314d6	kr-services	kr_services_shop	sub_d314d6	engine/kr-services/src/shop.rs		PORTED_1TO1
 0xd314db	kr-services	kr_services_shop	sub_d314db	engine/kr-services/src/shop.rs	910	PORTED_PARTIAL
-0xd31ae2	kr-services	kr_services_shop	sub_d31ae2	engine/kr-services/src/shop.rs		PORTED_PARTIAL
-0xd31b32	kr-services	kr_services_shop	sub_d31b32	engine/kr-services/src/shop.rs		PORTED_PARTIAL
-0xd31b52	kr-services	kr_services_shop	sub_d31b52	engine/kr-services/src/shop.rs		PORTED_PARTIAL
-0xd31b68	kr-services	kr_services_shop	sub_d31b68	engine/kr-services/src/shop.rs		PORTED_PARTIAL
-0xd31b9c	kr-services	kr_services_shop	sub_d31b9c	engine/kr-services/src/shop.rs		PORTED_PARTIAL
+0xd31ae2	kr-services	kr_services_shop	sub_d31ae2	engine/kr-services/src/shop.rs		PORTED_1TO1
+0xd31b32	kr-services	kr_services_shop	sub_d31b32	engine/kr-services/src/shop.rs		PORTED_1TO1
+0xd31b52	kr-services	kr_services_shop	sub_d31b52	engine/kr-services/src/shop.rs		PORTED_1TO1
+0xd31b68	kr-services	kr_services_shop	sub_d31b68	engine/kr-services/src/shop.rs		PORTED_1TO1
+0xd31b9c	kr-services	kr_services_shop	sub_d31b9c	engine/kr-services/src/shop.rs		PORTED_1TO1
 0xd31ba1	kr-services	kr_services_shop	sub_d31ba1	engine/kr-services/src/shop.rs	694	PORTED_PARTIAL
 0xd50eb8	kr-services	kr_services_progression	sub_d50eb8	engine/kr-services/src/progression.rs	95	PORTED_PARTIAL
 0xd54d68	kr-services	kr_services_social	sub_d54d68	engine/kr-services/src/social.rs	358	PORTED_PARTIAL
@@ -1459,110 +1459,110 @@ addr	crate	module	fn	source_file	line	status
 0xeaa148	kr-services	kr_services_items	sub_eaa148	engine/kr-services/src/items.rs	85	PORTED_PARTIAL
 0xeb4206	kr-services	kr_services_items	sub_eb4206	engine/kr-services/src/items.rs	150	PORTED_PARTIAL
 0xeb4844	kr-services	kr_services_rt	sub_eb4844	engine/kr-services/src/rt.rs	85	PORTED_PARTIAL
-0xeb5327	kr-services	kr_services_items	sub_eb5327	engine/kr-services/src/items.rs	40	PORTED_PARTIAL
-0xeb5d38	kr-services	kr_services_items	sub_eb5d38	engine/kr-services/src/items.rs		PORTED_PARTIAL
-0xeb5da2	kr-services	kr_services_items	sub_eb5da2	engine/kr-services/src/items.rs		PORTED_PARTIAL
+0xeb5327	kr-services	kr_services_items	sub_eb5327	engine/kr-services/src/items.rs	40	PORTED_1TO1
+0xeb5d38	kr-services	kr_services_items	sub_eb5d38	engine/kr-services/src/items.rs		PORTED_1TO1
+0xeb5da2	kr-services	kr_services_items	sub_eb5da2	engine/kr-services/src/items.rs		PORTED_1TO1
 0xeb5dea	kr-services	kr_services_items	sub_eb5dea	engine/kr-services/src/items.rs	135	PORTED_PARTIAL
 0xeb895e	kr-services	kr_services_rt	sub_eb895e	engine/kr-services/src/rt.rs	85	PORTED_PARTIAL
 0xeb8a62	kr-services	kr_services_items	sub_eb8a62	engine/kr-services/src/items.rs	26	PORTED_PARTIAL
 0xeba901	kr-services	kr_services_rt	sub_eba901	engine/kr-services/src/rt.rs	85	PORTED_PARTIAL
 0xebae26	kr-services	kr_services_rt	sub_ebae26	engine/kr-services/src/rt.rs	85	PORTED_PARTIAL
-0xebaf26	kr-services	kr_services_rt	sub_ebaf26	engine/kr-services/src/rt.rs		PORTED_PARTIAL
+0xebaf26	kr-services	kr_services_rt	sub_ebaf26	engine/kr-services/src/rt.rs		PORTED_1TO1
 0xebaf4f	kr-services	kr_services_rt	sub_ebaf4f	engine/kr-services/src/rt.rs		PORTED_1TO1
-0xebaf5d	kr-services	kr_services_rt	sub_ebaf5d	engine/kr-services/src/rt.rs		PORTED_PARTIAL
-0xebaf9a	kr-services	kr_services_rt	sub_ebaf9a	engine/kr-services/src/rt.rs		PORTED_PARTIAL
-0xebb0e4	kr-services	kr_services_rt	sub_ebb0e4	engine/kr-services/src/rt.rs		PORTED_PARTIAL
+0xebaf5d	kr-services	kr_services_rt	sub_ebaf5d	engine/kr-services/src/rt.rs		PORTED_1TO1
+0xebaf9a	kr-services	kr_services_rt	sub_ebaf9a	engine/kr-services/src/rt.rs		PORTED_1TO1
+0xebb0e4	kr-services	kr_services_rt	sub_ebb0e4	engine/kr-services/src/rt.rs		PORTED_1TO1
 0xebb22e	kr-services	kr_services_rt	sub_ebb22e	engine/kr-services/src/rt.rs	85	PORTED_PARTIAL
 0xebb6f0	kr-services	kr_services_rt	sub_ebb6f0	engine/kr-services/src/rt.rs	85	PORTED_PARTIAL
-0xebbd2d	kr-services	kr_services_rt	sub_ebbd2d	engine/kr-services/src/rt.rs	85	PORTED_PARTIAL
+0xebbd2d	kr-services	kr_services_rt	sub_ebbd2d	engine/kr-services/src/rt.rs	85	PORTED_1TO1
 0xebc21d	kr-services	kr_services_rt	sub_ebc21d	engine/kr-services/src/rt.rs	85	PORTED_PARTIAL
-0xebc31b	kr-services	kr_services_rt	sub_ebc31b	engine/kr-services/src/rt.rs		PORTED_PARTIAL
-0xebc465	kr-services	kr_services_rt	sub_ebc465	engine/kr-services/src/rt.rs		PORTED_PARTIAL
+0xebc31b	kr-services	kr_services_rt	sub_ebc31b	engine/kr-services/src/rt.rs		PORTED_1TO1
+0xebc465	kr-services	kr_services_rt	sub_ebc465	engine/kr-services/src/rt.rs		PORTED_1TO1
 0xebc5af	kr-services	kr_services_rt	sub_ebc5af	engine/kr-services/src/rt.rs	85	PORTED_PARTIAL
 0xebcc36	kr-services	kr_services_rt	sub_ebcc36	engine/kr-services/src/rt.rs	85	PORTED_PARTIAL
 0xebd3de	kr-services	kr_services_rt	sub_ebd3de	engine/kr-services/src/rt.rs	85	PORTED_PARTIAL
-0xebeb08	kr-services	kr_services_rt	sub_ebeb08	engine/kr-services/src/rt.rs	85	PORTED_PARTIAL
-0xec41cc	kr-services	kr_services_rt	sub_ec41cc	engine/kr-services/src/rt.rs	85	PORTED_PARTIAL
-0xec74e7	kr-services	kr_services_rt	sub_ec74e7	engine/kr-services/src/rt.rs	85	PORTED_PARTIAL
+0xebeb08	kr-services	kr_services_rt	sub_ebeb08	engine/kr-services/src/rt.rs	85	PORTED_1TO1
+0xec41cc	kr-services	kr_services_rt	sub_ec41cc	engine/kr-services/src/rt.rs	85	PORTED_1TO1
+0xec74e7	kr-services	kr_services_rt	sub_ec74e7	engine/kr-services/src/rt.rs	85	PORTED_1TO1
 0xec8512	kr-services	kr_services_rt	sub_ec8512	engine/kr-services/src/rt.rs	85	PORTED_PARTIAL
 0xec8d7a	kr-services	kr_services_rt	sub_ec8d7a	engine/kr-services/src/rt.rs	85	PORTED_PARTIAL
 0xec995c	kr-services	kr_net_api_actions	sub_ec995c	engine/kr-net/src/api/actions.rs	85	PORTED_PARTIAL
 0xeca29a	kr-services	kr_services_rt	sub_eca29a	engine/kr-services/src/rt.rs	85	PORTED_PARTIAL
-0xeca3a6	kr-services	kr_services_rt	sub_eca3a6	engine/kr-services/src/rt.rs		PORTED_PARTIAL
+0xeca3a6	kr-services	kr_services_rt	sub_eca3a6	engine/kr-services/src/rt.rs		PORTED_1TO1
 0xeca3c1	kr-services	kr_services_rt	sub_eca3c1	engine/kr-services/src/rt.rs		PORTED_1TO1
-0xeca3cf	kr-services	kr_services_rt	sub_eca3cf	engine/kr-services/src/rt.rs		PORTED_PARTIAL
-0xeca3d9	kr-services	kr_services_rt	sub_eca3d9	engine/kr-services/src/rt.rs		PORTED_PARTIAL
-0xeca523	kr-services	kr_services_rt	sub_eca523	engine/kr-services/src/rt.rs		PORTED_PARTIAL
+0xeca3cf	kr-services	kr_services_rt	sub_eca3cf	engine/kr-services/src/rt.rs		PORTED_1TO1
+0xeca3d9	kr-services	kr_services_rt	sub_eca3d9	engine/kr-services/src/rt.rs		PORTED_1TO1
+0xeca523	kr-services	kr_services_rt	sub_eca523	engine/kr-services/src/rt.rs		PORTED_1TO1
 0xeca66d	kr-services	kr_services_rt	sub_eca66d	engine/kr-services/src/rt.rs	85	PORTED_PARTIAL
 0xecad39	kr-services	kr_services_rt	sub_ecad39	engine/kr-services/src/rt.rs	85	PORTED_PARTIAL
 0xecb895	kr-services	kr_services_rt	sub_ecb895	engine/kr-services/src/rt.rs	85	PORTED_PARTIAL
 0xecc0d1	kr-services	kr_services_rt	sub_ecc0d1	engine/kr-services/src/rt.rs	85	PORTED_PARTIAL
-0xecc330	kr-services	kr_services_rt	sub_ecc330	engine/kr-services/src/rt.rs		PORTED_PARTIAL
-0xecc489	kr-services	kr_services_rt	sub_ecc489	engine/kr-services/src/rt.rs		PORTED_PARTIAL
+0xecc330	kr-services	kr_services_rt	sub_ecc330	engine/kr-services/src/rt.rs		PORTED_1TO1
+0xecc489	kr-services	kr_services_rt	sub_ecc489	engine/kr-services/src/rt.rs		PORTED_1TO1
 0xecc5e2	kr-services	kr_services_rt	sub_ecc5e2	engine/kr-services/src/rt.rs	85	PORTED_PARTIAL
-0xecc841	kr-services	kr_services_rt	sub_ecc841	engine/kr-services/src/rt.rs		PORTED_PARTIAL
-0xecc99a	kr-services	kr_services_rt	sub_ecc99a	engine/kr-services/src/rt.rs		PORTED_PARTIAL
+0xecc841	kr-services	kr_services_rt	sub_ecc841	engine/kr-services/src/rt.rs		PORTED_1TO1
+0xecc99a	kr-services	kr_services_rt	sub_ecc99a	engine/kr-services/src/rt.rs		PORTED_1TO1
 0xeccaf3	kr-services	kr_services_rt	sub_eccaf3	engine/kr-services/src/rt.rs	85	PORTED_PARTIAL
-0xeccd52	kr-services	kr_services_rt	sub_eccd52	engine/kr-services/src/rt.rs		PORTED_PARTIAL
-0xecceab	kr-services	kr_services_rt	sub_ecceab	engine/kr-services/src/rt.rs		PORTED_PARTIAL
+0xeccd52	kr-services	kr_services_rt	sub_eccd52	engine/kr-services/src/rt.rs		PORTED_1TO1
+0xecceab	kr-services	kr_services_rt	sub_ecceab	engine/kr-services/src/rt.rs		PORTED_1TO1
 0xecd004	kr-services	kr_services_rt	sub_ecd004	engine/kr-services/src/rt.rs	85	PORTED_PARTIAL
-0xecd263	kr-services	kr_services_rt	sub_ecd263	engine/kr-services/src/rt.rs		PORTED_PARTIAL
-0xecd3bc	kr-services	kr_services_rt	sub_ecd3bc	engine/kr-services/src/rt.rs		PORTED_PARTIAL
+0xecd263	kr-services	kr_services_rt	sub_ecd263	engine/kr-services/src/rt.rs		PORTED_1TO1
+0xecd3bc	kr-services	kr_services_rt	sub_ecd3bc	engine/kr-services/src/rt.rs		PORTED_1TO1
 0xecd515	kr-services	kr_services_rt	sub_ecd515	engine/kr-services/src/rt.rs	85	PORTED_PARTIAL
 0xecdd6a	kr-services	kr_services_rt	sub_ecdd6a	engine/kr-services/src/rt.rs	85	PORTED_PARTIAL
 0xece7dd	kr-services	kr_services_rt	sub_ece7dd	engine/kr-services/src/rt.rs	85	PORTED_PARTIAL
 0xecef06	kr-services	kr_services_rt	sub_ecef06	engine/kr-services/src/rt.rs	85	PORTED_PARTIAL
-0xecf14c	kr-services	kr_services_rt	sub_ecf14c	engine/kr-services/src/rt.rs		PORTED_PARTIAL
-0xecf2a5	kr-services	kr_services_rt	sub_ecf2a5	engine/kr-services/src/rt.rs		PORTED_PARTIAL
+0xecf14c	kr-services	kr_services_rt	sub_ecf14c	engine/kr-services/src/rt.rs		PORTED_1TO1
+0xecf2a5	kr-services	kr_services_rt	sub_ecf2a5	engine/kr-services/src/rt.rs		PORTED_1TO1
 0xecf3fe	kr-services	kr_services_rt	sub_ecf3fe	engine/kr-services/src/rt.rs	85	PORTED_PARTIAL
-0xecf644	kr-services	kr_services_rt	sub_ecf644	engine/kr-services/src/rt.rs		PORTED_PARTIAL
-0xecf79d	kr-services	kr_services_rt	sub_ecf79d	engine/kr-services/src/rt.rs		PORTED_PARTIAL
+0xecf644	kr-services	kr_services_rt	sub_ecf644	engine/kr-services/src/rt.rs		PORTED_1TO1
+0xecf79d	kr-services	kr_services_rt	sub_ecf79d	engine/kr-services/src/rt.rs		PORTED_1TO1
 0xecf8f6	kr-services	kr_services_rt	sub_ecf8f6	engine/kr-services/src/rt.rs	85	PORTED_PARTIAL
 0xed013a	kr-services	kr_services_rt	sub_ed013a	engine/kr-services/src/rt.rs	85	PORTED_PARTIAL
 0xed13e9	kr-services	kr_services_rt	sub_ed13e9	engine/kr-services/src/rt.rs	85	PORTED_PARTIAL
 0xed1f2f	kr-services	kr_services_rt	sub_ed1f2f	engine/kr-services/src/rt.rs	85	PORTED_PARTIAL
-0xed212f	kr-services	kr_services_rt	sub_ed212f	engine/kr-services/src/rt.rs		PORTED_PARTIAL
-0xed2288	kr-services	kr_services_rt	sub_ed2288	engine/kr-services/src/rt.rs		PORTED_PARTIAL
+0xed212f	kr-services	kr_services_rt	sub_ed212f	engine/kr-services/src/rt.rs		PORTED_1TO1
+0xed2288	kr-services	kr_services_rt	sub_ed2288	engine/kr-services/src/rt.rs		PORTED_1TO1
 0xed23e1	kr-services	kr_services_rt	sub_ed23e1	engine/kr-services/src/rt.rs	85	PORTED_PARTIAL
 0xed2f01	kr-services	kr_services_rt	sub_ed2f01	engine/kr-services/src/rt.rs	85	PORTED_PARTIAL
 0xed6d0b	kr-services	kr_services_rt	sub_ed6d0b	engine/kr-services/src/rt.rs	85	PORTED_PARTIAL
 0xed7e04	kr-services	kr_services_rt	sub_ed7e04	engine/kr-services/src/rt.rs	85	PORTED_PARTIAL
 0xedaecc	kr-services	kr_services_rt	sub_edaecc	engine/kr-services/src/rt.rs	85	PORTED_PARTIAL
 0xedbcd9	kr-services	kr_services_rt	sub_edbcd9	engine/kr-services/src/rt.rs	85	PORTED_PARTIAL
-0xedbea7	kr-services	kr_services_rt	sub_edbea7	engine/kr-services/src/rt.rs		PORTED_PARTIAL
-0xedc000	kr-services	kr_services_rt	sub_edc000	engine/kr-services/src/rt.rs		PORTED_PARTIAL
+0xedbea7	kr-services	kr_services_rt	sub_edbea7	engine/kr-services/src/rt.rs		PORTED_1TO1
+0xedc000	kr-services	kr_services_rt	sub_edc000	engine/kr-services/src/rt.rs		PORTED_1TO1
 0xedc159	kr-services	kr_services_rt	sub_edc159	engine/kr-services/src/rt.rs	85	PORTED_PARTIAL
 0xeddaef	kr-services	kr_services_rt	sub_eddaef	engine/kr-services/src/rt.rs	85	PORTED_PARTIAL
 0xee3a56	kr-services	kr_services_rt	sub_ee3a56	engine/kr-services/src/rt.rs	85	PORTED_PARTIAL
 0xee3b69	kr-services	kr_services_rt	sub_ee3b69	engine/kr-services/src/rt.rs		PORTED_1TO1
-0xee3b77	kr-services	kr_services_rt	sub_ee3b77	engine/kr-services/src/rt.rs		PORTED_PARTIAL
-0xee3cc1	kr-services	kr_services_rt	sub_ee3cc1	engine/kr-services/src/rt.rs		PORTED_PARTIAL
+0xee3b77	kr-services	kr_services_rt	sub_ee3b77	engine/kr-services/src/rt.rs		PORTED_1TO1
+0xee3cc1	kr-services	kr_services_rt	sub_ee3cc1	engine/kr-services/src/rt.rs		PORTED_1TO1
 0xee3e0b	kr-services	kr_services_rt	sub_ee3e0b	engine/kr-services/src/rt.rs	85	PORTED_PARTIAL
 0xee4471	kr-services	kr_services_rt	sub_ee4471	engine/kr-services/src/rt.rs	85	PORTED_PARTIAL
-0xee50af	kr-services	kr_services_native_auth	sub_ee50af	engine/kr-services/src/native_auth.rs	355	PORTED_PARTIAL
+0xee50af	kr-services	kr_services_native_auth	sub_ee50af	engine/kr-services/src/native_auth.rs	355	PORTED_1TO1
 0xeec79e	kr-services	kr_services_shop	sub_eec79e	engine/kr-services/src/shop.rs	454	PORTED_PARTIAL
 0xeeec2c	kr-services	kr_services_shop	sub_eeec2c	engine/kr-services/src/shop.rs	555	PORTED_PARTIAL
 0xeeffcd	kr-services	kr_services_spin_wheels	sub_eeffcd	engine/kr-services/src/spin_wheels.rs	256	PORTED_PARTIAL
 0xef0bfa	kr-services	kr_services_spin_wheels	sub_ef0bfa	engine/kr-services/src/spin_wheels.rs	267	PORTED_PARTIAL
 0xef186f	kr-services	kr_services_shop	sub_ef186f	engine/kr-services/src/shop.rs	532	PORTED_PARTIAL
-0xef20ee	kr-services	kr_services_flow	sub_ef20ee	engine/kr-services/src/flow.rs	36	PORTED_PARTIAL
+0xef20ee	kr-services	kr_services_flow	sub_ef20ee	engine/kr-services/src/flow.rs	36	PORTED_1TO1
 0xef3ce0	kr-services	kr_services_progression	sub_ef3ce0	engine/kr-services/src/progression.rs	260	PORTED_PARTIAL
 0xef3ec2	kr-services	kr_services_progression	sub_ef3ec2	engine/kr-services/src/progression.rs	175	PORTED_PARTIAL
 0xef4ac4	kr-services	kr_services_ftue	sub_ef4ac4	engine/kr-services/src/ftue.rs	313	PORTED_PARTIAL
-0xef4f8a	kr-services	kr_services_ftue	sub_ef4f8a	engine/kr-services/src/ftue.rs		PORTED_PARTIAL
-0xef4fe1	kr-services	kr_services_ftue	sub_ef4fe1	engine/kr-services/src/ftue.rs		PORTED_PARTIAL
+0xef4f8a	kr-services	kr_services_ftue	sub_ef4f8a	engine/kr-services/src/ftue.rs		PORTED_1TO1
+0xef4fe1	kr-services	kr_services_ftue	sub_ef4fe1	engine/kr-services/src/ftue.rs		PORTED_1TO1
 0xef5040	kr-services	kr_services_ftue	sub_ef5040	engine/kr-services/src/ftue.rs	476	PORTED_PARTIAL
 0xef5440	kr-services	kr_services_ftue	sub_ef5440	engine/kr-services/src/ftue.rs		PORTED_PARTIAL
-0xef5674	kr-services	kr_services_ftue	sub_ef5674	engine/kr-services/src/ftue.rs		PORTED_PARTIAL
-0xef56ff	kr-services	kr_services_ftue	sub_ef56ff	engine/kr-services/src/ftue.rs		PORTED_PARTIAL
+0xef5674	kr-services	kr_services_ftue	sub_ef5674	engine/kr-services/src/ftue.rs		PORTED_1TO1
+0xef56ff	kr-services	kr_services_ftue	sub_ef56ff	engine/kr-services/src/ftue.rs		PORTED_1TO1
 0xef571b	kr-services	kr_services_ftue	sub_ef571b	engine/kr-services/src/ftue.rs	374	PORTED_PARTIAL
 0xef585d	kr-services	kr_services_ftue	sub_ef585d	engine/kr-services/src/ftue.rs	456	PORTED_PARTIAL
 0xef79d6	kr-services	kr_services_progression	sub_ef79d6	engine/kr-services/src/progression.rs	226	PORTED_PARTIAL
 0xef7e6c	kr-services	kr_services_rewards	sub_ef7e6c	engine/kr-services/src/rewards.rs	211	PORTED_PARTIAL
 0xef8a5c	kr-services	kr_services_analytics	sub_ef8a5c	engine/kr-services/src/analytics.rs	251	PORTED_PARTIAL
 0xef9256	kr-services	kr_services_missions	sub_ef9256	engine/kr-services/src/missions.rs	106	PORTED_PARTIAL
-0xefa249	kr-services	kr_services_progression	sub_efa249	engine/kr-services/src/progression.rs	147	PORTED_PARTIAL
-0xefa49f	kr-services	kr_services_progression	sub_efa49f	engine/kr-services/src/progression.rs	137	PORTED_PARTIAL
+0xefa249	kr-services	kr_services_progression	sub_efa249	engine/kr-services/src/progression.rs	147	PORTED_1TO1
+0xefa49f	kr-services	kr_services_progression	sub_efa49f	engine/kr-services/src/progression.rs	137	PORTED_1TO1
 0xefb05b	kr-services	kr_services_referral	sub_efb05b	engine/kr-services/src/referral.rs	107	PORTED_PARTIAL
 0xefb7ff	kr-services	kr_services_referral	sub_efb7ff	engine/kr-services/src/referral.rs		PORTED_PARTIAL
 0xefb905	kr-services	kr_services_referral	sub_efb905	engine/kr-services/src/referral.rs		PORTED_PARTIAL
@@ -1573,8 +1573,8 @@ addr	crate	module	fn	source_file	line	status
 0xefd4e4	kr-services	kr_services_referral	sub_efd4e4	engine/kr-services/src/referral.rs	119	PORTED_PARTIAL
 0xefd6f1	kr-services	kr_services_chatbot	sub_efd6f1	engine/kr-services/src/chatbot.rs	90	PORTED_PARTIAL
 0xefe12b	kr-services	kr_services_seasonal	sub_efe12b	engine/kr-services/src/seasonal.rs	324	PORTED_PARTIAL
-0xefe828	kr-services	kr_services_seasonal	sub_efe828	engine/kr-services/src/seasonal.rs		PORTED_PARTIAL
-0xefe888	kr-services	kr_services_seasonal	sub_efe888	engine/kr-services/src/seasonal.rs		PORTED_PARTIAL
+0xefe828	kr-services	kr_services_seasonal	sub_efe828	engine/kr-services/src/seasonal.rs		PORTED_1TO1
+0xefe888	kr-services	kr_services_seasonal	sub_efe888	engine/kr-services/src/seasonal.rs		PORTED_1TO1
 0xefe88d	kr-services	kr_services_seasonal	sub_efe88d	engine/kr-services/src/seasonal.rs	369	PORTED_PARTIAL
 0xf0312c	kr-services	kr_services_notices	sub_f0312c	engine/kr-services/src/notices.rs	28	PORTED_PARTIAL
 0xf05311	kr-services	kr_services_tournament	sub_f05311	engine/kr-services/src/tournament.rs	449	PORTED_PARTIAL
@@ -1582,78 +1582,78 @@ addr	crate	module	fn	source_file	line	status
 0xf06578	kr-services	kr_services_notices	sub_f06578	engine/kr-services/src/notices.rs	28	PORTED_PARTIAL
 0xf07b69	kr-services	kr_services_referral	sub_f07b69	engine/kr-services/src/referral.rs	46	PORTED_PARTIAL
 0xf07e4b	kr-services	kr_services_social	sub_f07e4b	engine/kr-services/src/social.rs	368	PORTED_PARTIAL
-0xf084ca	kr-services	kr_services_shop	sub_f084ca	engine/kr-services/src/shop.rs	1072	PORTED_PARTIAL
+0xf084ca	kr-services	kr_services_shop	sub_f084ca	engine/kr-services/src/shop.rs	1072	PORTED_1TO1
 0xf08735	kr-services	kr_services_ftue	sub_f08735	engine/kr-services/src/ftue.rs	237	PORTED_PARTIAL
-0xf08910	kr-services	kr_services_ftue	sub_f08910	engine/kr-services/src/ftue.rs		PORTED_PARTIAL
+0xf08910	kr-services	kr_services_ftue	sub_f08910	engine/kr-services/src/ftue.rs		PORTED_1TO1
 0xf08915	kr-services	kr_services_ftue	sub_f08915	engine/kr-services/src/ftue.rs	554	PORTED_PARTIAL
-0xf08e68	kr-services	kr_services_ftue	sub_f08e68	engine/kr-services/src/ftue.rs		PORTED_PARTIAL
-0xf08e85	kr-services	kr_services_ftue	sub_f08e85	engine/kr-services/src/ftue.rs		PORTED_PARTIAL
+0xf08e68	kr-services	kr_services_ftue	sub_f08e68	engine/kr-services/src/ftue.rs		PORTED_1TO1
+0xf08e85	kr-services	kr_services_ftue	sub_f08e85	engine/kr-services/src/ftue.rs		PORTED_1TO1
 0xf08ea2	kr-services	kr_services_ftue	sub_f08ea2	engine/kr-services/src/ftue.rs	550	PORTED_PARTIAL
 0xf09313	kr-services	kr_services_ftue	sub_f09313	engine/kr-services/src/ftue.rs	237	PORTED_PARTIAL
 0xf094ee	kr-services	kr_services_ftue	sub_f094ee	engine/kr-services/src/ftue.rs	554	PORTED_PARTIAL
 0xf09a41	kr-services	kr_services_ftue	sub_f09a41	engine/kr-services/src/ftue.rs		PORTED_PARTIAL
 0xf09bef	kr-services	kr_services_ftue	sub_f09bef	engine/kr-services/src/ftue.rs	604	PORTED_PARTIAL
-0xf09e62	kr-services	kr_services_ftue	sub_f09e62	engine/kr-services/src/ftue.rs		PORTED_PARTIAL
+0xf09e62	kr-services	kr_services_ftue	sub_f09e62	engine/kr-services/src/ftue.rs		PORTED_1TO1
 0xf09e67	kr-services	kr_services_ftue	sub_f09e67	engine/kr-services/src/ftue.rs		PORTED_PARTIAL
-0xf09f8d	kr-services	kr_services_ftue	sub_f09f8d	engine/kr-services/src/ftue.rs		PORTED_PARTIAL
-0xf09fc5	kr-services	kr_services_ftue	sub_f09fc5	engine/kr-services/src/ftue.rs		PORTED_PARTIAL
+0xf09f8d	kr-services	kr_services_ftue	sub_f09f8d	engine/kr-services/src/ftue.rs		PORTED_1TO1
+0xf09fc5	kr-services	kr_services_ftue	sub_f09fc5	engine/kr-services/src/ftue.rs		PORTED_1TO1
 0xf0a0cc	kr-services	kr_services_ftue	sub_f0a0cc	engine/kr-services/src/ftue.rs		PORTED_PARTIAL
 0xf0a61a	kr-services	kr_services_ftue	sub_f0a61a	engine/kr-services/src/ftue.rs	554	PORTED_PARTIAL
 0xf0ab31	kr-services	kr_services_ftue	sub_f0ab31	engine/kr-services/src/ftue.rs		PORTED_PARTIAL
 0xf0ac6a	kr-services	kr_services_ftue	sub_f0ac6a	engine/kr-services/src/ftue.rs		PORTED_PARTIAL
 0xf0af9e	kr-services	kr_services_ftue	sub_f0af9e	engine/kr-services/src/ftue.rs		PORTED_PARTIAL
-0xf0b511	kr-services	kr_services_ftue	sub_f0b511	engine/kr-services/src/ftue.rs		PORTED_PARTIAL
-0xf0b520	kr-services	kr_services_ftue	sub_f0b520	engine/kr-services/src/ftue.rs		PORTED_PARTIAL
+0xf0b511	kr-services	kr_services_ftue	sub_f0b511	engine/kr-services/src/ftue.rs		PORTED_1TO1
+0xf0b520	kr-services	kr_services_ftue	sub_f0b520	engine/kr-services/src/ftue.rs		PORTED_1TO1
 0xf0b595	kr-services	kr_services_ftue	sub_f0b595	engine/kr-services/src/ftue.rs	554	PORTED_PARTIAL
 0xf0c392	kr-services	kr_services_notices	sub_f0c392	engine/kr-services/src/notices.rs	72	PORTED_PARTIAL
 0xf0c513	kr-services	kr_services_flow	sub_f0c513	engine/kr-services/src/flow.rs	113	PORTED_PARTIAL
 0xf0cbcb	kr-services	kr_services_notices	sub_f0cbcb	engine/kr-services/src/notices.rs	164	PORTED_PARTIAL
-0xf0d318	kr-services	kr_services_notices	sub_f0d318	engine/kr-services/src/notices.rs		PORTED_PARTIAL
-0xf0d332	kr-services	kr_services_notices	sub_f0d332	engine/kr-services/src/notices.rs		PORTED_PARTIAL
+0xf0d318	kr-services	kr_services_notices	sub_f0d318	engine/kr-services/src/notices.rs		PORTED_1TO1
+0xf0d332	kr-services	kr_services_notices	sub_f0d332	engine/kr-services/src/notices.rs		PORTED_1TO1
 0xf0d337	kr-services	kr_services_notices	sub_f0d337	engine/kr-services/src/notices.rs	197	PORTED_PARTIAL
 0xf0dd3d	kr-services	kr_services_loadout	sub_f0dd3d	engine/kr-services/src/loadout.rs	415	PORTED_PARTIAL
 0xf0e0c4	kr-services	kr_services_loadout	sub_f0e0c4	engine/kr-services/src/loadout.rs		PORTED_1TO1
-0xf0e0de	kr-services	kr_services_loadout	sub_f0e0de	engine/kr-services/src/loadout.rs		PORTED_PARTIAL
+0xf0e0de	kr-services	kr_services_loadout	sub_f0e0de	engine/kr-services/src/loadout.rs		PORTED_1TO1
 0xf0e143	kr-services	kr_services_loadout	sub_f0e143	engine/kr-services/src/loadout.rs		PORTED_PARTIAL
-0xf0e4c3	kr-services	kr_services_loadout	sub_f0e4c3	engine/kr-services/src/loadout.rs		PORTED_PARTIAL
+0xf0e4c3	kr-services	kr_services_loadout	sub_f0e4c3	engine/kr-services/src/loadout.rs		PORTED_1TO1
 0xf0e514	kr-services	kr_services_loadout	sub_f0e514	engine/kr-services/src/loadout.rs	317	PORTED_PARTIAL
 0xf0e879	kr-services	kr_services_referral	sub_f0e879	engine/kr-services/src/referral.rs	144	PORTED_PARTIAL
-0xf0eb63	kr-services	kr_services_referral	sub_f0eb63	engine/kr-services/src/referral.rs		PORTED_PARTIAL
+0xf0eb63	kr-services	kr_services_referral	sub_f0eb63	engine/kr-services/src/referral.rs		PORTED_1TO1
 0xf0eb6b	kr-services	kr_services_referral	sub_f0eb6b	engine/kr-services/src/referral.rs	153	PORTED_PARTIAL
-0xf0f1b9	kr-services	kr_services_referral	sub_f0f1b9	engine/kr-services/src/referral.rs		PORTED_PARTIAL
-0xf0f27b	kr-services	kr_services_referral	sub_f0f27b	engine/kr-services/src/referral.rs		PORTED_PARTIAL
+0xf0f1b9	kr-services	kr_services_referral	sub_f0f1b9	engine/kr-services/src/referral.rs		PORTED_1TO1
+0xf0f27b	kr-services	kr_services_referral	sub_f0f27b	engine/kr-services/src/referral.rs		PORTED_1TO1
 0xf0f280	kr-services	kr_services_referral	sub_f0f280	engine/kr-services/src/referral.rs	168	PORTED_PARTIAL
-0xf0fa58	kr-services	kr_services_referral	sub_f0fa58	engine/kr-services/src/referral.rs		PORTED_PARTIAL
-0xf0fa75	kr-services	kr_services_referral	sub_f0fa75	engine/kr-services/src/referral.rs		PORTED_PARTIAL
+0xf0fa58	kr-services	kr_services_referral	sub_f0fa58	engine/kr-services/src/referral.rs		PORTED_1TO1
+0xf0fa75	kr-services	kr_services_referral	sub_f0fa75	engine/kr-services/src/referral.rs		PORTED_1TO1
 0xf0fa7a	kr-services	kr_services_referral	sub_f0fa7a	engine/kr-services/src/referral.rs	180	PORTED_PARTIAL
 0xf10100	kr-services	kr_services_referral	sub_f10100	engine/kr-services/src/referral.rs	214	PORTED_PARTIAL
 0xf10288	kr-services	kr_services_ftue	sub_f10288	engine/kr-services/src/ftue.rs	554	PORTED_PARTIAL
 0xf10d4e	kr-services	kr_services_ftue	sub_f10d4e	engine/kr-services/src/ftue.rs	554	PORTED_PARTIAL
-0xf1127e	kr-services	kr_services_ftue	sub_f1127e	engine/kr-services/src/ftue.rs		PORTED_PARTIAL
+0xf1127e	kr-services	kr_services_ftue	sub_f1127e	engine/kr-services/src/ftue.rs		PORTED_1TO1
 0xf1129b	kr-services	kr_services_ftue	sub_f1129b	engine/kr-services/src/ftue.rs		PORTED_PARTIAL
 0xf113ff	kr-services	kr_services_ftue	sub_f113ff	engine/kr-services/src/ftue.rs	229	PORTED_PARTIAL
-0xf120dc	kr-services	kr_services_ftue	sub_f120dc	engine/kr-services/src/ftue.rs		PORTED_PARTIAL
+0xf120dc	kr-services	kr_services_ftue	sub_f120dc	engine/kr-services/src/ftue.rs		PORTED_1TO1
 0xf121af	kr-services	kr_services_ftue	sub_f121af	engine/kr-services/src/ftue.rs	554	PORTED_PARTIAL
 0xf126df	kr-services	kr_services_ftue	sub_f126df	engine/kr-services/src/ftue.rs		PORTED_PARTIAL
 0xf12843	kr-services	kr_services_ftue	sub_f12843	engine/kr-services/src/ftue.rs	229	PORTED_PARTIAL
 0xf14233	kr-services	kr_services_shop	sub_f14233	engine/kr-services/src/shop.rs	753	PORTED_PARTIAL
-0xf14503	kr-services	kr_services_shop	sub_f14503	engine/kr-services/src/shop.rs		PORTED_PARTIAL
-0xf1453b	kr-services	kr_services_shop	sub_f1453b	engine/kr-services/src/shop.rs		PORTED_PARTIAL
-0xf14546	kr-services	kr_services_shop	sub_f14546	engine/kr-services/src/shop.rs		PORTED_PARTIAL
+0xf14503	kr-services	kr_services_shop	sub_f14503	engine/kr-services/src/shop.rs		PORTED_1TO1
+0xf1453b	kr-services	kr_services_shop	sub_f1453b	engine/kr-services/src/shop.rs		PORTED_1TO1
+0xf14546	kr-services	kr_services_shop	sub_f14546	engine/kr-services/src/shop.rs		PORTED_1TO1
 0xf1454b	kr-services	kr_services_shop	sub_f1454b	engine/kr-services/src/shop.rs	784	PORTED_PARTIAL
 0xf15639	kr-services	kr_services_shop	sub_f15639	engine/kr-services/src/shop.rs	724	PORTED_PARTIAL
-0xf15b88	kr-services	kr_services_shop	sub_f15b88	engine/kr-services/src/shop.rs		PORTED_PARTIAL
-0xf15ba5	kr-services	kr_services_shop	sub_f15ba5	engine/kr-services/src/shop.rs		PORTED_PARTIAL
+0xf15b88	kr-services	kr_services_shop	sub_f15b88	engine/kr-services/src/shop.rs		PORTED_1TO1
+0xf15ba5	kr-services	kr_services_shop	sub_f15ba5	engine/kr-services/src/shop.rs		PORTED_1TO1
 0xf15baa	kr-services	kr_services_shop	sub_f15baa	engine/kr-services/src/shop.rs	910	PORTED_PARTIAL
-0xf16208	kr-services	kr_services_shop	sub_f16208	engine/kr-services/src/shop.rs		PORTED_PARTIAL
+0xf16208	kr-services	kr_services_shop	sub_f16208	engine/kr-services/src/shop.rs		PORTED_1TO1
 0xf162c2	kr-services	kr_services_shop	sub_f162c2	engine/kr-services/src/shop.rs		PORTED_PARTIAL
-0xf165ed	kr-services	kr_services_shop	sub_f165ed	engine/kr-services/src/shop.rs		PORTED_PARTIAL
-0xf1663d	kr-services	kr_services_shop	sub_f1663d	engine/kr-services/src/shop.rs		PORTED_PARTIAL
+0xf165ed	kr-services	kr_services_shop	sub_f165ed	engine/kr-services/src/shop.rs		PORTED_1TO1
+0xf1663d	kr-services	kr_services_shop	sub_f1663d	engine/kr-services/src/shop.rs		PORTED_1TO1
 0xf1665d	kr-services	kr_services_shop	sub_f1665d	engine/kr-services/src/shop.rs	861	PORTED_PARTIAL
 0xf16aa1	kr-services	kr_services_shop	sub_f16aa1	engine/kr-services/src/shop.rs		PORTED_PARTIAL
-0xf16b3a	kr-services	kr_services_shop	sub_f16b3a	engine/kr-services/src/shop.rs		PORTED_PARTIAL
-0xf16b45	kr-services	kr_services_shop	sub_f16b45	engine/kr-services/src/shop.rs		PORTED_PARTIAL
-0xf16c1b	kr-services	kr_services_shop	sub_f16c1b	engine/kr-services/src/shop.rs		PORTED_PARTIAL
+0xf16b3a	kr-services	kr_services_shop	sub_f16b3a	engine/kr-services/src/shop.rs		PORTED_1TO1
+0xf16b45	kr-services	kr_services_shop	sub_f16b45	engine/kr-services/src/shop.rs		PORTED_1TO1
+0xf16c1b	kr-services	kr_services_shop	sub_f16c1b	engine/kr-services/src/shop.rs		PORTED_1TO1
 0xf16c20	kr-services	kr_services_shop	sub_f16c20	engine/kr-services/src/shop.rs	910	PORTED_PARTIAL
 0xf177c6	kr-services	kr_services_shop	sub_f177c6	engine/kr-services/src/shop.rs	694	PORTED_PARTIAL
 0xf17d23	kr-services	kr_services_shop	sub_f17d23	engine/kr-services/src/shop.rs	804	PORTED_PARTIAL
@@ -1664,10 +1664,10 @@ addr	crate	module	fn	source_file	line	status
 0xf1ffda	kr-services	kr_services_social	sub_f1ffda	engine/kr-services/src/social.rs	240	PORTED_PARTIAL
 0xf204e9	kr-services	kr_services_social	sub_f204e9	engine/kr-services/src/social.rs		PORTED_PARTIAL
 0xf208f3	kr-services	kr_services_social	sub_f208f3	engine/kr-services/src/social.rs	160	PORTED_PARTIAL
-0xf21011	kr-services	kr_services_social	sub_f21011	engine/kr-services/src/social.rs		PORTED_PARTIAL
-0xf2102e	kr-services	kr_services_social	sub_f2102e	engine/kr-services/src/social.rs		PORTED_PARTIAL
-0xf21051	kr-services	kr_services_social	sub_f21051	engine/kr-services/src/social.rs		PORTED_PARTIAL
-0xf2107b	kr-services	kr_services_social	sub_f2107b	engine/kr-services/src/social.rs		PORTED_PARTIAL
+0xf21011	kr-services	kr_services_social	sub_f21011	engine/kr-services/src/social.rs		PORTED_1TO1
+0xf2102e	kr-services	kr_services_social	sub_f2102e	engine/kr-services/src/social.rs		PORTED_1TO1
+0xf21051	kr-services	kr_services_social	sub_f21051	engine/kr-services/src/social.rs		PORTED_1TO1
+0xf2107b	kr-services	kr_services_social	sub_f2107b	engine/kr-services/src/social.rs		PORTED_1TO1
 0xf21099	kr-services	kr_services_social	sub_f21099	engine/kr-services/src/social.rs	462	PORTED_PARTIAL
 0xf21f03	kr-services	kr_services_discord	sub_f21f03	engine/kr-services/src/discord.rs	31	PORTED_PARTIAL
 0xf22b15	kr-services	kr_services_seasonal	sub_f22b15	engine/kr-services/src/seasonal.rs	116	PORTED_PARTIAL
@@ -1694,21 +1694,21 @@ addr	crate	module	fn	source_file	line	status
 0xf36f11	kr-services	kr_services_native_auth	sub_f36f11	engine/kr-services/src/native_auth.rs	474	PORTED_PARTIAL
 0xf377c8	kr-services	kr_services_loadout	sub_f377c8	engine/kr-services/src/loadout.rs	431	PORTED_PARTIAL
 0xf3998c	kr-services	kr_services_native_auth	sub_f3998c	engine/kr-services/src/native_auth.rs	407	PORTED_PARTIAL
-0xf39dac	kr-services	kr_services_native_auth	sub_f39dac	engine/kr-services/src/native_auth.rs	384	PORTED_PARTIAL
+0xf39dac	kr-services	kr_services_native_auth	sub_f39dac	engine/kr-services/src/native_auth.rs	384	PORTED_1TO1
 0xf3a62d	kr-services	kr_services_native_auth	sub_f3a62d	engine/kr-services/src/native_auth.rs	334	PORTED_PARTIAL
-0xf3a93b	kr-services	kr_services_native_auth	sub_f3a93b	engine/kr-services/src/native_auth.rs		PORTED_PARTIAL
-0xf3a94c	kr-services	kr_services_native_auth	sub_f3a94c	engine/kr-services/src/native_auth.rs		PORTED_PARTIAL
-0xf3a980	kr-services	kr_services_native_auth	sub_f3a980	engine/kr-services/src/native_auth.rs		PORTED_PARTIAL
-0xf3a9a5	kr-services	kr_services_native_auth	sub_f3a9a5	engine/kr-services/src/native_auth.rs		PORTED_PARTIAL
-0xf3aa40	kr-services	kr_services_native_auth	sub_f3aa40	engine/kr-services/src/native_auth.rs		PORTED_PARTIAL
+0xf3a93b	kr-services	kr_services_native_auth	sub_f3a93b	engine/kr-services/src/native_auth.rs		PORTED_1TO1
+0xf3a94c	kr-services	kr_services_native_auth	sub_f3a94c	engine/kr-services/src/native_auth.rs		PORTED_1TO1
+0xf3a980	kr-services	kr_services_native_auth	sub_f3a980	engine/kr-services/src/native_auth.rs		PORTED_1TO1
+0xf3a9a5	kr-services	kr_services_native_auth	sub_f3a9a5	engine/kr-services/src/native_auth.rs		PORTED_1TO1
+0xf3aa40	kr-services	kr_services_native_auth	sub_f3aa40	engine/kr-services/src/native_auth.rs		PORTED_1TO1
 0xf3aa77	kr-services	kr_services_native_auth	sub_f3aa77	engine/kr-services/src/native_auth.rs	498	PORTED_PARTIAL
-0xf3ae86	kr-services	kr_services_native_auth	sub_f3ae86	engine/kr-services/src/native_auth.rs		PORTED_PARTIAL
-0xf3af41	kr-services	kr_services_native_auth	sub_f3af41	engine/kr-services/src/native_auth.rs		PORTED_PARTIAL
-0xf3afb0	kr-services	kr_services_native_auth	sub_f3afb0	engine/kr-services/src/native_auth.rs		PORTED_PARTIAL
+0xf3ae86	kr-services	kr_services_native_auth	sub_f3ae86	engine/kr-services/src/native_auth.rs		PORTED_1TO1
+0xf3af41	kr-services	kr_services_native_auth	sub_f3af41	engine/kr-services/src/native_auth.rs		PORTED_1TO1
+0xf3afb0	kr-services	kr_services_native_auth	sub_f3afb0	engine/kr-services/src/native_auth.rs		PORTED_1TO1
 0xf3b054	kr-services	kr_services_native_auth	sub_f3b054	engine/kr-services/src/native_auth.rs	413	PORTED_PARTIAL
-0xf3b5d5	kr-services	kr_services_native_auth	sub_f3b5d5	engine/kr-services/src/native_auth.rs		PORTED_PARTIAL
-0xf3b5fc	kr-services	kr_services_native_auth	sub_f3b5fc	engine/kr-services/src/native_auth.rs		PORTED_PARTIAL
-0xf3b62b	kr-services	kr_services_native_auth	sub_f3b62b	engine/kr-services/src/native_auth.rs		PORTED_PARTIAL
+0xf3b5d5	kr-services	kr_services_native_auth	sub_f3b5d5	engine/kr-services/src/native_auth.rs		PORTED_1TO1
+0xf3b5fc	kr-services	kr_services_native_auth	sub_f3b5fc	engine/kr-services/src/native_auth.rs		PORTED_1TO1
+0xf3b62b	kr-services	kr_services_native_auth	sub_f3b62b	engine/kr-services/src/native_auth.rs		PORTED_1TO1
 0xf3b657	kr-services	kr_services_native_auth	sub_f3b657	engine/kr-services/src/native_auth.rs	510	PORTED_PARTIAL
 0x1000740	kr-sim	kr_sim_game_actions	sub_1000740	engine/kr-sim/src/game/actions.rs		PORTED_PARTIAL
 0x1002680	kr-sim	kr_sim_game_actions	sub_1002680	engine/kr-sim/src/game/actions.rs	1360	PORTED_PARTIAL
@@ -1721,16 +1721,16 @@ addr	crate	module	fn	source_file	line	status
 0x1032ef0	kr-sim	kr_sim_world_manager	sub_1032ef0	engine/kr-sim/src/world/manager.rs	404	PORTED_PARTIAL
 0x1034580	kr-sim	kr_sim_game_client	sub_1034580	engine/kr-sim/src/game/client.rs	568	PORTED_PARTIAL
 0x1034e20	kr-sim	kr_sim_game_client	sub_1034e20	engine/kr-sim/src/game/client.rs		PORTED_PARTIAL
-0x1035430	kr-sim	kr_sim_game_client_upsert_player	sub_1035430	engine/kr-sim/src/game/client.rs	789	PORTED_PARTIAL
+0x1035430	kr-sim	kr_sim_game_client_upsert_player	sub_1035430	engine/kr-sim/src/game/client.rs	789	PORTED_1TO1
 0x1036050	kr-sim	kr_sim_game_player	sub_1036050	engine/kr-sim/src/game/player.rs	1021	PORTED_PARTIAL
 0x1036830	kr-sim	kr_sim_game_objectives	sub_1036830	engine/kr-sim/src/game/objectives.rs	476	PORTED_PARTIAL
 0x1038ce0	kr-sim	kr_sim_game_client	sub_1038ce0	engine/kr-sim/src/game/client.rs	1636	PORTED_PARTIAL
 0x1038f10	kr-sim	kr_sim_game_objectives	sub_1038f10	engine/kr-sim/src/game/objectives.rs	393	PORTED_PARTIAL
-0x103aa40	kr-sim	kr_sim_world_ai	sub_103aa40	engine/kr-sim/src/world/ai.rs	626	PORTED_PARTIAL
+0x103aa40	kr-sim	kr_sim_world_ai	sub_103aa40	engine/kr-sim/src/world/ai.rs	626	PORTED_1TO1
 0x103b530	kr-sim	kr_sim_world_airdrop	sub_103b530	engine/kr-sim/src/world/airdrop.rs	134	PORTED_PARTIAL
 0x103ebf0	kr-sim	kr_sim_game_objectives	sub_103ebf0	engine/kr-sim/src/game/objectives.rs	543	PORTED_PARTIAL
 0x103f160	kr-sim	kr_sim_world_manager	sub_103f160	engine/kr-sim/src/world/manager.rs	404	PORTED_PARTIAL
-0x10416b0	kr-sim	kr_sim_game_player_reset_ammo	sub_10416b0	engine/kr-sim/src/game/player.rs	968	PORTED_PARTIAL
+0x10416b0	kr-sim	kr_sim_game_player_reset_ammo	sub_10416b0	engine/kr-sim/src/game/player.rs	968	PORTED_1TO1
 0x10474d0	kr-sim	kr_sim_game_client	sub_10474d0	engine/kr-sim/src/game/client.rs	613	PORTED_PARTIAL
 0x10566d0	kr-sim	kr_sim_game_objectives	sub_10566d0	engine/kr-sim/src/game/objectives.rs	393	PORTED_PARTIAL
 0x105f5d0	kr-sim	kr_sim_script_client	sub_105f5d0	engine/kr-sim/src/script_client.rs	165	PORTED_PARTIAL
@@ -1739,69 +1739,69 @@ addr	crate	module	fn	source_file	line	status
 0x10996f0	kr-sim	kr_sim_world_grid	sub_10996f0	engine/kr-sim/src/world/grid.rs	217	PORTED_PARTIAL
 0x1099e90	kr-sim	kr_sim_game_world_adapter	sub_1099e90	engine/kr-sim/src/game/world_adapter.rs	235	PORTED_PARTIAL
 0x109a2e0	kr-sim	kr_sim_world_manager	sub_109a2e0	engine/kr-sim/src/world/manager.rs	404	PORTED_PARTIAL
-0x109aec0	kr-sim	kr_sim_world_mod	sub_109aec0	engine/kr-sim/src/world/mod.rs	388	PORTED_PARTIAL
+0x109aec0	kr-sim	kr_sim_world_mod	sub_109aec0	engine/kr-sim/src/world/mod.rs	388	PORTED_1TO1
 0x109af30	kr-sim	kr_sim_world_mod	sub_109af30	engine/kr-sim/src/world/mod.rs	371	PORTED_PARTIAL
 0x109b320	kr-sim	kr_sim_game_world_adapter	sub_109b320	engine/kr-sim/src/game/world_adapter.rs	245	PORTED_PARTIAL
 0x109b870	kr-sim	kr_sim_world_manager	sub_109b870	engine/kr-sim/src/world/manager.rs	404	PORTED_PARTIAL
 0x109bc60	kr-sim	kr_sim_world_manager	sub_109bc60	engine/kr-sim/src/world/manager.rs	404	PORTED_PARTIAL
 0x109bf40	kr-sim	kr_sim_world_manager	sub_109bf40	engine/kr-sim/src/world/manager.rs		PORTED_PARTIAL
 0x109c140	kr-sim	kr_sim_world_manager	sub_109c140	engine/kr-sim/src/world/manager.rs		PORTED_PARTIAL
-0x109c310	kr-sim	kr_sim_world_manager	sub_109c310	engine/kr-sim/src/world/manager.rs		PORTED_PARTIAL
-0x109c320	kr-sim	kr_sim_world_manager	sub_109c320	engine/kr-sim/src/world/manager.rs		PORTED_PARTIAL
-0x109c450	kr-sim	kr_sim_world_manager	sub_109c450	engine/kr-sim/src/world/manager.rs		PORTED_PARTIAL
+0x109c310	kr-sim	kr_sim_world_manager	sub_109c310	engine/kr-sim/src/world/manager.rs		PORTED_1TO1
+0x109c320	kr-sim	kr_sim_world_manager	sub_109c320	engine/kr-sim/src/world/manager.rs		PORTED_1TO1
+0x109c450	kr-sim	kr_sim_world_manager	sub_109c450	engine/kr-sim/src/world/manager.rs		PORTED_1TO1
 0x109c5a0	kr-sim	kr_sim_world_manager	sub_109c5a0	engine/kr-sim/src/world/manager.rs	2857	PORTED_PARTIAL
 0xf60ac0	kr-sim	kr_sim_world_render_desc	sub_f60ac0	engine/kr-sim/src/world/render_desc.rs	420	PORTED_PARTIAL
-0xf631b0	kr-sim	kr_sim_world_render_desc	sub_f631b0	engine/kr-sim/src/world/render_desc.rs		PORTED_PARTIAL
-0xf63700	kr-sim	kr_sim_world_render_desc	sub_f63700	engine/kr-sim/src/world/render_desc.rs	393	PORTED_PARTIAL
+0xf631b0	kr-sim	kr_sim_world_render_desc	sub_f631b0	engine/kr-sim/src/world/render_desc.rs		PORTED_1TO1
+0xf63700	kr-sim	kr_sim_world_render_desc	sub_f63700	engine/kr-sim/src/world/render_desc.rs	393	PORTED_1TO1
 0xf65920	kr-sim	kr_sim_world_manager	sub_f65920	engine/kr-sim/src/world/manager.rs	289	PORTED_PARTIAL
 0xf75d50	kr-sim	kr_sim_world_terrain	sub_f75d50	engine/kr-sim/src/world/terrain.rs	493	PORTED_PARTIAL
 0xf7a820	kr-sim	kr_sim_world_manager	sub_f7a820	engine/kr-sim/src/world/manager.rs	2751	PORTED_PARTIAL
-0xf7b350	kr-sim	kr_sim_world_manager	sub_f7b350	engine/kr-sim/src/world/manager.rs		PORTED_PARTIAL
+0xf7b350	kr-sim	kr_sim_world_manager	sub_f7b350	engine/kr-sim/src/world/manager.rs		PORTED_1TO1
 0xf7b5a0	kr-sim	kr_sim_world_manager	sub_f7b5a0	engine/kr-sim/src/world/manager.rs	2032	UNMAPPED
-0xf95c70	kr-sim	kr_sim_world_jsv	sub_f95c70	engine/kr-sim/src/world/jsv.rs	137	PORTED_PARTIAL
-0xf9a0f0	kr-sim	kr_sim_world_manager	sub_f9a0f0	engine/kr-sim/src/world/manager.rs	779	PORTED_PARTIAL
+0xf95c70	kr-sim	kr_sim_world_jsv	sub_f95c70	engine/kr-sim/src/world/jsv.rs	137	PORTED_1TO1
+0xf9a0f0	kr-sim	kr_sim_world_manager	sub_f9a0f0	engine/kr-sim/src/world/manager.rs	779	PORTED_1TO1
 0xf9aea0	kr-sim	kr_sim_world_manager	sub_f9aea0	engine/kr-sim/src/world/manager.rs		PORTED_PARTIAL
-0xf9af30	kr-sim	kr_sim_world_manager	sub_f9af30	engine/kr-sim/src/world/manager.rs	852	PORTED_PARTIAL
+0xf9af30	kr-sim	kr_sim_world_manager	sub_f9af30	engine/kr-sim/src/world/manager.rs	852	PORTED_1TO1
 0xf9b760	kr-sim	kr_sim_world_manager	sub_f9b760	engine/kr-sim/src/world/manager.rs		PORTED_PARTIAL
-0xf9bb80	kr-sim	kr_sim_world_manager	sub_f9bb80	engine/kr-sim/src/world/manager.rs	1410	PORTED_PARTIAL
+0xf9bb80	kr-sim	kr_sim_world_manager	sub_f9bb80	engine/kr-sim/src/world/manager.rs	1410	PORTED_1TO1
 0xf9c130	kr-sim	kr_sim_world_manager	sub_f9c130	engine/kr-sim/src/world/manager.rs	1203	PORTED_PARTIAL
 0xfa0e10	kr-sim	kr_sim_world_manager	sub_fa0e10	engine/kr-sim/src/world/manager.rs	2142	PORTED_PARTIAL
-0xfa2de0	kr-sim	kr_sim_world_jsv	sub_fa2de0	engine/kr-sim/src/world/jsv.rs	137	PORTED_PARTIAL
+0xfa2de0	kr-sim	kr_sim_world_jsv	sub_fa2de0	engine/kr-sim/src/world/jsv.rs	137	PORTED_1TO1
 0xfa32a0	kr-sim	kr_sim_world_manager	sub_fa32a0	engine/kr-sim/src/world/manager.rs	2307	PORTED_PARTIAL
 0xfacee0	kr-sim	kr_sim_world_manager	sub_facee0	engine/kr-sim/src/world/manager.rs	1281	PORTED_PARTIAL
-0xfae3d0	kr-sim	kr_sim_world_manager	sub_fae3d0	engine/kr-sim/src/world/manager.rs		PORTED_PARTIAL
+0xfae3d0	kr-sim	kr_sim_world_manager	sub_fae3d0	engine/kr-sim/src/world/manager.rs		PORTED_1TO1
 0xfae460	kr-sim	kr_sim_world_manager	sub_fae460	engine/kr-sim/src/world/manager.rs		PORTED_PARTIAL
 0xfaf460	kr-sim	kr_sim_world_manager	sub_faf460	engine/kr-sim/src/world/manager.rs	1353	PORTED_PARTIAL
 0xfafbd0	kr-sim	kr_sim_world_manager	sub_fafbd0	engine/kr-sim/src/world/manager.rs	1908	PORTED_PARTIAL
 0xfb28c0	kr-sim	kr_sim_world_manager	sub_fb28c0	engine/kr-sim/src/world/manager.rs	916	PORTED_PARTIAL
-0xfb3570	kr-sim	kr_sim_world_manager	sub_fb3570	engine/kr-sim/src/world/manager.rs		PORTED_PARTIAL
+0xfb3570	kr-sim	kr_sim_world_manager	sub_fb3570	engine/kr-sim/src/world/manager.rs		PORTED_1TO1
 0xfb39d0	kr-sim	kr_sim_world_manager	sub_fb39d0	engine/kr-sim/src/world/manager.rs	624	PORTED_PARTIAL
 0xfb7700	kr-sim	kr_sim_world_triggers	sub_fb7700	engine/kr-sim/src/world/triggers.rs	452	PORTED_PARTIAL
 0xfc3c70	kr-sim	kr_sim_world_simplex	sub_fc3c70	engine/kr-sim/src/world/simplex.rs	94	PORTED_PARTIAL
 0xfc4070	kr-sim	kr_sim_world_terrain	sub_fc4070	engine/kr-sim/src/world/terrain.rs	426	PORTED_PARTIAL
 0xfc4950	kr-sim	kr_sim_world_terrain	sub_fc4950	engine/kr-sim/src/world/terrain.rs		PORTED_PARTIAL
 0xfc4cd0	kr-sim	kr_sim_world_terrain	sub_fc4cd0	engine/kr-sim/src/world/terrain.rs	545	PORTED_PARTIAL
-0xfc51b0	kr-sim	kr_sim_world_simplex	sub_fc51b0	engine/kr-sim/src/world/simplex.rs	153	PORTED_PARTIAL
-0xfc7e70	kr-sim	kr_sim_game_ents	sub_fc7e70	engine/kr-sim/src/game/ents.rs	117	PORTED_PARTIAL
+0xfc51b0	kr-sim	kr_sim_world_simplex	sub_fc51b0	engine/kr-sim/src/world/simplex.rs	153	PORTED_1TO1
+0xfc7e70	kr-sim	kr_sim_game_ents	sub_fc7e70	engine/kr-sim/src/game/ents.rs	117	PORTED_1TO1
 0xfc80d0	kr-sim	kr_sim_game_ents	sub_fc80d0	engine/kr-sim/src/game/ents.rs		PORTED_PARTIAL
-0xfc8460	kr-sim	kr_sim_game_ents	sub_fc8460	engine/kr-sim/src/game/ents.rs		PORTED_PARTIAL
-0xfc89f0	kr-sim	kr_sim_game_ents	sub_fc89f0	engine/kr-sim/src/game/ents.rs		PORTED_PARTIAL
-0xfc8bb0	kr-sim	kr_sim_game_ents	sub_fc8bb0	engine/kr-sim/src/game/ents.rs		PORTED_PARTIAL
+0xfc8460	kr-sim	kr_sim_game_ents	sub_fc8460	engine/kr-sim/src/game/ents.rs		PORTED_1TO1
+0xfc89f0	kr-sim	kr_sim_game_ents	sub_fc89f0	engine/kr-sim/src/game/ents.rs		PORTED_1TO1
+0xfc8bb0	kr-sim	kr_sim_game_ents	sub_fc8bb0	engine/kr-sim/src/game/ents.rs		PORTED_1TO1
 0xfc8c80	kr-sim	kr_sim_game_ents	sub_fc8c80	engine/kr-sim/src/game/ents.rs		PORTED_PARTIAL
-0xfc95c0	kr-sim	kr_sim_game_ents	sub_fc95c0	engine/kr-sim/src/game/ents.rs	548	PORTED_PARTIAL
-0xfc9960	kr-sim	kr_sim_game_ents	sub_fc9960	engine/kr-sim/src/game/ents.rs		PORTED_PARTIAL
-0xfc9f90	kr-sim	kr_sim_game_ents	sub_fc9f90	engine/kr-sim/src/game/ents.rs		PORTED_PARTIAL
+0xfc95c0	kr-sim	kr_sim_game_ents	sub_fc95c0	engine/kr-sim/src/game/ents.rs	548	PORTED_1TO1
+0xfc9960	kr-sim	kr_sim_game_ents	sub_fc9960	engine/kr-sim/src/game/ents.rs		PORTED_1TO1
+0xfc9f90	kr-sim	kr_sim_game_ents	sub_fc9f90	engine/kr-sim/src/game/ents.rs		PORTED_1TO1
 0xfca120	kr-sim	kr_sim_game_ents	sub_fca120	engine/kr-sim/src/game/ents.rs		PORTED_PARTIAL
-0xfcafc0	kr-sim	kr_sim_game_ents	sub_fcafc0	engine/kr-sim/src/game/ents.rs		PORTED_PARTIAL
+0xfcafc0	kr-sim	kr_sim_game_ents	sub_fcafc0	engine/kr-sim/src/game/ents.rs		PORTED_1TO1
 0xfcb020	kr-sim	kr_sim_game_ents	sub_fcb020	engine/kr-sim/src/game/ents.rs	268	PORTED_PARTIAL
 0xfce1c0	kr-sim	kr_sim_game_ents	sub_fce1c0	engine/kr-sim/src/game/ents.rs	519	PORTED_PARTIAL
 0xfd60f0	kr-sim	kr_sim_game_world	sub_fd60f0	engine/kr-sim/src/game/world.rs	237	PORTED_PARTIAL
 0xfd7110	kr-sim	kr_sim_game_data	sub_fd7110	engine/kr-sim/src/game/data.rs	110	PORTED_PARTIAL
 0xfdf910	kr-sim	kr_sim_game_client	sub_fdf910	engine/kr-sim/src/game/client.rs	2218	PORTED_PARTIAL
 0xfe3030	kr-sim	kr_sim_game_procinputs	sub_fe3030	engine/kr-sim/src/game/procinputs.rs	520	PORTED_PARTIAL
-0xff6c60	kr-sim	kr_sim_procinputs_jump	sub_ff6c60			MISSING
-0xff7ef0	kr-sim	kr_sim_procinputs_slide	sub_ff7ef0			MISSING
-0xff8e80	kr-sim	kr_sim_procinputs_collision	sub_ff8e80			MISSING
+0xff6c60	kr-sim	kr_sim_procinputs_jump	sub_ff6c60			PORTED_PARTIAL
+0xff7ef0	kr-sim	kr_sim_procinputs_slide	sub_ff7ef0			PORTED_PARTIAL
+0xff8e80	kr-sim	kr_sim_procinputs_collision	sub_ff8e80			PORTED_PARTIAL
 0xffa110	kr-sim	kr_sim_game_cpx	sub_ffa110	engine/kr-sim/src/game/cpx.rs	104	PORTED_PARTIAL
 0xffc420	kr-sim	kr_sim_game_actions	sub_ffc420	engine/kr-sim/src/game/actions.rs	946	PORTED_PARTIAL
 0xffce00	kr-sim	kr_sim_game_actions	sub_ffce00	engine/kr-sim/src/game/actions.rs		PORTED_PARTIAL
@@ -2749,9 +2749,9 @@ addr	crate	module	fn	source_file	line	status
 0x1332580	kr-uijs	kr_uijs_blob	sub_1332580	engine/kr-uijs/src/blob.rs	13	PORTED_PARTIAL
 0x1333a90	kr-uijs	kr_uijs_game	sub_1333a90	engine/kr-uijs/src/game.rs	175	PORTED_PARTIAL
 0x13369f0	kr-uijs	kr_uijs_dom	sub_13369f0	engine/kr-uijs/src/dom.rs	82	PORTED_PARTIAL
-0x1336b80	kr-uijs	kr_uijs_dom	sub_1336b80	engine/kr-uijs/src/dom.rs		PORTED_PARTIAL
-0x1336be0	kr-uijs	kr_uijs_dom	sub_1336be0	engine/kr-uijs/src/dom.rs		PORTED_PARTIAL
-0x1336c50	kr-uijs	kr_uijs_dom	sub_1336c50	engine/kr-uijs/src/dom.rs		PORTED_PARTIAL
+0x1336b80	kr-uijs	kr_uijs_dom	sub_1336b80	engine/kr-uijs/src/dom.rs		PORTED_1TO1
+0x1336be0	kr-uijs	kr_uijs_dom	sub_1336be0	engine/kr-uijs/src/dom.rs		PORTED_1TO1
+0x1336c50	kr-uijs	kr_uijs_dom	sub_1336c50	engine/kr-uijs/src/dom.rs		PORTED_1TO1
 0x1336ca0	kr-uijs	kr_uijs_dom	sub_1336ca0	engine/kr-uijs/src/dom.rs		PORTED_PARTIAL
 0x1336e80	kr-uijs	kr_uijs_dom	sub_1336e80	engine/kr-uijs/src/dom.rs	25	PORTED_PARTIAL
 0x1338d40	kr-uijs	kr_uijs_bundle	sub_1338d40	engine/kr-uijs/src/bundle.rs	47	PORTED_PARTIAL
@@ -2760,20 +2760,20 @@ addr	crate	module	fn	source_file	line	status
 0x1340ad0	kr-uijs	kr_uijs_dom	sub_1340ad0	engine/kr-uijs/src/dom.rs	538	PORTED_PARTIAL
 0x1347700	kr-uijs	kr_uijs_dom	sub_1347700	engine/kr-uijs/src/dom.rs	426	PORTED_PARTIAL
 0x13479c0	kr-uijs	kr_uijs_lib	sub_13479c0	engine/kr-uijs/src/lib.rs	167	PORTED_PARTIAL
-0x13485b0	kr-uijs	kr_uijs_lib	sub_13485b0	engine/kr-uijs/src/lib.rs		PORTED_PARTIAL
-0x1348a58	kr-uijs	kr_uijs_lib	sub_1348a58	engine/kr-uijs/src/lib.rs		PORTED_PARTIAL
+0x13485b0	kr-uijs	kr_uijs_lib	sub_13485b0	engine/kr-uijs/src/lib.rs		PORTED_1TO1
+0x1348a58	kr-uijs	kr_uijs_lib	sub_1348a58	engine/kr-uijs/src/lib.rs		PORTED_1TO1
 0x1348a60	kr-uijs	kr_uijs_lib	sub_1348a60	engine/kr-uijs/src/lib.rs	167	PORTED_PARTIAL
-0x1348da0	kr-uijs	kr_uijs_lib	sub_1348da0	engine/kr-uijs/src/lib.rs		PORTED_PARTIAL
-0x1348e70	kr-uijs	kr_uijs_lib	sub_1348e70	engine/kr-uijs/src/lib.rs		PORTED_PARTIAL
+0x1348da0	kr-uijs	kr_uijs_lib	sub_1348da0	engine/kr-uijs/src/lib.rs		PORTED_1TO1
+0x1348e70	kr-uijs	kr_uijs_lib	sub_1348e70	engine/kr-uijs/src/lib.rs		PORTED_1TO1
 0x1348ea0	kr-uijs	kr_uijs_lib	sub_1348ea0	engine/kr-uijs/src/lib.rs	167	PORTED_PARTIAL
-0x13490c0	kr-uijs	kr_uijs_lib	sub_13490c0	engine/kr-uijs/src/lib.rs		PORTED_PARTIAL
+0x13490c0	kr-uijs	kr_uijs_lib	sub_13490c0	engine/kr-uijs/src/lib.rs		PORTED_1TO1
 0x1349190	kr-uijs	kr_uijs_lib	sub_1349190	engine/kr-uijs/src/lib.rs		UNMAPPED
-0x13491a0	kr-uijs	kr_uijs_lib	sub_13491a0	engine/kr-uijs/src/lib.rs		PORTED_PARTIAL
+0x13491a0	kr-uijs	kr_uijs_lib	sub_13491a0	engine/kr-uijs/src/lib.rs		PORTED_1TO1
 0x13491d0	kr-uijs	kr_uijs_lib	sub_13491d0	engine/kr-uijs/src/lib.rs	167	PORTED_PARTIAL
-0x13496e0	kr-uijs	kr_uijs_lib	sub_13496e0	engine/kr-uijs/src/lib.rs		PORTED_PARTIAL
-0x1349710	kr-uijs	kr_uijs_lib	sub_1349710	engine/kr-uijs/src/lib.rs		PORTED_PARTIAL
+0x13496e0	kr-uijs	kr_uijs_lib	sub_13496e0	engine/kr-uijs/src/lib.rs		PORTED_1TO1
+0x1349710	kr-uijs	kr_uijs_lib	sub_1349710	engine/kr-uijs/src/lib.rs		PORTED_1TO1
 0x1349760	kr-uijs	kr_uijs_lib	sub_1349760	engine/kr-uijs/src/lib.rs	124	PORTED_PARTIAL
-0x134bdb0	kr-uijs	kr_uijs_lib	sub_134bdb0	engine/kr-uijs/src/lib.rs		PORTED_PARTIAL
+0x134bdb0	kr-uijs	kr_uijs_lib	sub_134bdb0	engine/kr-uijs/src/lib.rs		PORTED_1TO1
 0x134bf00	kr-uijs	kr_uijs_lib	sub_134bf00	engine/kr-uijs/src/lib.rs	175	PORTED_PARTIAL
 0x134d260	kr-uijs	kr_uijs_lib	sub_134d260	engine/kr-uijs/src/lib.rs	541	PORTED_PARTIAL
 0x134f2f0	kr-uijs	kr_uijs_lib	sub_134f2f0	engine/kr-uijs/src/lib.rs	525	PORTED_PARTIAL
@@ -2781,24 +2781,24 @@ addr	crate	module	fn	source_file	line	status
 0x1351f20	kr-uijs	kr_uijs_lib	sub_1351f20	engine/kr-uijs/src/lib.rs		PORTED_PARTIAL
 0x1352180	kr-uijs	kr_uijs_lib	sub_1352180	engine/kr-uijs/src/lib.rs	90	PORTED_PARTIAL
 0x135d150	kr-uijs	kr_uijs_blob	sub_135d150	engine/kr-uijs/src/blob.rs	46	PORTED_PARTIAL
-0x135d460	kr-uijs	kr_uijs_blob	sub_135d460	engine/kr-uijs/src/blob.rs		PORTED_PARTIAL
+0x135d460	kr-uijs	kr_uijs_blob	sub_135d460	engine/kr-uijs/src/blob.rs		PORTED_1TO1
 0x135d490	kr-uijs	kr_uijs_blob	sub_135d490	engine/kr-uijs/src/blob.rs	33	PORTED_PARTIAL
 0x135e120	kr-uijs	kr_uijs_canvas2d	sub_135e120	engine/kr-uijs/src/canvas2d.rs	206	PORTED_PARTIAL
 0x1367cd0	kr-uijs	kr_uijs_dom	sub_1367cd0	engine/kr-uijs/src/dom.rs	1458	PORTED_PARTIAL
-0x13687a0	kr-uijs	kr_uijs_dom	sub_13687a0	engine/kr-uijs/src/dom.rs		PORTED_PARTIAL
+0x13687a0	kr-uijs	kr_uijs_dom	sub_13687a0	engine/kr-uijs/src/dom.rs		PORTED_1TO1
 0x1368c70	kr-uijs	kr_uijs_dom	sub_1368c70	engine/kr-uijs/src/dom.rs		PORTED_PARTIAL
-0x1368d40	kr-uijs	kr_uijs_dom	sub_1368d40	engine/kr-uijs/src/dom.rs		PORTED_PARTIAL
+0x1368d40	kr-uijs	kr_uijs_dom	sub_1368d40	engine/kr-uijs/src/dom.rs		PORTED_1TO1
 0x1369178	kr-uijs	kr_uijs_dom	sub_1369178	engine/kr-uijs/src/dom.rs		THUNK
 0x1369180	kr-uijs	kr_uijs_dom	sub_1369180	engine/kr-uijs/src/dom.rs	1452	PORTED_PARTIAL
-0x1369750	kr-uijs	kr_uijs_dom	sub_1369750	engine/kr-uijs/src/dom.rs		PORTED_PARTIAL
+0x1369750	kr-uijs	kr_uijs_dom	sub_1369750	engine/kr-uijs/src/dom.rs		PORTED_1TO1
 0x1369760	kr-uijs	kr_uijs_dom	sub_1369760	engine/kr-uijs/src/dom.rs	1442	PORTED_PARTIAL
 0x136b280	kr-uijs	kr_uijs_dom	sub_136b280	engine/kr-uijs/src/dom.rs	1434	PORTED_PARTIAL
-0x136b9d0	kr-uijs	kr_uijs_dom	sub_136b9d0	engine/kr-uijs/src/dom.rs		PORTED_PARTIAL
-0x136c830	kr-uijs	kr_uijs_dom	sub_136c830	engine/kr-uijs/src/dom.rs		PORTED_PARTIAL
+0x136b9d0	kr-uijs	kr_uijs_dom	sub_136b9d0	engine/kr-uijs/src/dom.rs		PORTED_1TO1
+0x136c830	kr-uijs	kr_uijs_dom	sub_136c830	engine/kr-uijs/src/dom.rs		PORTED_1TO1
 0x136c840	kr-uijs	kr_uijs_dom	sub_136c840	engine/kr-uijs/src/dom.rs		PORTED_PARTIAL
-0x136c990	kr-uijs	kr_uijs_dom	sub_136c990	engine/kr-uijs/src/dom.rs		PORTED_PARTIAL
+0x136c990	kr-uijs	kr_uijs_dom	sub_136c990	engine/kr-uijs/src/dom.rs		PORTED_1TO1
 0x136c9a0	kr-uijs	kr_uijs_dom	sub_136c9a0	engine/kr-uijs/src/dom.rs	1428	PORTED_PARTIAL
-0x136cd50	kr-uijs	kr_uijs_dom	sub_136cd50	engine/kr-uijs/src/dom.rs		PORTED_PARTIAL
+0x136cd50	kr-uijs	kr_uijs_dom	sub_136cd50	engine/kr-uijs/src/dom.rs		PORTED_1TO1
 0x136cd60	kr-uijs	kr_uijs_dom	sub_136cd60	engine/kr-uijs/src/dom.rs	115	PORTED_PARTIAL
 0x136cea8	kr-uijs	kr_uijs_dom	sub_136cea8	engine/kr-uijs/src/dom.rs		THUNK
 0x136ceb0	kr-uijs	kr_uijs_dom	sub_136ceb0	engine/kr-uijs/src/dom.rs	115	PORTED_PARTIAL
@@ -2806,18 +2806,18 @@ addr	crate	module	fn	source_file	line	status
 0x136d000	kr-uijs	kr_uijs_dom	sub_136d000	engine/kr-uijs/src/dom.rs	115	PORTED_PARTIAL
 0x136d148	kr-uijs	kr_uijs_dom	sub_136d148	engine/kr-uijs/src/dom.rs		THUNK
 0x136d150	kr-uijs	kr_uijs_dom	sub_136d150	engine/kr-uijs/src/dom.rs	115	PORTED_PARTIAL
-0x136d270	kr-uijs	kr_uijs_dom	sub_136d270	engine/kr-uijs/src/dom.rs		PORTED_PARTIAL
+0x136d270	kr-uijs	kr_uijs_dom	sub_136d270	engine/kr-uijs/src/dom.rs		PORTED_1TO1
 0x136d280	kr-uijs	kr_uijs_dom	sub_136d280	engine/kr-uijs/src/dom.rs	115	PORTED_PARTIAL
-0x136d3a0	kr-uijs	kr_uijs_dom	sub_136d3a0	engine/kr-uijs/src/dom.rs		PORTED_PARTIAL
-0x136d3b0	kr-uijs	kr_uijs_dom	sub_136d3b0	engine/kr-uijs/src/dom.rs		PORTED_PARTIAL
-0x136d550	kr-uijs	kr_uijs_dom	sub_136d550	engine/kr-uijs/src/dom.rs		PORTED_PARTIAL
-0x136d730	kr-uijs	kr_uijs_dom	sub_136d730	engine/kr-uijs/src/dom.rs		PORTED_PARTIAL
+0x136d3a0	kr-uijs	kr_uijs_dom	sub_136d3a0	engine/kr-uijs/src/dom.rs		PORTED_1TO1
+0x136d3b0	kr-uijs	kr_uijs_dom	sub_136d3b0	engine/kr-uijs/src/dom.rs		PORTED_1TO1
+0x136d550	kr-uijs	kr_uijs_dom	sub_136d550	engine/kr-uijs/src/dom.rs		PORTED_1TO1
+0x136d730	kr-uijs	kr_uijs_dom	sub_136d730	engine/kr-uijs/src/dom.rs		PORTED_1TO1
 0x136d740	kr-uijs	kr_uijs_dom	sub_136d740	engine/kr-uijs/src/dom.rs	115	PORTED_PARTIAL
 0x137b050	kr-uijs	kr_uijs_dom	sub_137b050	engine/kr-uijs/src/dom.rs	209	PORTED_PARTIAL
 0x137e970	kr-uijs	kr_uijs_dom	sub_137e970	engine/kr-uijs/src/dom.rs	992	PORTED_PARTIAL
 0x137f4f8	kr-uijs	kr_uijs_dom	sub_137f4f8	engine/kr-uijs/src/dom.rs		THUNK
 0x137f500	kr-uijs	kr_uijs_dom	sub_137f500	engine/kr-uijs/src/dom.rs	981	PORTED_PARTIAL
-0x137f8a0	kr-uijs	kr_uijs_dom	sub_137f8a0	engine/kr-uijs/src/dom.rs		PORTED_PARTIAL
+0x137f8a0	kr-uijs	kr_uijs_dom	sub_137f8a0	engine/kr-uijs/src/dom.rs		PORTED_1TO1
 0x137f8b0	kr-uijs	kr_uijs_dom	sub_137f8b0	engine/kr-uijs/src/dom.rs	968	PORTED_PARTIAL
 0x137fe78	kr-uijs	kr_uijs_dom	sub_137fe78	engine/kr-uijs/src/dom.rs		PORTED_PARTIAL
 0x137fe80	kr-uijs	kr_uijs_dom	sub_137fe80	engine/kr-uijs/src/dom.rs	66	PORTED_PARTIAL
@@ -2825,17 +2825,17 @@ addr	crate	module	fn	source_file	line	status
 0x13836a0	kr-uijs	kr_uijs_dom	sub_13836a0	engine/kr-uijs/src/dom.rs	845	PORTED_PARTIAL
 0x1383ab0	kr-uijs	kr_uijs_dom	sub_1383ab0	engine/kr-uijs/src/dom.rs		PORTED_PARTIAL
 0x1383de0	kr-uijs	kr_uijs_dom	sub_1383de0	engine/kr-uijs/src/dom.rs		PORTED_PARTIAL
-0x1383f48	kr-uijs	kr_uijs_dom	sub_1383f48	engine/kr-uijs/src/dom.rs		PORTED_PARTIAL
+0x1383f48	kr-uijs	kr_uijs_dom	sub_1383f48	engine/kr-uijs/src/dom.rs		PORTED_1TO1
 0x1383f50	kr-uijs	kr_uijs_dom	sub_1383f50	engine/kr-uijs/src/dom.rs	837	PORTED_PARTIAL
 0x13853d0	kr-uijs	kr_uijs_dom	sub_13853d0	engine/kr-uijs/src/dom.rs	765	PORTED_PARTIAL
-0x1386a40	kr-uijs	kr_uijs_dom	sub_1386a40	engine/kr-uijs/src/dom.rs		PORTED_PARTIAL
+0x1386a40	kr-uijs	kr_uijs_dom	sub_1386a40	engine/kr-uijs/src/dom.rs		PORTED_1TO1
 0x1386f08	kr-uijs	kr_uijs_dom	sub_1386f08	engine/kr-uijs/src/dom.rs		THUNK
 0x1386f10	kr-uijs	kr_uijs_dom	sub_1386f10	engine/kr-uijs/src/dom.rs	756	PORTED_PARTIAL
 0x1387390	kr-uijs	kr_uijs_dom	sub_1387390	engine/kr-uijs/src/dom.rs		PORTED_PARTIAL
-0x1387400	kr-uijs	kr_uijs_dom	sub_1387400	engine/kr-uijs/src/dom.rs		PORTED_PARTIAL
+0x1387400	kr-uijs	kr_uijs_dom	sub_1387400	engine/kr-uijs/src/dom.rs		PORTED_1TO1
 0x1387410	kr-uijs	kr_uijs_dom	sub_1387410	engine/kr-uijs/src/dom.rs	747	PORTED_PARTIAL
-0x1387f50	kr-uijs	kr_uijs_dom	sub_1387f50	engine/kr-uijs/src/dom.rs		PORTED_PARTIAL
-0x1388298	kr-uijs	kr_uijs_dom	sub_1388298	engine/kr-uijs/src/dom.rs		PORTED_PARTIAL
+0x1387f50	kr-uijs	kr_uijs_dom	sub_1387f50	engine/kr-uijs/src/dom.rs		PORTED_1TO1
+0x1388298	kr-uijs	kr_uijs_dom	sub_1388298	engine/kr-uijs/src/dom.rs		PORTED_1TO1
 0x13882a0	kr-uijs	kr_uijs_dom	sub_13882a0	engine/kr-uijs/src/dom.rs		PORTED_PARTIAL
 0x1388820	kr-uijs	kr_uijs_dom	sub_1388820	engine/kr-uijs/src/dom.rs		THUNK
 0x1388830	kr-uijs	kr_uijs_dom	sub_1388830	engine/kr-uijs/src/dom.rs	737	PORTED_PARTIAL
@@ -2843,11 +2843,11 @@ addr	crate	module	fn	source_file	line	status
 0x138f870	kr-uijs	kr_uijs_lib	sub_138f870	engine/kr-uijs/src/lib.rs	354	PORTED_PARTIAL
 0x1391270	kr-uijs	kr_uijs_lib	sub_1391270	engine/kr-uijs/src/lib.rs		PORTED_PARTIAL
 0x13914e0	kr-uijs	kr_uijs_lib	sub_13914e0	engine/kr-uijs/src/lib.rs		UNMAPPED
-0x13914f0	kr-uijs	kr_uijs_lib	sub_13914f0	engine/kr-uijs/src/lib.rs		PORTED_PARTIAL
+0x13914f0	kr-uijs	kr_uijs_lib	sub_13914f0	engine/kr-uijs/src/lib.rs		PORTED_1TO1
 0x1391520	kr-uijs	kr_uijs_lib	sub_1391520	engine/kr-uijs/src/lib.rs	310	PORTED_PARTIAL
 0x1396700	kr-uijs	kr_uijs_re	sub_1396700	engine/kr-uijs/src/re.rs	207	PORTED_PARTIAL
 0x1398720	kr-uijs	kr_uijs_re	sub_1398720	engine/kr-uijs/src/re.rs	179	PORTED_PARTIAL
-0x1398d40	kr-uijs	kr_uijs_re	sub_1398d40	engine/kr-uijs/src/re.rs		PORTED_PARTIAL
+0x1398d40	kr-uijs	kr_uijs_re	sub_1398d40	engine/kr-uijs/src/re.rs		PORTED_1TO1
 0x1398d50	kr-uijs	kr_uijs_re	sub_1398d50	engine/kr-uijs/src/re.rs	153	PORTED_PARTIAL
 0x139f9a0	kr-uijs	kr_uijs_lib	sub_139f9a0	engine/kr-uijs/src/lib.rs	712	PORTED_PARTIAL
 0x13a3af0	kr-uijs	kr_uijs_dom	sub_13a3af0	engine/kr-uijs/src/dom.rs	111	PORTED_PARTIAL

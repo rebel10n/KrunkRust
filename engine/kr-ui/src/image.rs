@@ -19013,168 +19013,189 @@ pub fn sub_115f980(a1: i64, a2: i64, a3: i64) -> i64 {
     l._ret
 }
 
-// evidence=retdec-exact | addr=0x12efbf0 | size=481B | source=crates/kr-ui/src/image.rs:1351
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens)]
-pub fn sub_12efbf0(a1: i64, a2: i64) -> i64 {
-    let mut result: i32 = 0_i32;
-    let mut result2: u32 = 0_u32;
-    let mut v1: i64 = 0_i64;
+// evidence=ida-playable | addr=0x12efbf0 | size=481B | source=crates/kr-ui/src/image.rs:1351
+#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code, unreachable_patterns)]
+pub fn sub_12efbf0(mut a1: i64, mut a2: i64) -> i64 {
+    let mut result: i64 = 0_i64;
     let mut v10: i64 = 0_i64;
     let mut v11: i64 = 0_i64;
-    let mut v12: i64 = 0_i64;
     let mut v13: i64 = 0_i64;
-    let mut v14: i128 = 0_i128;
-    let mut v15: i128 = 0_i128;
+    let mut v14: i64 = 0_i64;
+    let mut v15: i64 = 0_i64;
     let mut v16: i64 = 0_i64;
-    let mut v17: i128 = 0_i128;
-    let mut v18: i128 = 0_i128;
+    let mut v17: i64 = 0_i64;
+    let mut v18: bool = false;
     let mut v19: i64 = 0_i64;
-    let mut v2: i64 = 0_i64;
     let mut v20: i64 = 0_i64;
-    let mut v21: i64 = 0_i64;
+    let mut v21: bool = false;
     let mut v22: i64 = 0_i64;
-    let mut v23: i128 = 0_i128;
-    let mut v24: i128 = 0_i128;
-    let mut v25: i128 = 0_i128;
-    let mut v26: i128 = 0_i128;
-    let mut v27: i64 = 0_i64;
-    let mut v28: i64 = 0_i64;
     let mut v3: i64 = 0_i64;
     let mut v4: i32 = 0_i32;
     let mut v5: i64 = 0_i64;
-    let mut v6: i64 = 0_i64;
-    let mut v7: i64 = 0_i64;
-    let mut v8: i64 = 0_i64;
-    let mut v9: i128 = 0_i128;
-    #[derive(Copy, Clone)]
-    enum CfgBlock {
-        Entry,
-        Lab12efc2f,
-        Lab12efd30,
-        Lab12efd53,
-        Lab12efc3d,
-        Lab12efd7e,
-    }
-    let mut _block = CfgBlock::Entry;
+    let mut v6: bool = false;
+    let mut v7: i128 = 0_i128;
+    let mut v8: i128 = 0_i128;
+    let mut v9: i64 = 0_i64;
+    #[allow(non_snake_case)] let _InterlockedCompareExchange = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
+    #[allow(non_snake_case)] let _InterlockedDecrement64 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
+    #[allow(non_snake_case)] let _InterlockedExchange = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
+    #[allow(non_snake_case)] let qmemcpy = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
+    #[allow(non_snake_case)] let sub_11abf50 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
+    #[allow(non_snake_case)] let sub_172770 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
+    #[allow(non_snake_case)] let sub_1e1080 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
+    #[allow(non_snake_case)] let sub_220540 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
+    #[allow(non_snake_case)] let sub_220730 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
+    #[allow(non_snake_case)] let syscall = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
+    let mut _pc: usize = 0;
     let mut _steps: u32 = 0;
-    loop {
+    'cfg: loop {
         _steps = _steps.wrapping_add(1);
-        if _steps > 100_000 { break; }
-        match _block {
-            CfgBlock::Entry => {
-                v1 = a2;
-                v2 = (a1.wrapping_add(16_i64));
-                v3 = v2;
-                v4 = (0_i64 as i32);
-                // *v3 = v4 == 0 ? 1 : v4;
-                if ((v4 as i64) != 0_i64) {
-                    // function_220730(v2, v1);
-                    v5 = v1;
-                    if (0_i64 == 0_i64) {
-                        { _block = CfgBlock::Lab12efc2f; continue; }
-                    } else {
-                        { _block = CfgBlock::Lab12efd30; continue; }
-                    }
-                } else {
-                    if (0_i64 != 0_i64) {
-                        v5 = v1;
-                        { _block = CfgBlock::Lab12efd30; continue; }
-                    } else {
-                        { _block = CfgBlock::Lab12efc2f; continue; }
-                    }
-                }
-                _block = CfgBlock::Lab12efc2f;
-                continue;
+        if _steps > 100_000 { break 'cfg; }
+        match _pc {
+            0 => {
+                v3 = a1;
+                v4 = ((a1.wrapping_add(8_i64)) as i32);
+                v5 = (v3.wrapping_add(2_i64));
+                _pc = if (_InterlockedCompareExchange(&[(v3.wrapping_add(4_i64)), 1_i64, 0_i64]) != 0_i64) { 1 } else { 9 };
             }
-            CfgBlock::Lab12efc2f => {
-                v6 = 0_i64;
-                if (0_i64 != 0_i64) {
-                    { _block = CfgBlock::Lab12efd53; continue; }
-                } else {
-                    { _block = CfgBlock::Lab12efc3d; continue; }
-                }
-                _block = CfgBlock::Lab12efd30;
-                continue;
+            1 => {
+                v14 = v3;
+                v15 = a2;
+                let _ = sub_220730(&[(0_i64.wrapping_add(2_i64))]);
+                a2 = v15;
+                v3 = v14;
+                _pc = if ((2_i64.wrapping_mul(0_i64)) == 0_i64) { 2 } else { 8 };
             }
-            CfgBlock::Lab12efd30 => {
-                v8 = 0_i64;
-                v1 = v5;
-                v6 = 0_i64;
-                if (0_i64 == 0_i64) {
-                    { _block = CfgBlock::Lab12efc3d; continue; }
-                } else {
-                    { _block = CfgBlock::Lab12efd53; continue; }
-                }
-                _block = CfgBlock::Lab12efd53;
-                continue;
+            2 => {
+                _pc = 3;
             }
-            CfgBlock::Lab12efd53 => {
-                v9 = (v2 as i128);
-                panic!("runtime panic");
-                v10 = 0_i64;
-                { _block = CfgBlock::Lab12efd7e; continue; }
-                _block = CfgBlock::Lab12efc3d;
-                continue;
+            3 => {
+                v6 = (0_i64 != 0_i64);
+                _pc = if ((v3.wrapping_add(20_i64)) == 0_i64) { 4 } else { 6 };
             }
-            CfgBlock::Lab12efc3d => {
-                v14 = (0_i64 as i128);
-                v15 = (0_i64 as i128);
-                v16 = (v14 as i64);
-                v17 = (0_i64 as i128);
-                // __asm_movups_92(v18, __asm_movups(*(int128_t *)(v16 + 32)));
-                // __asm_movups_92(v18, v17);
-                // __asm_movups_92(v18, v15);
-                v19 = (a1.wrapping_add(40_i64));
-                v20 = 0_i64;
-                v21 = (a1.wrapping_add(24_i64));
-                if (v20 == 0_i64) {
-                    // function_1e1080(v21, v16);
-                }
-                v22 = 0_i64;
-                // *(int32_t *)v22 = *(int32_t *)(a1 + 8);
-                v23 = (0_i64 as i128);
-                v24 = (0_i64 as i128);
-                v25 = (0_i64 as i128);
-                v26 = (0_i64 as i128);
-                // __asm_movups_92(*(int128_t *)(v22 + 4), v23);
-                // __asm_movups_92(*(int128_t *)(v22 + 20), v24);
-                // __asm_movups_92(*(int128_t *)(v22 + 36), v25);
-                // __asm_movups_92(*(int128_t *)(v22 + 48), v26);
-                // *v19 = v20 + 1;
-                if (v6 == 0_i64) {
-                    if (0_i64 != 0_i64) {
-                        if (0_i64 == 0_i64) {
-                            // *(char *)(a1 + 20) = 1;
-                        }
-                    }
-                }
-                result2 = (0_i64 as u32);
-                // *v3 = 0;
-                v10 = a1;
-                if ((result2 as i64) != 2_i64) {
-                    v27 = a1;
-                    v28 = 0_i64;
-                    // *v27 = v28;
-                    if (v28 == 0_i64) {
-                        return 0_i64;
-                    }
-                    return (result2 as i64);
-                }
-                { _block = CfgBlock::Lab12efd7e; continue; }
-                _block = CfgBlock::Lab12efd7e;
-                continue;
+            4 => {
+                _pc = 17;
             }
-            CfgBlock::Lab12efd7e => {
-                // syscall(SYS_getegid32);
-                v11 = v10;
-                v12 = 0_i64;
-                // *v11 = v12;
-                if (v12 != 0_i64) {
-                    return (result as i64);
-                }
-                return 0_i64;
-                break;
+            5 => {
+                _pc = 6;
             }
+            6 => {
+                _pc = 7;
+            }
+            7 => {
+                let _ = ((v22.wrapping_add(0_i64)), v5);
+                let _ = ((((v22.wrapping_add(1_i64)) as u8) as i64), (v6 as i64));
+                let _ = sub_172770(&[0_i64, 0_i64, 0_i64, 0_i64, 0_i64]);
+                _pc = 8;
+            }
+            8 => {
+                _pc = 13;
+            }
+            9 => {
+                _pc = if ((2_i64.wrapping_mul(0_i64)) == 0_i64) { 10 } else { 12 };
+            }
+            10 => {
+                _pc = 3;
+            }
+            11 => {
+                _pc = 12;
+            }
+            12 => {
+                _pc = 13;
+            }
+            13 => {
+                v16 = v3;
+                v17 = a2;
+                v18 = (sub_220540(&[]) != 0_i64);
+                a2 = v17;
+                v3 = v16;
+                v6 = ((if (v18 as i64) == 0_i64 { 1_i64 } else { 0_i64 }) != 0_i64);
+                _pc = if ((v16.wrapping_add(20_i64)) != 0_i64) { 14 } else { 16 };
+            }
+            14 => {
+                _pc = 7;
+            }
+            15 => {
+                _pc = 16;
+            }
+            16 => {
+                _pc = 17;
+            }
+            17 => {
+                let _ = (((v22.wrapping_add(6_i64)).wrapping_add(4_i64)), (a2.wrapping_add(6_i64)));
+                v7 = (a2 as i128);
+                v8 = ((a2.wrapping_add(1_i64)) as i128);
+                let _ = (((v22.wrapping_add(4_i64)).wrapping_add(4_i64)), (a2.wrapping_add(2_i64)));
+                let _ = (((v22.wrapping_add(2_i64)).wrapping_add(4_i64)), (v8 as i64));
+                let _ = ((v22.wrapping_add(4_i64)), (v7 as i64));
+                v9 = (v3.wrapping_add(5_i64));
+                _pc = if (v9 == (v3.wrapping_add(3_i64))) { 18 } else { 19 };
+            }
+            18 => {
+                v13 = v3;
+                let _ = sub_1e1080(&[(0_i64.wrapping_add(3_i64)), a2]);
+                v3 = v13;
+                _pc = 19;
+            }
+            19 => {
+                v10 = (v3.wrapping_add(4_i64));
+                v11 = (v9.wrapping_shl((6_i64 as u32)));
+                let _ = ((v10.wrapping_add(v11)), (v4 as i64));
+                let _ = qmemcpy(&[(v10.wrapping_add((v11.wrapping_add(4_i64)))), v22, 60_i64]);
+                let _ = ((v3.wrapping_add(5_i64)), (v9.wrapping_add(1_i64)));
+                _pc = if ((!((v6 as i64) != 0_i64)) && ((0_i64 & 9223372036854775807_i64) != 0_i64)) { 20 } else { 23 };
+            }
+            20 => {
+                v20 = v3;
+                v21 = (sub_220540(&[]) != 0_i64);
+                v3 = v20;
+                _pc = if (!((v21 as i64) != 0_i64)) { 21 } else { 22 };
+            }
+            21 => {
+                let _ = ((v20.wrapping_add(20_i64)), 1_i64);
+                _pc = 22;
+            }
+            22 => {
+                _pc = 23;
+            }
+            23 => {
+                result = _InterlockedExchange(&[v5, 0_i64]);
+                _pc = if (result == 2_i64) { 24 } else { 28 };
+            }
+            24 => {
+                v19 = v3;
+                result = syscall(&[0_i64, v5, 129_i64, 1_i64]);
+                v3 = v19;
+                _pc = if (_InterlockedDecrement64(&[v19]) == 0_i64) { 25 } else { 27 };
+            }
+            25 => {
+                return sub_11abf50(&[0_i64]);
+            }
+            26 => {
+                _pc = 27;
+            }
+            27 => {
+                _pc = 32;
+            }
+            28 => {
+                _pc = if (_InterlockedDecrement64(&[v3]) == 0_i64) { 29 } else { 31 };
+            }
+            29 => {
+                return sub_11abf50(&[0_i64]);
+            }
+            30 => {
+                _pc = 31;
+            }
+            31 => {
+                _pc = 32;
+            }
+            32 => {
+                return result;
+            }
+            33 => {
+                break 'cfg;
+            }
+            _ => break 'cfg,
         }
     }
     0_i64

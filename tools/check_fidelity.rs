@@ -1,16 +1,18 @@
 // KrunkRust Fidelity Gate (pure Rust, std-only)
 //
 // Modes:
-//   check_fidelity [--root <dir>]            Verify no PORTED_1TO1 regressions and no UNVERIFIED.md crate growth (exit 1 on violation).
-//   check_fidelity --generate [--root <dir>] Generate engine/FIDELITY.md, engine/UNVERIFIED.md, and engine/manifest.lock.tsv
-//                                            from meta/verify-1to1.tsv and meta/ida-playable/MANIFEST.tsv.
+//   check_fidelity [--root <dir>]            Unpacks meta/ida-playable/bodies.tar.gz, runs tools/verify_1to1.rs
+//                                            against engine/*/src/**, and exits 1 if any PORTED_1TO1 function
+//                                            regresses or any crate listed in engine/UNVERIFIED.md grows.
+//   check_fidelity --generate [--root <dir>] Regenerates engine/FIDELITY.md, engine/UNVERIFIED.md, and
+//                                            engine/manifest.lock.tsv from meta/verify-1to1.tsv and MANIFEST.tsv.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::env;
 use std::fmt::Write as FmtWrite;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process;
+use std::process::{self, Command};
 
 #[derive(Clone, Debug)]
 struct LockRow {
@@ -50,21 +52,6 @@ impl CrateCounts {
     }
 }
 
-#[derive(Clone, Debug, Default)]
-struct RustSubFn {
-    crate_name: String,
-    rel_file: String,
-    line: usize,
-    body: String,
-    has_todo: bool,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
-enum Lit {
-    Int(i128),
-    Str(String),
-}
-
 fn find_repo_root() -> PathBuf {
     let cwd = env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
     let mut cur = cwd.as_path();
@@ -87,6 +74,72 @@ fn normalize_source_path(p: &str) -> String {
     }
 }
 
+fn collect_rs_files(dir: &Path, out: &mut Vec<PathBuf>) {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let p = entry.path();
+        if p.is_dir() {
+            collect_rs_files(&p, out);
+        } else if p.extension().and_then(|e| e.to_str()) == Some("rs") {
+            out.push(p);
+        }
+    }
+}
+
+fn index_engine_sub_fn_crates(root: &Path) -> BTreeMap<String, String> {
+    let mut map: BTreeMap<String, String> = BTreeMap::new();
+    let engine_dir = root.join("engine");
+    let Ok(entries) = fs::read_dir(&engine_dir) else {
+        return map;
+    };
+
+    for entry in entries.flatten() {
+        let crate_dir = entry.path();
+        if !crate_dir.is_dir() {
+            continue;
+        }
+        let Some(crate_name) = entry.file_name().to_str().map(|s| s.to_string()) else {
+            continue;
+        };
+        let src_dir = crate_dir.join("src");
+        if !src_dir.is_dir() {
+            continue;
+        }
+        let mut files = Vec::new();
+        collect_rs_files(&src_dir, &mut files);
+        for file in files {
+            let Ok(text) = fs::read_to_string(&file) else {
+                continue;
+            };
+            let bytes = text.as_bytes();
+            let mut i = 0usize;
+            while i < bytes.len() {
+                if bytes[i..].starts_with(b"fn sub_") {
+                    let prev_ok =
+                        i == 0 || (!bytes[i - 1].is_ascii_alphanumeric() && bytes[i - 1] != b'_');
+                    if prev_ok {
+                        let name_start = i + 3;
+                        let mut name_end = name_start;
+                        while name_end < bytes.len()
+                            && (bytes[name_end].is_ascii_alphanumeric() || bytes[name_end] == b'_')
+                        {
+                            name_end += 1;
+                        }
+                        let fn_name = &text[name_start..name_end];
+                        if !fn_name.contains("_part") {
+                            map.insert(fn_name.to_string(), crate_name.clone());
+                        }
+                    }
+                }
+                i += 1;
+            }
+        }
+    }
+    map
+}
+
 fn generate_fidelity_files(root: &Path) -> Result<(), String> {
     let verify_tsv_path = root.join("meta/verify-1to1.tsv");
     let manifest_tsv_path = root.join("meta/ida-playable/MANIFEST.tsv");
@@ -96,12 +149,10 @@ fn generate_fidelity_files(root: &Path) -> Result<(), String> {
     let manifest_text = fs::read_to_string(&manifest_tsv_path)
         .map_err(|e| format!("failed to read {}: {}", manifest_tsv_path.display(), e))?;
 
-    // Index verified statuses by (addr, crate) and addr
     let mut status_by_addr: BTreeMap<String, (String, String, String)> = BTreeMap::new();
     let mut crate_counts: BTreeMap<String, CrateCounts> = BTreeMap::new();
     let mut ported_1to1_rows: Vec<(String, String, String, String, String, String)> = Vec::new();
 
-    // Seed all crates present under engine/
     if let Ok(entries) = fs::read_dir(root.join("engine")) {
         for entry in entries.flatten() {
             if entry.path().is_dir() {
@@ -140,9 +191,10 @@ fn generate_fidelity_files(root: &Path) -> Result<(), String> {
         }
     }
 
-    // 1. Write engine/manifest.lock.tsv from MANIFEST.tsv enriched with verified status
+    // 1. Write engine/manifest.lock.tsv
     let mut lock_out = String::from("addr\tcrate\tmodule\tfn\tsource_file\tline\tstatus\n");
     let mut lock_count = 0usize;
+    let mut all_locked_fns: BTreeSet<String> = BTreeSet::new();
     for (idx, line) in manifest_text.lines().enumerate() {
         if idx == 0 || line.trim().is_empty() {
             continue;
@@ -161,6 +213,7 @@ fn generate_fidelity_files(root: &Path) -> Result<(), String> {
             .get(&addr)
             .map(|(s, _, _)| s.as_str())
             .unwrap_or("UNMAPPED");
+        all_locked_fns.insert(fn_name.to_string());
         let _ = writeln!(
             lock_out,
             "{}\t{}\t{}\t{}\t{}\t{}\t{}",
@@ -249,16 +302,11 @@ fn generate_fidelity_files(root: &Path) -> Result<(), String> {
         .map_err(|e| format!("failed to write {}: {}", fid_path.display(), e))?;
 
     // 3. Write engine/UNVERIFIED.md
-    let all_locked_fns: BTreeSet<String> = manifest_text
-        .lines()
-        .skip(1)
-        .filter_map(|l| l.split('\t').nth(3).map(|s| s.trim().to_string()))
-        .collect();
-    let sub_fns = index_engine_sub_fns(root);
+    let sub_fn_crates = index_engine_sub_fn_crates(root);
     let mut untracked_by_crate: BTreeMap<String, usize> = BTreeMap::new();
-    for (fn_name, rf) in &sub_fns {
+    for (fn_name, crate_name) in &sub_fn_crates {
         if !all_locked_fns.contains(fn_name) {
-            *untracked_by_crate.entry(rf.crate_name.clone()).or_insert(0) += 1;
+            *untracked_by_crate.entry(crate_name.clone()).or_insert(0) += 1;
         }
     }
 
@@ -348,10 +396,11 @@ fn parse_unverified_md(path: &Path) -> Result<BTreeMap<String, (usize, usize)>, 
             continue;
         }
         let parts: Vec<&str> = trimmed.split('|').map(|s| s.trim()).collect();
-        // | `kr-foo` | total | ported | unverified | untracked_sub | ...
         if parts.len() >= 6 {
             let crate_name = parts[1].trim_matches('`').to_string();
-            if let (Ok(unv), Ok(untracked)) = (parts[4].parse::<usize>(), parts[5].parse::<usize>()) {
+            if let (Ok(unv), Ok(untracked)) =
+                (parts[4].parse::<usize>(), parts[5].parse::<usize>())
+            {
                 map.insert(crate_name, (unv, untracked));
             }
         }
@@ -359,296 +408,88 @@ fn parse_unverified_md(path: &Path) -> Result<BTreeMap<String, (usize, usize)>, 
     Ok(map)
 }
 
-fn collect_rs_files(dir: &Path, out: &mut Vec<PathBuf>) {
-    let Ok(entries) = fs::read_dir(dir) else {
-        return;
-    };
-    for entry in entries.flatten() {
-        let p = entry.path();
-        if p.is_dir() {
-            collect_rs_files(&p, out);
-        } else if p.extension().and_then(|e| e.to_str()) == Some("rs") {
-            out.push(p);
-        }
+fn run_self_contained_verify(root: &Path, tmp_dir: &Path) -> Result<PathBuf, String> {
+    let bodies_dir = tmp_dir.join("ida-playable");
+    fs::create_dir_all(&bodies_dir)
+        .map_err(|e| format!("failed to create {}: {}", bodies_dir.display(), e))?;
+
+    let archive = root.join("meta/ida-playable/bodies.tar.gz");
+    if !archive.is_file() {
+        return Err(format!("missing self-contained C archive {}", archive.display()));
     }
-}
-
-fn extract_balanced_braces(src: &str, open_brace: usize) -> Option<usize> {
-    let bytes = src.as_bytes();
-    let mut i = open_brace;
-    let mut depth = 0i32;
-    let mut in_str = false;
-    let mut in_line_comment = false;
-    let mut in_block_comment = 0usize;
-
-    while i < bytes.len() {
-        let b = bytes[i];
-        if in_line_comment {
-            if b == b'\n' {
-                in_line_comment = false;
-            }
-            i += 1;
-            continue;
-        }
-        if in_block_comment > 0 {
-            if b == b'/' && i + 1 < bytes.len() && bytes[i + 1] == b'*' {
-                in_block_comment += 1;
-                i += 2;
-                continue;
-            }
-            if b == b'*' && i + 1 < bytes.len() && bytes[i + 1] == b'/' {
-                in_block_comment -= 1;
-                i += 2;
-                continue;
-            }
-            i += 1;
-            continue;
-        }
-        if in_str {
-            if b == b'\\' {
-                i += 2;
-                continue;
-            }
-            if b == b'"' {
-                in_str = false;
-            }
-            i += 1;
-            continue;
-        }
-        if b == b'/' && i + 1 < bytes.len() {
-            if bytes[i + 1] == b'/' {
-                in_line_comment = true;
-                i += 2;
-                continue;
-            }
-            if bytes[i + 1] == b'*' {
-                in_block_comment = 1;
-                i += 2;
-                continue;
-            }
-        }
-        if b == b'"' {
-            in_str = true;
-            i += 1;
-            continue;
-        }
-        if b == b'{' {
-            depth += 1;
-        } else if b == b'}' {
-            depth -= 1;
-            if depth == 0 {
-                return Some(i);
-            }
-        }
-        i += 1;
-    }
-    None
-}
-
-fn index_engine_sub_fns(root: &Path) -> BTreeMap<String, RustSubFn> {
-    let mut map: BTreeMap<String, RustSubFn> = BTreeMap::new();
-    let engine_dir = root.join("engine");
-    let Ok(entries) = fs::read_dir(&engine_dir) else {
-        return map;
-    };
-
-    for entry in entries.flatten() {
-        let crate_dir = entry.path();
-        if !crate_dir.is_dir() {
-            continue;
-        }
-        let Some(crate_name) = entry.file_name().to_str().map(|s| s.to_string()) else {
-            continue;
-        };
-        let src_dir = crate_dir.join("src");
-        if !src_dir.is_dir() {
-            continue;
-        }
-        let mut files = Vec::new();
-        collect_rs_files(&src_dir, &mut files);
-        for file in files {
-            let Ok(text) = fs::read_to_string(&file) else {
-                continue;
-            };
-            let rel_file = file
-                .strip_prefix(root)
-                .unwrap_or(&file)
-                .to_string_lossy()
-                .replace('\\', "/");
-
-            let bytes = text.as_bytes();
-            let mut line_no = 1usize;
-            let mut i = 0usize;
-            while i < bytes.len() {
-                if bytes[i] == b'\n' {
-                    line_no += 1;
-                    i += 1;
-                    continue;
-                }
-                if bytes[i..].starts_with(b"fn sub_") {
-                    let prev_ok = i == 0 || !bytes[i - 1].is_ascii_alphanumeric() && bytes[i - 1] != b'_';
-                    if prev_ok {
-                        let name_start = i + 3;
-                        let mut name_end = name_start;
-                        while name_end < bytes.len()
-                            && (bytes[name_end].is_ascii_alphanumeric() || bytes[name_end] == b'_')
-                        {
-                            name_end += 1;
-                        }
-                        let fn_name = &text[name_start..name_end];
-                        if let Some(brace_rel) = bytes[name_end..].iter().position(|&b| b == b'{') {
-                            let open_brace = name_end + brace_rel;
-                            if let Some(close_brace) = extract_balanced_braces(&text, open_brace) {
-                                let body = text[open_brace + 1..close_brace].to_string();
-                                let has_todo =
-                                    body.contains("todo!(") || body.contains("unimplemented!(");
-                                if !fn_name.contains("_part") {
-                                    map.insert(
-                                        fn_name.to_string(),
-                                        RustSubFn {
-                                            crate_name: crate_name.clone(),
-                                            rel_file: rel_file.clone(),
-                                            line: line_no,
-                                            body,
-                                            has_todo,
-                                        },
-                                    );
-                                }
-                            }
-                        }
-                    }
-                }
-                i += 1;
-            }
-        }
-    }
-    map
-}
-
-fn strip_comments_and_extract(code: &str, is_c: bool) -> (BTreeSet<Lit>, BTreeSet<String>, usize) {
-    let mut lits = BTreeSet::new();
-    let mut calls = BTreeSet::new();
-    let mut stmts = 0usize;
-
-    let bytes = code.as_bytes();
-    let mut i = 0usize;
-    let mut clean = String::with_capacity(code.len());
-
-    while i < bytes.len() {
-        if bytes[i] == b'/' && i + 1 < bytes.len() && bytes[i + 1] == b'/' {
-            while i < bytes.len() && bytes[i] != b'\n' {
-                i += 1;
-            }
-            continue;
-        }
-        if bytes[i] == b'/' && i + 1 < bytes.len() && bytes[i + 1] == b'*' {
-            i += 2;
-            while i + 1 < bytes.len() && !(bytes[i] == b'*' && bytes[i + 1] == b'/') {
-                i += 1;
-            }
-            i = (i + 2).min(bytes.len());
-            continue;
-        }
-        if bytes[i] == b'"' {
-            i += 1;
-            let mut s = String::new();
-            while i < bytes.len() && bytes[i] != b'"' {
-                if bytes[i] == b'\\' && i + 1 < bytes.len() {
-                    s.push(bytes[i + 1] as char);
-                    i += 2;
-                } else {
-                    s.push(bytes[i] as char);
-                    i += 1;
-                }
-            }
-            if i < bytes.len() {
-                i += 1;
-            }
-            lits.insert(Lit::Str(s));
-            clean.push(' ');
-            continue;
-        }
-        clean.push(bytes[i] as char);
-        i += 1;
+    let tar_status = Command::new("tar")
+        .arg("-xzf")
+        .arg(&archive)
+        .arg("-C")
+        .arg(&bodies_dir)
+        .status()
+        .map_err(|e| format!("failed to execute tar: {}", e))?;
+    if !tar_status.success() {
+        return Err(format!("tar failed unpacking {}", archive.display()));
     }
 
-    for line in clean.lines() {
-        let t = line.trim();
-        if t.is_empty() || t == "{" || t == "}" {
+    // Rewrite MANIFEST.tsv c_path entries to point to unpacked bodies_dir
+    let orig_manifest = root.join("meta/ida-playable/MANIFEST.tsv");
+    let manifest_text = fs::read_to_string(&orig_manifest)
+        .map_err(|e| format!("failed to read {}: {}", orig_manifest.display(), e))?;
+    let rewritten_manifest = tmp_dir.join("MANIFEST.tsv");
+    let mut out = String::with_capacity(manifest_text.len());
+    for (idx, line) in manifest_text.lines().enumerate() {
+        if idx == 0 || line.trim().is_empty() {
+            out.push_str(line);
+            out.push('\n');
             continue;
         }
-        stmts += 1;
+        let mut cols: Vec<String> = line.split('\t').map(|s| s.to_string()).collect();
+        if cols.len() >= 8 {
+            let fname = Path::new(&cols[7])
+                .file_name()
+                .and_then(|s| s.to_str())
+                .unwrap_or(&cols[7]);
+            cols[7] = bodies_dir.join(fname).to_string_lossy().to_string();
+        }
+        out.push_str(&cols.join("\t"));
+        out.push('\n');
+    }
+    fs::write(&rewritten_manifest, out)
+        .map_err(|e| format!("failed to write {}: {}", rewritten_manifest.display(), e))?;
+
+    // Compile tools/verify_1to1.rs into tmp_dir and run it against root
+    let verify_src = root.join("tools/verify_1to1.rs");
+    let verify_bin = tmp_dir.join(if cfg!(windows) {
+        "verify_1to1.exe"
+    } else {
+        "verify_1to1"
+    });
+    let rustc_status = Command::new("rustc")
+        .arg("-O")
+        .arg(&verify_src)
+        .arg("-o")
+        .arg(&verify_bin)
+        .status()
+        .map_err(|e| format!("failed to spawn rustc: {}", e))?;
+    if !rustc_status.success() {
+        return Err(format!("failed to compile {}", verify_src.display()));
     }
 
-    let cbytes = clean.as_bytes();
-    let mut j = 0usize;
-    let keywords: [&str; 12] = [
-        "if", "for", "while", "switch", "return", "sizeof", "match", "loop", "let", "mut", "as",
-        "unsafe",
-    ];
-    while j < cbytes.len() {
-        if cbytes[j].is_ascii_alphabetic() || cbytes[j] == b'_' {
-            let start = j;
-            while j < cbytes.len() && (cbytes[j].is_ascii_alphanumeric() || cbytes[j] == b'_') {
-                j += 1;
-            }
-            let ident = &clean[start..j];
-            let mut k = j;
-            while k < cbytes.len() && cbytes[k].is_ascii_whitespace() {
-                k += 1;
-            }
-            if k < cbytes.len() && cbytes[k] == b'(' && !keywords.contains(&ident) {
-                if ident.starts_with("sub_") || (!is_c && ident.contains("sub_")) {
-                    calls.insert(ident.to_string());
-                }
-            }
-            continue;
-        }
-        if cbytes[j].is_ascii_digit() {
-            let start = j;
-            if j + 1 < cbytes.len() && cbytes[j] == b'0' && (cbytes[j + 1] == b'x' || cbytes[j + 1] == b'X') {
-                j += 2;
-                while j < cbytes.len() && (cbytes[j].is_ascii_hexdigit() || cbytes[j] == b'_') {
-                    j += 1;
-                }
-                let hex = clean[start + 2..j].replace('_', "");
-                if let Ok(v) = i128::from_str_radix(&hex, 16) {
-                    lits.insert(Lit::Int(v));
-                }
-            } else {
-                while j < cbytes.len() && (cbytes[j].is_ascii_digit() || cbytes[j] == b'_') {
-                    j += 1;
-                }
-                let dec = clean[start..j].replace('_', "");
-                if let Ok(v) = dec.parse::<i128>() {
-                    lits.insert(Lit::Int(v));
-                }
-            }
-            continue;
-        }
-        j += 1;
+    let live_tsv = tmp_dir.join("live-verify-1to1.tsv");
+    let live_md = tmp_dir.join("live-VERIFY-1TO1.md");
+    let run_status = Command::new(&verify_bin)
+        .arg("--root")
+        .arg(root)
+        .arg("--manifest")
+        .arg(&rewritten_manifest)
+        .arg("--out")
+        .arg(&live_tsv)
+        .arg("--md")
+        .arg(&live_md)
+        .status()
+        .map_err(|e| format!("failed to run {}: {}", verify_bin.display(), e))?;
+    if !run_status.success() {
+        return Err("verify_1to1 returned non-zero exit status".to_string());
     }
 
-    (lits, calls, stmts)
-}
-
-fn find_c_ground_truth(root: &Path, addr: &str) -> Option<PathBuf> {
-    let prefix = format!("{}_", addr);
-    for dir in [
-        root.join("meta/ida-playable"),
-        PathBuf::from("/home/dev/src/krunker-rs/_meta/ida-playable"),
-    ] {
-        if let Ok(entries) = fs::read_dir(&dir) {
-            for entry in entries.flatten() {
-                if let Some(name) = entry.file_name().to_str() {
-                    if name.starts_with(&prefix) && name.ends_with(".c") {
-                        return Some(entry.path());
-                    }
-                }
-            }
-        }
-    }
-    None
+    Ok(live_tsv)
 }
 
 fn check_fidelity(root: &Path) -> Result<(), String> {
@@ -657,97 +498,95 @@ fn check_fidelity(root: &Path) -> Result<(), String> {
 
     let lock_rows = parse_lock_tsv(&lock_path)?;
     let unv_baselines = parse_unverified_md(&unv_path)?;
-    let sub_fns = index_engine_sub_fns(root);
+
+    let tmp_dir = env::temp_dir().join(format!("krunkrust-fidelity-{}", process::id()));
+    let _ = fs::remove_dir_all(&tmp_dir);
+    fs::create_dir_all(&tmp_dir)
+        .map_err(|e| format!("failed to create {}: {}", tmp_dir.display(), e))?;
+
+    let live_tsv_res = run_self_contained_verify(root, &tmp_dir);
+    let live_tsv_path = match live_tsv_res {
+        Ok(p) => p,
+        Err(e) => {
+            let _ = fs::remove_dir_all(&tmp_dir);
+            return Err(e);
+        }
+    };
+
+    let live_text = fs::read_to_string(&live_tsv_path)
+        .map_err(|e| format!("failed to read {}: {}", live_tsv_path.display(), e))?;
+    let _ = fs::remove_dir_all(&tmp_dir);
+
+    let mut live_status_by_addr: BTreeMap<String, String> = BTreeMap::new();
+    let mut live_unverified_by_crate: BTreeMap<String, usize> = BTreeMap::new();
+    let mut live_1to1_total = 0usize;
+
+    for (idx, line) in live_text.lines().enumerate() {
+        if idx == 0 || line.trim().is_empty() {
+            continue;
+        }
+        let cols: Vec<&str> = line.split('\t').collect();
+        if cols.len() < 8 {
+            continue;
+        }
+        let addr = cols[0].trim().to_ascii_lowercase();
+        let crate_name = cols[1].trim().to_string();
+        let status = cols[7].trim().to_string();
+        if status == "PORTED_1TO1" {
+            live_1to1_total += 1;
+        } else {
+            *live_unverified_by_crate.entry(crate_name).or_insert(0) += 1;
+        }
+        live_status_by_addr.insert(addr, status);
+    }
 
     let mut regressions: Vec<String> = Vec::new();
     let mut locked_1to1_count = 0usize;
-    let mut verified_1to1_count = 0usize;
-
-    // Track all known locked sub_* across the entire workspace (a function may be
-    // attributed to crate A in MANIFEST.tsv while its Rust body lives in crate B).
     let mut all_locked_fns: BTreeSet<String> = BTreeSet::new();
-    let mut locked_unverified_by_crate: BTreeMap<String, usize> = BTreeMap::new();
 
     for row in &lock_rows {
         all_locked_fns.insert(row.fn_name.clone());
-
         if row.status == "PORTED_1TO1" {
             locked_1to1_count += 1;
-            let Some(rf) = sub_fns.get(&row.fn_name) else {
+            let live_status = live_status_by_addr
+                .get(&row.addr)
+                .map(|s| s.as_str())
+                .unwrap_or("MISSING");
+            if live_status != "PORTED_1TO1" {
                 regressions.push(format!(
-                    "REGRESSION {} ({} in {}): function missing from engine/*/src/**",
-                    row.addr, row.fn_name, row.crate_name
+                    "REGRESSION {} ({} in {}): locked PORTED_1TO1 -> live {}",
+                    row.addr, row.fn_name, row.crate_name, live_status
                 ));
-                continue;
-            };
-            if rf.has_todo {
-                regressions.push(format!(
-                    "REGRESSION {} ({} at {}:{}): contains todo!()/unimplemented!() stub",
-                    row.addr, row.fn_name, rf.rel_file, rf.line
-                ));
-                continue;
             }
-            if let Some(c_path) = find_c_ground_truth(root, &row.addr) {
-                if let Ok(c_text) = fs::read_to_string(&c_path) {
-                    if let Some(open) = c_text.find('{') {
-                        if let Some(close) = extract_balanced_braces(&c_text, open) {
-                            let c_body = &c_text[open + 1..close];
-                            let (c_lits, c_calls, c_stmts) = strip_comments_and_extract(c_body, true);
-                            let (r_lits, r_calls, r_stmts) = strip_comments_and_extract(&rf.body, false);
-
-                            let missing_lits: Vec<_> = c_lits.difference(&r_lits).collect();
-                            let missing_calls: Vec<_> = c_calls.difference(&r_calls).collect();
-                            let cov_ok = c_stmts == 0 || (r_stmts as f64) / (c_stmts as f64) >= 0.9;
-
-                            if !missing_lits.is_empty() || !missing_calls.is_empty() || !cov_ok {
-                                regressions.push(format!(
-                                    "REGRESSION {} ({} at {}:{}): missing_lits={} missing_calls={} stmts={}/{}",
-                                    row.addr,
-                                    row.fn_name,
-                                    rf.rel_file,
-                                    rf.line,
-                                    missing_lits.len(),
-                                    missing_calls.len(),
-                                    r_stmts,
-                                    c_stmts
-                                ));
-                                continue;
-                            }
-                        }
-                    }
-                }
-            }
-            verified_1to1_count += 1;
-        } else {
-            *locked_unverified_by_crate
-                .entry(row.crate_name.clone())
-                .or_insert(0) += 1;
         }
     }
 
-    // Check if any crate listed in engine/UNVERIFIED.md grew (manifest unverified or extra untracked sub_* functions)
+    // Check unverified crate growth
+    let sub_fn_crates = index_engine_sub_fn_crates(root);
+    let mut untracked_by_crate: BTreeMap<String, usize> = BTreeMap::new();
+    for (fn_name, crate_name) in &sub_fn_crates {
+        if !all_locked_fns.contains(fn_name) {
+            *untracked_by_crate.entry(crate_name.clone()).or_insert(0) += 1;
+        }
+    }
+
     let mut growth_errors: Vec<String> = Vec::new();
     for (crate_name, (base_unv, base_untracked)) in &unv_baselines {
-        let locked_unv = *locked_unverified_by_crate.get(crate_name).unwrap_or(&0);
-        let mut extra_untracked = 0usize;
-        for (fn_name, rf) in &sub_fns {
-            if &rf.crate_name == crate_name && !all_locked_fns.contains(fn_name) {
-                extra_untracked += 1;
-            }
-        }
-        if locked_unv > *base_unv || extra_untracked > *base_untracked {
+        let cur_unv = *live_unverified_by_crate.get(crate_name).unwrap_or(&0);
+        let cur_untracked = *untracked_by_crate.get(crate_name).unwrap_or(&0);
+        if cur_unv > *base_unv || cur_untracked > *base_untracked {
             growth_errors.push(format!(
-                "UNVERIFIED GROWTH {}: locked_unverified={}/{} untracked_sub={}/{}",
-                crate_name, locked_unv, base_unv, extra_untracked, base_untracked
+                "UNVERIFIED GROWTH {}: live_unverified={}/{} untracked_sub={}/{}",
+                crate_name, cur_unv, base_unv, cur_untracked, base_untracked
             ));
         }
     }
 
     println!(
-        "check_fidelity: locked_total={} PORTED_1TO1={}/{} unverified_crates={} regressions={} growth_errors={}",
+        "check_fidelity: locked_total={} locked_1to1={} live_1to1={} unverified_crates={} regressions={} growth_errors={}",
         lock_rows.len(),
-        verified_1to1_count,
         locked_1to1_count,
+        live_1to1_total,
         unv_baselines.len(),
         regressions.len(),
         growth_errors.len()

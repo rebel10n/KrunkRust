@@ -1,0 +1,385 @@
+//! Real command set recovered from `krunker-linux` `.rodata`, `kr-hud/src/chat.rs`,
+//! `kr-script` (`0xe2f7e0`, `0xe59f50`, `0xe7b9a0`, `0x1051290`), and `kr-app`.
+
+/// Origin category of a registered console command.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CommandKind {
+    /// FRVR Dev Tools server/local command recovered from `krunker-linux` `.rodata`.
+    DevTools,
+    /// In-game chat slash command recovered from `kr-hud/src/chat.rs` (`0xabafe0`).
+    ChatSlash,
+    /// KrunkScript / Luau VM command (`kr-script` `0xe2f7e0`, `0xe59f50`, `0xe7b9a0`).
+    Script,
+    /// Documented local console utility allowlist (`help`, `clear`, `history`, `status`).
+    Allowlist,
+}
+
+/// Metadata for a single console command.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CommandSpec {
+    pub name: &'static str,
+    pub usage: &'static str,
+    pub description: &'static str,
+    pub kind: CommandKind,
+    pub ida_addr: &'static str,
+}
+
+/// Execution outcome returned by [`CommandRegistry::execute`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CommandOutcome {
+    /// Printed locally in the console output pane.
+    Output(String),
+    /// Clear the console output buffer.
+    Clear,
+    /// Queue a real server/game action (e.g. dev-tools RPC or chat slash packet).
+    ServerAction { command: String, args: Vec<String> },
+    /// Toggle a client flag (e.g. `debugrender`, `screenshotmode`, `kpdvision`, `fpstrack`).
+    ClientToggle { key: String, arg: Option<String> },
+    /// Unknown command.
+    Unknown(String),
+}
+
+/// Registry of every command recovered from the shipped binary plus the documented allowlist.
+#[derive(Debug, Clone)]
+pub struct CommandRegistry {
+    specs: Vec<CommandSpec>,
+}
+
+impl Default for CommandRegistry {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl CommandRegistry {
+    pub fn new() -> Self {
+        Self {
+            specs: vec![
+                // --- FRVR Dev Tools commands (krunker-linux .rodata .frvr-dev-tools-ui__commands-list) ---
+                CommandSpec {
+                    name: "addbot",
+                    usage: "addbot [team]",
+                    description: "Add Bot",
+                    kind: CommandKind::DevTools,
+                    ida_addr: "rodata:dev-tools",
+                },
+                CommandSpec {
+                    name: "removebots",
+                    usage: "removebots",
+                    description: "Remove Bots",
+                    kind: CommandKind::DevTools,
+                    ida_addr: "rodata:dev-tools",
+                },
+                CommandSpec {
+                    name: "togglebotlook",
+                    usage: "togglebotlook",
+                    description: "Toggle Bots: Look",
+                    kind: CommandKind::DevTools,
+                    ida_addr: "rodata:dev-tools",
+                },
+                CommandSpec {
+                    name: "togglebotfollow",
+                    usage: "togglebotfollow",
+                    description: "Toggle Bots: Follow",
+                    kind: CommandKind::DevTools,
+                    ida_addr: "rodata:dev-tools",
+                },
+                CommandSpec {
+                    name: "togglebotshoot",
+                    usage: "togglebotshoot",
+                    description: "Toggle Bots: Shoot",
+                    kind: CommandKind::DevTools,
+                    ida_addr: "rodata:dev-tools",
+                },
+                CommandSpec {
+                    name: "die",
+                    usage: "die",
+                    description: "Kill local player",
+                    kind: CommandKind::DevTools,
+                    ida_addr: "rodata:dev-tools",
+                },
+                CommandSpec {
+                    name: "dietoenemy",
+                    usage: "dietoenemy",
+                    description: "Die To Enemy",
+                    kind: CommandKind::DevTools,
+                    ida_addr: "rodata:dev-tools",
+                },
+                CommandSpec {
+                    name: "god",
+                    usage: "god",
+                    description: "Toggle god mode on dev server",
+                    kind: CommandKind::DevTools,
+                    ida_addr: "rodata:dev-tools",
+                },
+                CommandSpec {
+                    name: "noclip",
+                    usage: "noclip",
+                    description: "No Clip",
+                    kind: CommandKind::DevTools,
+                    ida_addr: "rodata:dev-tools",
+                },
+                CommandSpec {
+                    name: "endround",
+                    usage: "endround",
+                    description: "End Round",
+                    kind: CommandKind::DevTools,
+                    ida_addr: "rodata:dev-tools",
+                },
+                CommandSpec {
+                    name: "skipendtime",
+                    usage: "skipendtime",
+                    description: "Skip End Time",
+                    kind: CommandKind::DevTools,
+                    ida_addr: "rodata:dev-tools",
+                },
+                CommandSpec {
+                    name: "freezetime",
+                    usage: "freezetime",
+                    description: "Freeze Time",
+                    kind: CommandKind::DevTools,
+                    ida_addr: "rodata:dev-tools",
+                },
+                CommandSpec {
+                    name: "equipskin",
+                    usage: "equipskin <skin_id>",
+                    description: "Equip Skin",
+                    kind: CommandKind::DevTools,
+                    ida_addr: "rodata:dev-tools",
+                },
+                CommandSpec {
+                    name: "equipskinall",
+                    usage: "equipskinall <skin_id>",
+                    description: "Equip Skin On Everyone",
+                    kind: CommandKind::DevTools,
+                    ida_addr: "rodata:dev-tools",
+                },
+                CommandSpec {
+                    name: "incrementpositionlist",
+                    usage: "incrementpositionlist",
+                    description: "Increment Pos List",
+                    kind: CommandKind::DevTools,
+                    ida_addr: "rodata:dev-tools",
+                },
+                CommandSpec {
+                    name: "clearpositionlist",
+                    usage: "clearpositionlist",
+                    description: "Clear Pos List",
+                    kind: CommandKind::DevTools,
+                    ida_addr: "rodata:dev-tools",
+                },
+                CommandSpec {
+                    name: "screenshotmode",
+                    usage: "screenshotmode",
+                    description: "Toggle Screenshot Mode",
+                    kind: CommandKind::DevTools,
+                    ida_addr: "rodata:dev-tools",
+                },
+                CommandSpec {
+                    name: "debugrender",
+                    usage: "debugrender",
+                    description: "Debug Render (__frvr-krunker-dev-tools-render-debug)",
+                    kind: CommandKind::DevTools,
+                    ida_addr: "rodata:dev-tools",
+                },
+                CommandSpec {
+                    name: "fpstrack",
+                    usage: "fpstrack <start|stop>",
+                    description: "FPS track start / stop",
+                    kind: CommandKind::DevTools,
+                    ida_addr: "rodata:dev-tools",
+                },
+                // --- Chat slash commands (kr-hud/src/chat.rs IDA 0xabafe0 / 0xabb070 / 0xabb0e0) ---
+                CommandSpec {
+                    name: "/ping",
+                    usage: "/ping",
+                    description: "Measure server latency",
+                    kind: CommandKind::ChatSlash,
+                    ida_addr: "0xabafe0",
+                },
+                CommandSpec {
+                    name: "/vote",
+                    usage: "/vote <player>",
+                    description: "Start or cast a vote",
+                    kind: CommandKind::ChatSlash,
+                    ida_addr: "0xabb070",
+                },
+                CommandSpec {
+                    name: "/report",
+                    usage: "/report <player>",
+                    description: "Report a player",
+                    kind: CommandKind::ChatSlash,
+                    ida_addr: "0xabb070",
+                },
+                CommandSpec {
+                    name: "/profile",
+                    usage: "/profile <username>",
+                    description: "Open player profile",
+                    kind: CommandKind::ChatSlash,
+                    ida_addr: "0xabb0e0",
+                },
+                CommandSpec {
+                    name: "/gift",
+                    usage: "/gift <username> <amount>",
+                    description: "Gift KR to player",
+                    kind: CommandKind::ChatSlash,
+                    ida_addr: "0xabb0e0",
+                },
+                CommandSpec {
+                    name: "/accept",
+                    usage: "/accept",
+                    description: "Accept pending invite or trade",
+                    kind: CommandKind::ChatSlash,
+                    ida_addr: "0xabb0e0",
+                },
+                CommandSpec {
+                    name: "/deny",
+                    usage: "/deny",
+                    description: "Deny pending invite or trade",
+                    kind: CommandKind::ChatSlash,
+                    ida_addr: "0xabb0e0",
+                },
+                CommandSpec {
+                    name: "/me",
+                    usage: "/me <action>",
+                    description: "Send emote action in chat",
+                    kind: CommandKind::ChatSlash,
+                    ida_addr: "0xabafe0",
+                },
+                // --- kr-script / spectate commands (0xe2f7e0, 0xe59f50, 0xe7b9a0, 0x1051290, 0x59ccc0) ---
+                CommandSpec {
+                    name: "ks",
+                    usage: "ks <expr>",
+                    description: "Evaluate KrunkScript snippet ([KRUNKSCRIPT])",
+                    kind: CommandKind::Script,
+                    ida_addr: "0xe2f7e0/0xe59f50/0xe7b9a0",
+                },
+                CommandSpec {
+                    name: "kpdvision",
+                    usage: "kpdvision",
+                    description: "Toggle KPD Vision (kr_app::play::spectate)",
+                    kind: CommandKind::Script,
+                    ida_addr: "0x59ccc0",
+                },
+                // --- Documented local console allowlist ---
+                CommandSpec {
+                    name: "help",
+                    usage: "help [command]",
+                    description: "List available console commands",
+                    kind: CommandKind::Allowlist,
+                    ida_addr: "allowlist",
+                },
+                CommandSpec {
+                    name: "clear",
+                    usage: "clear",
+                    description: "Clear console output log",
+                    kind: CommandKind::Allowlist,
+                    ida_addr: "allowlist",
+                },
+                CommandSpec {
+                    name: "history",
+                    usage: "history",
+                    description: "Show command history",
+                    kind: CommandKind::Allowlist,
+                    ida_addr: "allowlist",
+                },
+                CommandSpec {
+                    name: "status",
+                    usage: "status",
+                    description: "Show console and DOM mount status",
+                    kind: CommandKind::Allowlist,
+                    ida_addr: "allowlist",
+                },
+            ],
+        }
+    }
+
+    pub fn specs(&self) -> &[CommandSpec] {
+        &self.specs
+    }
+
+    pub fn find(&self, name: &str) -> Option<&CommandSpec> {
+        let lower = name.to_ascii_lowercase();
+        self.specs.iter().find(|s| s.name == lower)
+    }
+
+    /// Dispatch a raw command line string.
+    // IDA 0xabafe0 (chat dispatch) + IDA 0xe7b9a0 (kr-script Luau VM) + IDA 0x59ccc0 (cheat_js)
+    pub fn execute(&self, raw_line: &str) -> CommandOutcome {
+        let trimmed = raw_line.trim();
+        if trimmed.is_empty() {
+            return CommandOutcome::Output(String::new());
+        }
+        let mut parts = trimmed.split_whitespace();
+        let cmd = parts.next().unwrap_or("").to_ascii_lowercase();
+        let args: Vec<String> = parts.map(|s| s.to_string()).collect();
+
+        match cmd.as_str() {
+            // Allowlist handlers
+            "help" => {
+                if let Some(target) = args.first() {
+                    if let Some(spec) = self.find(target) {
+                        return CommandOutcome::Output(format!(
+                            "{} - {} [IDA {}]",
+                            spec.usage, spec.description, spec.ida_addr
+                        ));
+                    }
+                    return CommandOutcome::Unknown(target.clone());
+                }
+                let list: Vec<&str> = self.specs.iter().map(|s| s.name).collect();
+                CommandOutcome::Output(format!("commands ({}): {}", list.len(), list.join(", ")))
+            }
+            "clear" => CommandOutcome::Clear,
+            "history" => CommandOutcome::Output("use DevConsole::history() to inspect".into()),
+            "status" => CommandOutcome::Output(format!(
+                "kr-console ready ({} registered commands)",
+                self.specs.len()
+            )),
+
+            // Local toggles recovered from dev-tools & spectate
+            // IDA rodata: __frvr-krunker-dev-tools-render-debug
+            "debugrender" => CommandOutcome::ClientToggle {
+                key: "__frvr-krunker-dev-tools-render-debug".to_string(),
+                arg: args.first().cloned(),
+            },
+            "screenshotmode" => CommandOutcome::ClientToggle {
+                key: "screenshotMode".to_string(),
+                arg: args.first().cloned(),
+            },
+            "fpstrack" => CommandOutcome::ClientToggle {
+                key: "fpsTrack".to_string(),
+                arg: args.first().cloned(),
+            },
+            // IDA 0x59ccc0 / kr_app::play::spectate
+            "kpdvision" => CommandOutcome::ClientToggle {
+                key: "kpdVision".to_string(),
+                arg: None,
+            },
+
+            // IDA 0xe2f7e0 / 0xe59f50 / 0xe7b9a0 (kr-script)
+            "ks" => {
+                let code = args.join(" ");
+                CommandOutcome::Output(format!("[KRUNKSCRIPT] queued ({} bytes): {code}", code.len()))
+            }
+
+            // Server dev-tools & chat slash commands
+            other => {
+                if let Some(spec) = self.find(other) {
+                    match spec.kind {
+                        CommandKind::DevTools | CommandKind::ChatSlash => {
+                            CommandOutcome::ServerAction {
+                                command: spec.name.to_string(),
+                                args,
+                            }
+                        }
+                        CommandKind::Script | CommandKind::Allowlist => {
+                            CommandOutcome::Output(format!("handled {}", spec.name))
+                        }
+                    }
+                } else {
+                    CommandOutcome::Unknown(other.to_string())
+                }
+            }
+        }
+    }
+}
