@@ -1702,3 +1702,159 @@ fn server_world_loads_real_official_burg_and_matches_physics_semantics() {
     );
     assert!((yp.yaw.to_degrees() - (-41.07047)).abs() < 1e-3, "yaw -7000 mrad -> {}", yp.yaw.to_degrees());
 }
+
+#[test]
+fn fire_direction_matches_shipped_sincos_yaw_plus_pi() {
+    use kr_server::sim::weapon_fire_direction;
+    use std::f64::consts::{FRAC_PI_2, PI};
+
+    // Expected unit vectors from shipped 0x1002680 (0x1005c48..0x1005d5d):
+    // (-sin(yaw) * cos(pitch), sin(pitch), -cos(yaw) * cos(pitch)).
+    let cases: [(f64, f64, [f64; 3]); 10] = [
+        (0.0, 0.0, [0.0, 0.0, -1.0]),
+        (FRAC_PI_2, 0.0, [-1.0, 0.0, 0.0]),
+        (PI, 0.0, [0.0, 0.0, 1.0]),
+        (-FRAC_PI_2, 0.0, [1.0, 0.0, 0.0]),
+        (PI, 0.0, [0.0, 0.0, 1.0]),
+        (0.0, -FRAC_PI_2, [0.0, -1.0, 0.0]),
+        (FRAC_PI_2, -FRAC_PI_2, [0.0, -1.0, 0.0]),
+        (PI, -FRAC_PI_2, [0.0, -1.0, 0.0]),
+        (-FRAC_PI_2, -FRAC_PI_2, [0.0, -1.0, 0.0]),
+        (PI, -FRAC_PI_2, [0.0, -1.0, 0.0]),
+    ];
+
+    for (yaw, pitch, exp) in cases {
+        let got = weapon_fire_direction(yaw, pitch);
+        assert!(
+            (got[0] - exp[0]).abs() < 1e-12
+                && (got[1] - exp[1]).abs() < 1e-12
+                && (got[2] - exp[2]).abs() < 1e-12,
+            "weapon_fire_direction({yaw}, {pitch}) = {got:?}, expected {exp:?}"
+        );
+    }
+}
+
+#[test]
+fn movement_direction_matches_shipped_default_mov_and_fire() {
+    use kr_server::sim::{
+        default_weapon_table, proc_inputs_step, weapon_fire_direction, PlayerInputStep,
+        PlayerSim, SpatialWorld, MOVE_SPEED,
+    };
+    use std::collections::HashMap;
+    use std::f64::consts::{FRAC_PI_2, FRAC_PI_4, PI};
+
+    // Unobstructed world so velocity reflects the pure Default.mov horizontal basis.
+    let world = SpatialWorld {
+        map_index: 0,
+        map_name: "empty".into(),
+        colliders: Vec::new(),
+        ramps: Vec::new(),
+        grid: HashMap::new(),
+        spawns: vec![[0.0, 0.0, 0.0]],
+        objectives: Vec::new(),
+        death_y: -100.0,
+    };
+    let wt = default_weapon_table();
+
+    for yaw in [
+        0.0,
+        FRAC_PI_4,
+        FRAC_PI_2,
+        3.0 * FRAC_PI_4,
+        PI,
+        -FRAC_PI_4,
+        -FRAC_PI_2,
+        -3.0 * FRAC_PI_4,
+    ] {
+        let mut p = PlayerSim::new(1, "mover".into(), 0, [0.0, 0.0, 0.0]);
+        proc_inputs_step(
+            &mut p,
+            &PlayerInputStep {
+                forward: 1.0,
+                yaw: yaw as f32,
+                ..Default::default()
+            },
+            &world,
+            &wt,
+            0.05,
+        );
+        let fire = weapon_fire_direction(p.yaw, 0.0);
+        assert!(
+            (p.vel_x - fire[0] * MOVE_SPEED).abs() < 1e-9
+                && (p.vel_z - fire[2] * MOVE_SPEED).abs() < 1e-9,
+            "yaw={yaw}: forward vel=({}, {}) vs fire*speed=({}, {})",
+            p.vel_x,
+            p.vel_z,
+            fire[0] * MOVE_SPEED,
+            fire[2] * MOVE_SPEED
+        );
+
+        let (sy, cy) = p.yaw.sin_cos();
+        proc_inputs_step(
+            &mut p,
+            &PlayerInputStep {
+                right: 1.0,
+                yaw: yaw as f32,
+                ..Default::default()
+            },
+            &world,
+            &wt,
+            0.05,
+        );
+        assert!(
+            (p.vel_x - cy * MOVE_SPEED).abs() < 1e-9
+                && (p.vel_z - (-sy) * MOVE_SPEED).abs() < 1e-9,
+            "yaw={yaw}: right vel=({}, {}) expected ({}, {})",
+            p.vel_x,
+            p.vel_z,
+            cy * MOVE_SPEED,
+            -sy * MOVE_SPEED
+        );
+    }
+}
+
+#[test]
+fn hitscan_straight_ahead_hits_target() {
+    use kr_server::sim::{
+        default_weapon_table, resolve_hitscan, weapon_fire_direction, PlayerSim, SpatialWorld,
+    };
+    use std::collections::HashMap;
+    use std::f64::consts::FRAC_PI_2;
+
+    let world = SpatialWorld {
+        map_index: 0,
+        map_name: "empty".into(),
+        colliders: Vec::new(),
+        ramps: Vec::new(),
+        grid: HashMap::new(),
+        spawns: vec![[0.0, 0.0, 0.0]],
+        objectives: Vec::new(),
+        death_y: -100.0,
+    };
+    let wt = default_weapon_table();
+    let sniper = &wt[0];
+
+    // Straight ahead at yaw=0, pitch=0 is -Z: target at (0, 0, -50) must be hit.
+    let shooter = PlayerSim::new(1, "shooter".into(), 0, [0.0, 0.0, 0.0]);
+    let target_neg_z = PlayerSim::new(2, "target_neg_z".into(), 0, [0.0, 0.0, -50.0]);
+    let dir0 = weapon_fire_direction(0.0, 0.0);
+    let hit0 = resolve_hitscan(1, shooter.eye_pos(), dir0, sniper, &world, &[shooter.clone(), target_neg_z])
+        .expect("shot at yaw=0, pitch=0 must hit target straight ahead on -Z");
+    assert_eq!(hit0.target_id, 2);
+    assert!(hit0.damage >= 100);
+
+    // At yaw=+PI/2, pitch=0, fire goes along -X: target at (-50, 0, 0) hits, target at (+50, 0, 0) misses.
+    let target_neg_x = PlayerSim::new(3, "target_neg_x".into(), 0, [-50.0, 0.0, 0.0]);
+    let target_pos_x = PlayerSim::new(4, "target_pos_x".into(), 0, [50.0, 0.0, 0.0]);
+    let dir_left = weapon_fire_direction(FRAC_PI_2, 0.0);
+    let hit_left = resolve_hitscan(
+        1,
+        shooter.eye_pos(),
+        dir_left,
+        sniper,
+        &world,
+        &[shooter.clone(), target_neg_x, target_pos_x],
+    )
+    .expect("shot at yaw=+PI/2, pitch=0 must hit target at -X, not +X");
+    assert_eq!(hit_left.target_id, 3);
+}

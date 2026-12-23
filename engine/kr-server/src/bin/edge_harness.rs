@@ -154,6 +154,42 @@ where
     panic!("timed out waiting for S2C frame");
 }
 
+/// Real Burg geometry (`maps/official/00_burg.json`): the server assigns spawn `players.len()`, so
+/// the 9th joiner gets spawn 8 `[-197, 14, 113]`, the only spawn with a clear sightline to spawn 0
+/// `[-84, 14, 58]` (125.7 u; floor top 0.0, deck top 14.0, blocker box[1223] max z = 15.0).
+const FILLER_CLIENTS: usize = 7;
+
+/// Join one idle filler client (load -> en) and keep it alive in a thread that answers `pi` with `po`.
+fn spawn_filler(idx: usize, stop: std::sync::Arc<std::sync::atomic::AtomicBool>) -> std::thread::JoinHandle<()> {
+    let key = format!("f1f1f1f1-0000-4000-8000-0000000000{idx:02x}");
+    let token = fetch_anon_token();
+    let url = format!(
+        "wss://coordinator.krunk.io/ws?gameId=SSS%3Afyz64&clientKey={key}&at={token}&luau=2"
+    );
+    let mut ws = WsClient::connect(&url, &[]).expect("connect filler");
+    let mut ah = AhNumState::new();
+    let _ = read_until_s2c(&mut ws, &mut ah, Duration::from_secs(5), |id, _| *id == S2cPacketId::InitLoad);
+    let load = encode_c2s_frame(&C2sPacketId::Load, &[], &mut ah);
+    ws.send_binary(&load).expect("filler load");
+    let _ = read_until_s2c(&mut ws, &mut ah, Duration::from_secs(5), |id, _| *id == S2cPacketId::SocketPing);
+    let en = encode_c2s_frame(&C2sPacketId::EnterGame, &build_real_en_hunter(1), &mut ah);
+    ws.send_binary(&en).expect("filler en");
+    std::thread::spawn(move || {
+        while !stop.load(std::sync::atomic::Ordering::SeqCst) {
+            let Ok(frame) = ws.read_frame() else { return };
+            if let Ok((id, _, _)) = decode_s2c_frame(&frame.payload) {
+                if id == S2cPacketId::SocketPing {
+                    let po = encode_c2s_frame(&C2sPacketId::Ping, &[], &mut ah);
+                    if ws.send_binary(&po).is_err() {
+                        return;
+                    }
+                }
+            }
+        }
+        let _ = ws.close(1000);
+    })
+}
+
 fn main() {
     let client_key_a = "74a7f1b4-74dc-4b75-aaf5-aa6dca0758b9";
     let client_key_b = "85b8e2c5-85ed-4c86-bbf6-bb7edb1869ca";
@@ -231,6 +267,10 @@ fn main() {
     assert_eq!(add_a_flat.len(), ADD_PLAYERS_STRIDE);
     let sid_a = add_a_flat[1].as_u64().unwrap() as u32;
     let init_z_a = add_a_flat[4].as_f64().unwrap();
+    let a_x = add_a_flat[2].as_f64().unwrap();
+    let base_y = add_a_flat[3].as_f64().unwrap();
+    // Burg spawn 0 is [-84, 14, 58]: spawn Y is not 0.
+    assert_eq!((a_x, base_y, init_z_a), (-84.0, 14.0, 58.0), "Client A must take Burg spawn 0");
     assert_eq!(add_a_flat[6].as_i64(), Some(1)); // Hunter
     assert_eq!(add_a_flat[7].as_i64(), Some(100)); // hp=100
 
@@ -240,7 +280,14 @@ fn main() {
         });
     assert!(sync_a0[0].as_array().unwrap().len() >= SYNC_PLAYER_MIN_FIELDS);
 
-    // 2. Connect Client B to the same room SSS:fyz64 and join as Hunter
+    // 2. Seven idle fillers take spawns 1..=7, then Client B (the 9th joiner) takes spawn 8.
+    let filler_stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let mut filler_handles = Vec::new();
+    for i in 0..FILLER_CLIENTS {
+        filler_handles.push(spawn_filler(i, std::sync::Arc::clone(&filler_stop)));
+    }
+
+    // Connect Client B to the same room SSS:fyz64 and join as Hunter
     let url_b = format!(
         "wss://coordinator.krunk.io/ws?gameId=SSS%3Afyz64&clientKey={client_key_b}&at={token_b}&luau=2"
     );
@@ -270,7 +317,9 @@ fn main() {
     let sid_b = add_b_flat[1].as_u64().unwrap() as u32;
     let b_hp_before = add_b_flat[7].as_i64().unwrap();
     let b_x = add_b_flat[2].as_f64().unwrap();
+    let b_y = add_b_flat[3].as_f64().unwrap();
     let b_z = add_b_flat[4].as_f64().unwrap();
+    assert_eq!((b_x, b_y, b_z), (-197.0, 14.0, 113.0), "Client B must take Burg spawn 8");
     assert_eq!(b_hp_before, 100);
 
     // Check /health shows players == 2 while both are connected
@@ -284,13 +333,13 @@ fn main() {
     .expect("GET /health");
     assert_eq!(health.status, 200);
     assert!(
-        health.body.contains("\"players\":2"),
-        "expected players:2 in /health, got {}",
+        health.body.contains("\"players\":9"),
+        "expected players:9 in /health (A + 7 fillers + B), got {}",
         health.body
     );
     println!("HEALTH_TWO_PLAYERS {}", health.body);
     println!("CLIENT_A key={client_key_a} sid={sid_a} spawn_z={init_z_a}");
-    println!("CLIENT_B key={client_key_b} sid={sid_b} spawn=({b_x}, 0.0, {b_z}) hp_before={b_hp_before}");
+    println!("CLIENT_B key={client_key_b} sid={sid_b} spawn=({b_x}, {b_y}, {b_z}) hp_before={b_hp_before}");
 
     // 3. Test 15-field C2S "q" inputs on Client A: moveDir, crouch, ads, reload, jump (rise + land)
     // 3a. moveDir=1 (forward along -Z per krunker_link.c:13)
@@ -365,12 +414,12 @@ fn main() {
                 let y = c[2].as_f64().unwrap();
                 let on_ground = c[7].as_bool().unwrap();
                 obs_aim_hip = c[10].as_f64().unwrap();
-                if y > 0.1 {
+                if y > base_y + 0.1 {
                     saw_airborne = true;
-                    if y > peak_y {
-                        peak_y = y;
+                    if y - base_y > peak_y {
+                        peak_y = y - base_y;
                     }
-                } else if saw_airborne && on_ground && y == 0.0 {
+                } else if saw_airborne && on_ground && (y - base_y).abs() < 1e-6 {
                     saw_landed = true;
                 }
             }
@@ -382,14 +431,21 @@ fn main() {
         "INPUT_ASSERT_OK moveDir(z={init_z_a:.2}->{moved_z:.2}) crouchVal={obs_crouch} aimVal(ads={obs_aim_ads},hip={obs_aim_hip}) jump(peak_y={peak_y:.2},landed=0.0) reload=ok"
     );
 
-    // 4. Full two-client combat chain: Client A aims at Client B (+Z, yaw=PI) and fires Hunter Sniper (100 dmg -> lethal!)
+    // 4. Full two-client combat chain: Client A (spawn 0, now at z = moved_z) aims at Client B
+    // (spawn 8, 125.7 u away, clear sightline) with the SERVER fire convention
+    // `weapon_fire_direction = (-sin yaw, sin pitch, -cos yaw)` => yaw = atan2(-dx, -dz).
+    let (aim_dx, aim_dy, aim_dz) = (b_x - a_x, (b_y + 6.0) - (base_y + 9.5), b_z - moved_z);
+    let aim_len = (aim_dx * aim_dx + aim_dy * aim_dy + aim_dz * aim_dz).sqrt();
+    let aim_yaw = (-aim_dx).atan2(-aim_dz);
+    let aim_pitch = (aim_dy / aim_len).asin();
+    println!("AIM A->B dist={aim_len:.1} yaw={aim_yaw:.4} pitch={aim_pitch:.4}");
     let q_shoot = encode_c2s_frame(
         &C2sPacketId::Input,
         &build_q_15(
             4,
             50.0,
-            0.0,
-            std::f64::consts::PI,
+            aim_pitch,
+            aim_yaw,
             -1,
             true,
             false,
@@ -494,6 +550,10 @@ fn main() {
     println!("COMBAT_FRAME_5_GET_SCORE delta={score_delta} abs={score_abs} hex={hex_get_score}");
     println!("RESPAWN_FRAME_0_ADD_PLAYERS hp={respawn_hp} len={} hex={hex_respawn_add}", respawn_add_raw.len());
     println!("RESPAWN_FRAME_H_FULL hp=100 hex={hex_respawn_health}");
+    filler_stop.store(true, std::sync::atomic::Ordering::SeqCst);
+    for h in filler_handles {
+        let _ = h.join();
+    }
 
     // 5. Measure 100+ k ticks @ 20 Hz, 3 pi pings @ 5,000 ms, timer countdown, and max inter-frame gap < 2,000 ms
     let _ = ws_b.close(1000);

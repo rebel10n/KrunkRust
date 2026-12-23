@@ -1580,13 +1580,13 @@ impl KrRenderer {
                     let scale = 6.2 / ext;
                     let center = (gpu_wep.min + gpu_wep.max) * 0.5;
                     let hand_world = p.pos
-                        + Mat4::from_rotation_y(-p.yaw).transform_point3(Vec3::new(
+                        + Mat4::from_rotation_y(p.yaw).transform_point3(Vec3::new(
                             1.8,
                             PLAYER_HEIGHT * 0.58 * squat,
                             -2.2,
                         ));
                     let model = Mat4::from_translation(hand_world)
-                        * Mat4::from_rotation_y(-p.yaw + std::f32::consts::FRAC_PI_2)
+                        * Mat4::from_rotation_y(p.yaw + std::f32::consts::FRAC_PI_2)
                         * Mat4::from_rotation_x(p.pitch * 0.5)
                         * Mat4::from_scale(Vec3::splat(scale))
                         * Mat4::from_translation(-center);
@@ -2947,7 +2947,7 @@ fn push_articulated_player(
     torso_col: [f32; 4],
     squat: f32,
 ) {
-    let root = Mat4::from_translation(p.pos) * Mat4::from_rotation_y(-p.yaw);
+    let root = Mat4::from_translation(p.pos) * Mat4::from_rotation_y(p.yaw);
     let leg_h = 4.2 * squat;
     let torso_h = 3.8 * squat;
     let head_y = leg_h + torso_h + 1.45;

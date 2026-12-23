@@ -580,11 +580,12 @@ pub fn ray_aabb_hitscan(
 // `kr-hud`, `kr-screens`, and `kr-render` compile against real IDA-ported `kr-sim` functions
 // with ZERO offline bots and ZERO invented match/score/kill/timer/respawn state.
 
-// ADAPTER wrapping IDA 0x1002680
-/// Unit forward look direction for `(yaw, pitch)` in right-handed Y-up coordinates.
+// ADAPTER wrapping IDA 0x1002680 (0x1005c48..0x1005d5d: sincos(yaw + PI), sincos(pitch))
+/// Unit forward look direction for `(yaw, pitch)` in right-handed Y-up coordinates:
+/// `(-sin yaw * cos pitch, sin pitch, -cos yaw * cos pitch)`.
 pub fn look_direction(yaw: f32, pitch: f32) -> Vec3 {
     let cp = pitch.cos();
-    Vec3::new(yaw.sin() * cp, pitch.sin(), -yaw.cos() * cp).normalize_or_zero()
+    Vec3::new(-yaw.sin() * cp, pitch.sin(), -yaw.cos() * cp).normalize_or_zero()
 }
 
 pub struct SimEngine {
@@ -892,10 +893,11 @@ impl SimEngine {
         p.crouching = local_input.crouch;
         p.height = if p.crouching { CROUCH_HEIGHT } else { PLAYER_HEIGHT as f64 };
 
-        // IDA 0xff6c60: jump heading via sincos(yaw)
+        // IDA 0xfe3030 (Default.mov, 0xfe886d..0xfe88d1) & player.c:1811-1812:
+        // forward = (-sin yaw, -cos yaw), right = (+cos yaw, -sin yaw).
         let (sin_y, cos_y) = sub_ff6c60(p);
-        let dir_x = sin_y * (local_input.forward as f64) + cos_y * (local_input.right as f64);
-        let dir_z = -cos_y * (local_input.forward as f64) + sin_y * (local_input.right as f64);
+        let dir_x = -sin_y * (local_input.forward as f64) + cos_y * (local_input.right as f64);
+        let dir_z = -cos_y * (local_input.forward as f64) - sin_y * (local_input.right as f64);
         let mut speed = MOVE_SPEED;
         if p.crouching {
             speed *= CROUCH_SPEED_MULT;
@@ -1327,5 +1329,110 @@ mod tests {
         assert_eq!(ents.len(), 1);
         assert_eq!(ents[0].id, 9.0);
         assert_eq!(removed, vec![7.0]);
+    }
+
+    #[test]
+    fn look_direction_matches_weapon_fire_direction_all_quadrants() {
+        use std::f64::consts::{FRAC_PI_2, FRAC_PI_4, PI};
+
+        let yaws = [
+            0.0,
+            FRAC_PI_4,
+            FRAC_PI_2,
+            3.0 * FRAC_PI_4,
+            PI,
+            -FRAC_PI_4,
+            -FRAC_PI_2,
+            -3.0 * FRAC_PI_4,
+        ];
+        let pitches = [0.0, -FRAC_PI_2];
+
+        for &pitch in &pitches {
+            for &yaw in &yaws {
+                let p = RealPlayerState {
+                    yaw,
+                    pitch,
+                    ..RealPlayerState::default()
+                };
+                let (fx, fy, fz) = weapon_fire_direction(&p);
+                let l = look_direction(yaw as f32, pitch as f32);
+                assert!(
+                    (f64::from(l.x) - fx).abs() < 1e-6
+                        && (f64::from(l.y) - fy).abs() < 1e-6
+                        && (f64::from(l.z) - fz).abs() < 1e-6,
+                    "yaw={yaw} pitch={pitch}: look=({},{},{}) fire=({fx},{fy},{fz})",
+                    l.x,
+                    l.y,
+                    l.z
+                );
+                if fx.abs() > 1e-6 {
+                    assert_eq!(f64::from(l.x).signum(), fx.signum(), "x sign yaw={yaw}");
+                }
+                if fy.abs() > 1e-6 {
+                    assert_eq!(f64::from(l.y).signum(), fy.signum(), "y sign pitch={pitch}");
+                }
+                if fz.abs() > 1e-6 {
+                    assert_eq!(f64::from(l.z).signum(), fz.signum(), "z sign yaw={yaw}");
+                }
+            }
+        }
+
+        // Exact cardinal checks matching shipped 0x1002680 (sincos(yaw + PI)):
+        let check = |yaw: f32, pitch: f32, ex: f32, ey: f32, ez: f32| {
+            let l = look_direction(yaw, pitch);
+            assert!(
+                (l.x - ex).abs() < 1e-6 && (l.y - ey).abs() < 1e-6 && (l.z - ez).abs() < 1e-6,
+                "look_direction({yaw}, {pitch}) = {l:?}, expected ({ex}, {ey}, {ez})"
+            );
+        };
+        check(0.0, 0.0, 0.0, 0.0, -1.0);
+        check(std::f32::consts::FRAC_PI_2, 0.0, -1.0, 0.0, 0.0);
+        check(std::f32::consts::PI, 0.0, 0.0, 0.0, 1.0);
+        check(-std::f32::consts::FRAC_PI_2, 0.0, 1.0, 0.0, 0.0);
+        check(0.0, -std::f32::consts::FRAC_PI_2, 0.0, -1.0, 0.0);
+    }
+
+    #[test]
+    fn client_step_movement_matches_shipped_default_mov_sign() {
+        let burg_path = kr_assets::tex_loader::native_assets_dir()
+            .join("maps")
+            .join("official")
+            .join("00_burg.json");
+        if !burg_path.is_file() {
+            eprintln!(
+                "skip: official map 0 (00_burg.json) missing at {}",
+                burg_path.display()
+            );
+            return;
+        }
+        let data = Arc::new(GameData::load_default().expect("game data"));
+        let mut map = kr_assets::map_loader::try_load_map_by_index(0).expect("burg");
+        map.boxes.clear();
+        map.ramps.clear();
+        let mut engine = SimEngine::new(data, map, GameMode::Ffa, 0, 0);
+        let yaw = std::f32::consts::FRAC_PI_2;
+        engine.step(
+            0.05,
+            &SimInput {
+                forward: 1.0,
+                yaw,
+                ..SimInput::default()
+            },
+        );
+        let p = engine.local_player();
+        assert!((p.vel.x - (-MOVE_SPEED as f32)).abs() < 1e-4, "fwd vel.x={}", p.vel.x);
+        assert!(p.vel.z.abs() < 1e-4, "fwd vel.z={}", p.vel.z);
+
+        engine.step(
+            0.05,
+            &SimInput {
+                right: 1.0,
+                yaw,
+                ..SimInput::default()
+            },
+        );
+        let p = engine.local_player();
+        assert!(p.vel.x.abs() < 1e-4, "right vel.x={}", p.vel.x);
+        assert!((p.vel.z - (-MOVE_SPEED as f32)).abs() < 1e-4, "right vel.z={}", p.vel.z);
     }
 }

@@ -242,7 +242,7 @@ fn open_lane_yaw(sim: &SimEngine) -> f32 {
     let steps = 16;
     for i in 0..steps {
         let yaw = (i as f32) * std::f32::consts::TAU / (steps as f32);
-        let dir = Vec3::new(yaw.sin(), 0.0, -yaw.cos());
+        let dir = Vec3::new(-yaw.sin(), 0.0, -yaw.cos());
         let mut nearest = 400.0f32;
         for b in &sim.map().boxes {
             if !b.collidable {
@@ -1590,7 +1590,9 @@ mod tests {
         let (pa, pb) = (pos_of(&a.c, sid_a).unwrap(), pos_of(&a.c, sid_b).unwrap());
         let d = [pb[0] - pa[0], (pb[1] + 6.0) - (pa[1] + 9.5), pb[2] - pa[2]];
         let len = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
-        a.yaw = f64::from(d[0]).atan2(f64::from(-d[2]));
+        // Shipped right-handed convention (0x1002680 & camera.c:59-64):
+        // dir = (-sin yaw * cos pitch, sin pitch, -cos yaw * cos pitch) => yaw = atan2(-dx, -dz).
+        a.yaw = f64::from(-d[0]).atan2(f64::from(-d[2]));
         a.pitch = f64::from(d[1] / len).asin();
         eprintln!("TWO A aims at B: dist={len:.1} yaw={:.4} pitch={:.4}", a.yaw, a.pitch);
         let hp_before = b.c.state().players.get(&sid_b).map(|p| p.health);
@@ -1658,6 +1660,158 @@ mod tests {
         );
         let _ = a.c.close();
         let _ = b.c.close();
+    }
+
+    /// Offline: the client sim's own kill plane (`real_physics.rs` `death_y` respawn).
+    #[test]
+    fn client_sim_kill_plane_respawns() {
+        let burg_path = kr_assets::tex_loader::native_assets_dir()
+            .join("maps")
+            .join("official")
+            .join("00_burg.json");
+        if !burg_path.is_file() {
+            eprintln!(
+                "skip: official map 0 (00_burg.json) missing at {}",
+                burg_path.display()
+            );
+            return;
+        }
+        let data = load_game_data(None).expect("data");
+        let map = kr_assets::map_loader::try_load_map_by_index(0).expect("burg");
+        let death_y = map.death_y;
+        let spawn0 = map.spawns[0].pos;
+        let mut sim = SimEngine::new(data, map, GameMode::Ffa, 0, 1);
+        let local = sim.local_player();
+        // far outside the map footprint so there is no support below, y just above the plane
+        sim.apply_network_state(local.id, Vec3::new(5000.0, death_y + 5.0, 5000.0), Vec3::ZERO, 0.0, 0.0, 100.0);
+        let mut fell_at = None;
+        let mut respawn_pos = None;
+        for tick in 0..240 {
+            sim.step(FIXED_DT, &SimInput::default());
+            let p = sim.local_player().pos;
+            if fell_at.is_none() && p.y < death_y + 1.0 {
+                fell_at = Some((tick, p));
+            }
+            if p.x < 1000.0 {
+                respawn_pos = Some((tick, p));
+                break;
+            }
+        }
+        eprintln!("KILLPLANE client death_y={death_y} spawn0={spawn0:?} fell_at={fell_at:?} respawn={respawn_pos:?}");
+        assert!(respawn_pos.is_some(), "client sim never respawned after crossing death_y");
+    }
+
+    /// Network test (`--ignored`): nine live clients each walk toward the nearest map edge to
+    /// find the server's kill plane (`death_y = -100`) and report respawn events.
+    #[test]
+    #[ignore = "network: joins wss://coordinator.krunk.io/ws with nine clients"]
+    fn live_kill_plane() {
+        use crate::live_join::*;
+        use kr_live::{C2sPacketId, MatchEvent};
+        use std::sync::atomic::{AtomicBool, Ordering};
+        use std::sync::{Arc as A, Mutex};
+        use std::time::Duration;
+
+        let map = kr_assets::map_loader::try_load_map_by_index(0).expect("burg");
+        eprintln!("FALL map bounds {:?}..{:?} death_y={}", map.bounds_min, map.bounds_max, map.death_y);
+        #[derive(Default)]
+        struct Sh {
+            sid: u32,
+            first: Option<[f32; 3]>,
+            last: [f32; 3],
+            ymin: f32,
+            trace: Vec<(u128, [f32; 3])>,
+            events: Vec<String>,
+        }
+        let stop = A::new(AtomicBool::new(false));
+        let t0 = Instant::now();
+        let mut shared: Vec<A<Mutex<Sh>>> = Vec::new();
+        let mut handles = Vec::new();
+        for i in 0..9usize {
+            let sh = A::new(Mutex::new(Sh { ymin: f32::MAX, ..Default::default() }));
+            shared.push(A::clone(&sh));
+            let stop_t = A::clone(&stop);
+            let spawn = map.spawns[i].pos;
+            // nearest bound side: 0:-x 1:+x 2:-z 3:+z
+            let d = [spawn.x - map.bounds_min.x, map.bounds_max.x - spawn.x, spawn.z - map.bounds_min.z, map.bounds_max.z - spawn.z];
+            let side = (0..4).min_by(|a, b| d[*a].partial_cmp(&d[*b]).unwrap()).unwrap();
+            // server movement convention: yaw 0 -> -z, +PI/2 -> +x
+            let yaw = [-std::f64::consts::FRAC_PI_2, std::f64::consts::FRAC_PI_2, 0.0, std::f64::consts::PI][side];
+            eprintln!("FALL client {i}: spawn {spawn:?} nearest edge side {side} ({:.0} u) yaw={yaw:.3}", d[side]);
+            let key = format!("eeeeeeee-0000-4000-8000-0000000000{i:02x}");
+            let (c, _, _) = connect_and_join_live(
+                DEFAULT_MATCHMAKER_BASE,
+                DEFAULT_COORDINATOR_WS_BASE,
+                DEFAULT_GAME_ID,
+                &key,
+                &UiLoadoutState::default(),
+            )
+            .expect("join");
+            handles.push(std::thread::spawn(move || {
+                let mut c = c;
+                let mut enc = InputWindowEncoder::default();
+                let mut next_q = Instant::now();
+                let start = Instant::now();
+                let mut last_trace = 0u128;
+                while !stop_t.load(Ordering::SeqCst) {
+                    if Instant::now() >= next_q {
+                        let walking = start.elapsed() > Duration::from_millis(2000);
+                        let args = enc.encode_single_frame(50, 0.0, wrap_yaw_send(yaw), if walking { 1 } else { -1 }, false, false, false, false, false);
+                        if c.send_packet(&C2sPacketId::Input, &args).is_err() {
+                            return;
+                        }
+                        next_q += Duration::from_millis(50);
+                    }
+                    let ms = t0.elapsed().as_millis();
+                    match c.poll_once() {
+                        Ok(MatchEvent::SocketPing) => {
+                            let _ = c.send_ping_reply();
+                        }
+                        Ok(MatchEvent::SelfSynced { input_sn, .. }) => {
+                            let _ = c.send_sync_pong(input_sn);
+                        }
+                        Ok(MatchEvent::PlayersUpdated { .. }) => {
+                            let st = c.state();
+                            if let Some(me) = st.self_sid.and_then(|s| st.players.get(&s)) {
+                                let mut g = sh.lock().unwrap();
+                                g.sid = me.sid;
+                                if g.first.is_none() {
+                                    g.first = Some(me.pos);
+                                }
+                                g.last = me.pos;
+                                g.ymin = g.ymin.min(me.pos[1]);
+                                if ms - last_trace >= 500 {
+                                    last_trace = ms;
+                                    g.trace.push((ms, me.pos));
+                                }
+                            }
+                        }
+                        Ok(MatchEvent::Health(h)) => sh.lock().unwrap().events.push(format!("t={ms}ms HEALTH {h:?}")),
+                        Ok(MatchEvent::Kill(k)) => sh.lock().unwrap().events.push(format!("t={ms}ms KILL {k:?}")),
+                        Ok(MatchEvent::PlayersAdded(ids)) => sh.lock().unwrap().events.push(format!("t={ms}ms PLAYERS_ADDED {ids:?}")),
+                        _ => {}
+                    }
+                }
+                let _ = c.close();
+            }));
+        }
+        std::thread::sleep(Duration::from_secs(14));
+        stop.store(true, Ordering::SeqCst);
+        for h in handles {
+            let _ = h.join();
+        }
+        for (i, s) in shared.iter().enumerate() {
+            let g = s.lock().unwrap();
+            eprintln!("FALL client {i} sid={} first={:?} last={:?} ymin={:.2} events={}", g.sid, g.first, g.last, g.ymin, g.events.len());
+            if g.ymin < -90.0 || g.events.len() > 1 {
+                for (ms, p) in g.trace.iter() {
+                    eprintln!("FALL client {i} trace t={ms}ms pos={p:?}");
+                }
+                for e in g.events.iter() {
+                    eprintln!("FALL client {i} EVENT {e}");
+                }
+            }
+        }
     }
 
     /// Network test (`--ignored`): nine live clients (one per Burg spawn). Every shooter aims at
@@ -1749,54 +1903,96 @@ mod tests {
         for (i, (sid, pos)) in snap.iter().enumerate() {
             eprintln!("NINE client {i}: sid={sid} spawn={pos:?}");
         }
-        let mut first_hit: Option<(usize, usize)> = None;
-        'outer: for i in 0..9 {
-            let mut order: Vec<usize> = (0..9).filter(|j| *j != i).collect();
-            let dist = |j: usize| {
-                let (a, b) = (snap[i].1, snap[j].1);
-                ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)).sqrt()
-            };
-            order.sort_by(|x, y| dist(*x).partial_cmp(&dist(*y)).unwrap());
-            for j in order {
+        let map = kr_assets::map_loader::try_load_map_by_index(0).expect("burg");
+        let clear_los = |pa: [f32; 3], pb: [f32; 3]| -> bool {
+            let o = Vec3::new(pa[0], pa[1] + 9.5, pa[2]);
+            let t = Vec3::new(pb[0], pb[1] + 6.0, pb[2]);
+            let d = t - o;
+            !map.boxes.iter().filter(|b| b.collidable).any(|b| {
+                let (mut t0, mut t1) = (0.0f32, 1.0f32);
+                for ax in 0..3 {
+                    let (oo, dd, lo, hi) = (o[ax], d[ax], b.min[ax], b.max[ax]);
+                    if dd.abs() < 1e-6 {
+                        if oo < lo || oo > hi {
+                            return false;
+                        }
+                    } else {
+                        let (mut a, mut c) = ((lo - oo) / dd, (hi - oo) / dd);
+                        if a > c {
+                            std::mem::swap(&mut a, &mut c);
+                        }
+                        t0 = t0.max(a);
+                        t1 = t1.min(c);
+                        if t0 > t1 {
+                            return false;
+                        }
+                    }
+                }
+                true
+            })
+        };
+        let mut hits: Vec<(usize, usize, f32)> = Vec::new();
+        for i in 0..9 {
+            for j in 0..9 {
+                if i == j {
+                    continue;
+                }
                 let (pa, pb) = (snap[i].1, snap[j].1);
+                if !clear_los(pa, pb) {
+                    continue;
+                }
                 let d = [pb[0] - pa[0], (pb[1] + 6.0) - (pa[1] + 9.5), pb[2] - pa[2]];
                 let len = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
+                let before_s = shared[i].lock().unwrap().events.len();
+                let before_v = shared[j].lock().unwrap().events.len();
                 {
                     let mut g = shared[i].lock().unwrap();
-                    // Server convention (kr-server weapon_fire_direction: sincos(yaw + PI)):
+                    // Client look_direction and server weapon_fire_direction agree (0x1002680):
                     // dir = (-sin yaw, sin pitch, -cos yaw) => yaw = atan2(-dx, -dz).
-                    g.yaw = f64::from(-d[0]).atan2(f64::from(-d[2]));
-                    g.pitch = f64::from(d[1] / len).asin();
+                    let yaw = f64::from(-d[0]).atan2(f64::from(-d[2]));
+                    let pitch = f64::from(d[1] / len).asin();
+                    let look = kr_sim::engine::look_direction(yaw as f32, pitch as f32);
+                    assert!(
+                        (look.x - d[0] / len).abs() < 1e-4
+                            && (look.y - d[1] / len).abs() < 1e-4
+                            && (look.z - d[2] / len).abs() < 1e-4,
+                        "client look_direction mismatch: look={look:?} target={:?}",
+                        [d[0] / len, d[1] / len, d[2] / len]
+                    );
+                    g.yaw = yaw;
+                    g.pitch = pitch;
                     g.shoot = true;
                 }
                 std::thread::sleep(Duration::from_millis(700));
                 shared[i].lock().unwrap().shoot = false;
-                std::thread::sleep(Duration::from_millis(150));
-                let hit = shared[i].lock().unwrap().events.iter().any(|e| e.contains("DAMAGE"))
-                    || shared[j].lock().unwrap().events.iter().any(|e| e.contains("HEALTH"));
+                std::thread::sleep(Duration::from_millis(250));
+                let s_ev: Vec<String> = shared[i].lock().unwrap().events[before_s..].to_vec();
+                let v_ev: Vec<String> = shared[j].lock().unwrap().events[before_v..].to_vec();
+                eprintln!(
+                    "NINE PAIR shooter={i} (sid {}) -> target={j} (sid {}) dist={len:.1} shooter_ev={} target_ev={}",
+                    snap[i].0,
+                    snap[j].0,
+                    s_ev.len(),
+                    v_ev.len()
+                );
+                for e in &s_ev {
+                    eprintln!("NINE SHOOTER client {i}: {e}");
+                }
+                for e in &v_ev {
+                    eprintln!("NINE TARGET client {j}: {e}");
+                }
+                let hit = s_ev.iter().any(|e| e.contains("DAMAGE"))
+                    || v_ev.iter().any(|e| e.contains("HEALTH") || e.contains("KILL"));
                 if hit {
-                    eprintln!("NINE HIT shooter={i} (sid {}) -> target={j} (sid {}) dist={len:.1}", snap[i].0, snap[j].0);
-                    first_hit = Some((i, j));
-                    break 'outer;
+                    hits.push((i, j, len));
+                    // Wait for respawn so the reverse pair does not fire into a dead target.
+                    std::thread::sleep(Duration::from_millis(3200));
                 }
             }
-            eprintln!("NINE shooter {i}: no hit on any of the 8 spawns");
         }
-        std::thread::sleep(Duration::from_millis(800));
-        if let Some((i, j)) = first_hit {
-            for (who, k) in [("SHOOTER", i), ("VICTIM", j)] {
-                let g = shared[k].lock().unwrap();
-                for e in g.events.iter().take(12) {
-                    eprintln!("NINE {who} client {k}: {e}");
-                }
-                eprintln!("NINE {who} client {k} sees roster (sid,pos,health): {:?}", g.others);
-            }
-            for k in (0..9).filter(|k| *k != i && *k != j).take(1) {
-                let g = shared[k].lock().unwrap();
-                eprintln!("NINE BYSTANDER client {k} events: {}", g.events.len());
-            }
-        } else {
-            eprintln!("NINE no hit registered from any shooter at any spawn");
+        eprintln!("NINE SUMMARY hits={hits:?}");
+        if hits.is_empty() {
+            eprintln!("NINE no hit registered from any clear spawn pair");
         }
         stop.store(true, Ordering::SeqCst);
         for h in handles {

@@ -1159,10 +1159,12 @@ pub fn proc_inputs_step(
         player.reload_timer = (player.reload_timer - dt).max(0.0);
     }
 
-    // IDA 0xff6c60: horizontal movement basis via sincos(yaw)
+    // IDA 0xfe3030 (Default.mov, 0xfe886d..0xfe88d1) & player.c:1811-1812:
+    // vel += accel * (cos(move_dir - yaw), sin(move_dir - yaw)).
+    // Forward (move_dir = -PI/2): (-sin yaw, -cos yaw); right (move_dir = 0): (+cos yaw, -sin yaw).
     let (sin_y, cos_y) = jump_heading(player);
-    let move_x = sin_y * (input.forward as f64) + cos_y * (input.right as f64);
-    let move_z = -cos_y * (input.forward as f64) + sin_y * (input.right as f64);
+    let move_x = -sin_y * (input.forward as f64) + cos_y * (input.right as f64);
+    let move_z = -cos_y * (input.forward as f64) - sin_y * (input.right as f64);
     let slow_mult = (1.0 - input.slowdown.clamp(0.0, 0.9)).max(0.1);
     let mut speed = MOVE_SPEED * slow_mult;
     if player.crouching {

@@ -184,7 +184,9 @@ impl InputController {
         if !dx.is_finite() || !dy.is_finite() {
             return;
         }
-        self.yaw = wrap_angle(self.yaw + (dx as f32) * self.sensitivity);
+        // Shipped right-handed Y-up yaw (KrunkNative death_cam_test.c:285): moving mouse right
+        // (dx > 0) decreases yaw so (-sin yaw, -cos yaw) turns clockwise from -Z toward +X.
+        self.yaw = wrap_angle(self.yaw - (dx as f32) * self.sensitivity);
         self.pitch = (self.pitch - (dy as f32) * self.sensitivity).clamp(-MAX_PITCH, MAX_PITCH);
     }
 
@@ -326,7 +328,7 @@ mod tests {
         ctrl.handle_device_event(&DeviceEvent::MouseMotion {
             delta: (50.0, -25.0),
         });
-        assert!((ctrl.yaw() - 0.5).abs() < 1e-5);
+        assert!((ctrl.yaw() - (-0.5)).abs() < 1e-5);
         assert!((ctrl.pitch() - 0.25).abs() < 1e-5);
 
         ctrl.handle_device_event(&DeviceEvent::MouseMotion {
