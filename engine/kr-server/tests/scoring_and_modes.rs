@@ -433,3 +433,51 @@ fn delta_skips_unchanged_players_emits_empty_k_and_1hz_keyframe() {
         .expect("tick 20 keyframe must emit k");
     assert_eq!(k20[0].as_array().unwrap().len(), 13);
 }
+
+#[test]
+fn encode_end_game_emits_full_eight_arg_shape() {
+    use kr_server::replication::{encode_end_game, encode_end_game_full};
+    use kr_server::scoring::ScoreboardEntry;
+
+    let summary = kr_server::scoring::MatchEndSummary {
+        winner_id: 7,
+        winner_name: "p7".to_string(),
+        mode_index: 1,
+        win_team: 2,
+        empty_lobby_override: false,
+        scoreboard: vec![ScoreboardEntry {
+            player_id: 7,
+            name: "p7".to_string(),
+            score: 350,
+            kills: 3,
+            deaths: 1,
+        }],
+    };
+    let raw = encode_end_game(&summary);
+    assert_eq!(raw, encode_end_game_full(&summary));
+    let (id, args, trailer) = decode_s2c_frame(&raw).expect("decode end frame");
+    assert_eq!(id, S2cPacketId::EndGame);
+    assert_eq!(trailer.as_slice(), &[0x00, 0x00]);
+    assert_eq!(args.len(), 8);
+    assert_eq!(args[0].as_u64(), Some(0)); // type
+    assert_eq!(args[1].as_i64(), Some(1)); // didWin
+    let MpValue::Map(ref end_data) = args[2] else {
+        panic!("expected endData map, got {:?}", args[2]);
+    };
+    assert!(end_data.iter().any(|(k, v)| k.as_str() == Some("ed") && v.as_array().is_some()));
+    assert!(end_data.iter().any(|(k, v)| k.as_str() == Some("mts")
+        && v.as_array().and_then(|a| a.first()).and_then(|s| s.as_str()) == Some("1-0")));
+    assert!(end_data.iter().any(|(k, v)| k.as_str() == Some("vo") && v.as_array().is_some()));
+    assert!(end_data.iter().any(|(k, v)| k.as_str() == Some("modeIndex") && v.as_u64() == Some(1)));
+    assert_eq!(args[3].as_u64(), Some(2)); // winTeam
+    assert_eq!(args[4].as_u64(), Some(0)); // endIndex
+    assert_eq!(args[5].as_u64(), Some(0)); // reward
+    assert!(matches!(args[6], MpValue::Nil)); // bpData
+    assert_eq!(args[7].as_array().map(|a| a.len()), Some(0)); // items
+
+    let mut empty_summary = summary;
+    empty_summary.empty_lobby_override = true;
+    let (_, empty_args, _) = decode_s2c_frame(&encode_end_game(&empty_summary)).unwrap();
+    assert_eq!(empty_args.len(), 8);
+    assert_eq!(empty_args[1].as_i64(), Some(-1));
+}

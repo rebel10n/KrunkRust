@@ -1316,7 +1316,7 @@ fn wire_byte_exactness_all_s2c_commands() {
         ("6", S2cPacketId::GetKill, 4, encode_get_kill(2, 1)),
         ("h", S2cPacketId::ChangeHealth, 6, encode_change_health(0, None, 0.0, -40.0, false, false)),
         ("ch", S2cPacketId::AddChat, 5, encode_chat("vida", "gg")),
-        ("end", S2cPacketId::EndGame, 4, encode_end_game(&summary)),
+        ("end", S2cPacketId::EndGame, 8, encode_end_game(&summary)),
         ("error", S2cPacketId::Error, 2, encode_error("Connection Banned 0x3", "000009")),
         ("dc", S2cPacketId::Disconnect, 1, encode_disconnect("bye")),
     ];

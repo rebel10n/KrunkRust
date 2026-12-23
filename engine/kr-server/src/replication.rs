@@ -563,41 +563,11 @@ pub fn encode_speech_bubble(html: &str, ms: u64, sigh: bool) -> Vec<u8> {
     )
 }
 
-/// Encode `"end"` (`END_GAME`, `0x78`) matching `krunker_link.c:1636` `on_end_game`:
-/// `[type(0), didWin(1), endData{ed, mts, vo, modeIndex}, winTeam(0)]`.
-/// `ed` is a flat array of `[sid, [name, ""], score, kills, deaths, reward]` rows;
-/// `mts` contains mode-map strings like `"0-0"`.
+/// Encode `"end"` (`END_GAME`, `0x78`) full 8-arg shipped shape (`krunker_link.c:1636`):
+/// `[type(0), didWin, endData{ed, mts, vo, modeIndex}, winTeam, endIndex(0), reward(0), bpData(nil), items([])]`.
+/// Delegates to `encode_end_game_full` so all `"end"` encoders share `encode_end_game_with_did_win`.
 pub fn encode_end_game(summary: &MatchEndSummary) -> Vec<u8> {
-    let mut ed = Vec::with_capacity(summary.scoreboard.len() * 6);
-    for e in &summary.scoreboard {
-        ed.push(MpValue::Uint(u64::from(e.player_id)));
-        ed.push(MpValue::Array(vec![
-            MpValue::Str(e.name.clone()),
-            MpValue::Str(String::new()),
-        ]));
-        ed.push(MpValue::Int(i64::from(e.score)));
-        ed.push(MpValue::Uint(u64::from(e.kills)));
-        ed.push(MpValue::Uint(u64::from(e.deaths)));
-        ed.push(MpValue::Uint(0)); // reward
-    }
-    let end_data = MpValue::Map(vec![
-        (MpValue::Str("ed".to_string()), MpValue::Array(ed)),
-        (
-            MpValue::Str("mts".to_string()),
-            MpValue::Array(vec![MpValue::Str("0-0".to_string())]),
-        ),
-        (MpValue::Str("vo".to_string()), MpValue::Array(vec![MpValue::Uint(0)])),
-        (MpValue::Str("modeIndex".to_string()), MpValue::Uint(0)),
-    ]);
-    encode_s2c_with_trailer(
-        &S2cPacketId::EndGame,
-        &[
-            MpValue::Uint(0), // type (0 = standard end screen)
-            MpValue::Int(if summary.winner_id > 0 { 1 } else { -1 }), // didWin
-            end_data,
-            MpValue::Uint(0), // winTeam
-        ],
-    )
+    encode_end_game_full(summary)
 }
 
 /// Encode `"7"` (`UPDATE_LEADERS`, `0x28`) flat array `[sid, score, ...]` sorted descending
@@ -621,7 +591,11 @@ pub fn encode_update_leaders(players: &[&PlayerSim]) -> Vec<u8> {
 /// Encode `"end"` (`END_GAME`, `0x78`) full 8-arg shipped shape (`krunker_link.c:1636`):
 /// `[type(0), didWin, endData, winTeam(0), endIndex(0), reward(0), bpData(nil), items([])]`.
 pub fn encode_end_game_full(summary: &MatchEndSummary) -> Vec<u8> {
-    let did_win = if summary.winner_id > 0 { 1 } else { -1 };
+    let did_win = if summary.empty_lobby_override || summary.winner_id == 0 {
+        -1
+    } else {
+        1
+    };
     encode_end_game_with_did_win(summary, did_win)
 }
 
