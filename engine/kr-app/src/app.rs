@@ -620,12 +620,72 @@ enum AppScreen {
     Paused,
 }
 
-/// Render and accept input for the dev console only while actively playing.
-/// On `Lobby` and `Paused`, hiding it keeps shipped menu controls (`SOCIAL`,
-/// `COMMUNITY & EVENTS`, `CLICK TO PLAY`, chat box) and the pause modal unobstructed
-/// at both 1280x720 and 1024x600 while preserving `console.open` for `Playing`.
+/// Render and accept input for the dev console on `Lobby` and `Playing`.
+/// On `Paused`, hiding it keeps the pause modal unobstructed while preserving
+/// `console.open` for when play resumes.
 fn console_visible_on_screen(console_open: bool, screen: AppScreen) -> bool {
-    console_open && screen == AppScreen::Playing
+    console_open && matches!(screen, AppScreen::Lobby | AppScreen::Playing)
+}
+
+/// Compute `(left, top, width, height)` for `#krDevConsole` on the active screen.
+/// - `Playing`: left-docked below the top-left HUD cluster and above the bottom-left
+///   class/HP card (`0.68 * h` clears measured tops 593 @720p and 473 @600p).
+/// - `Lobby`: top-right region below the 34px top bar, right of the centered logo
+///   and `CLICK TO PLAY` label, and above the bottom-right match button stack.
+fn console_layout_rect(screen: AppScreen, w: f32, h: f32) -> (f32, f32, f32, f32) {
+    match screen {
+        AppScreen::Lobby => {
+            let logo_h = (h * 0.145).clamp(76.0, 124.0);
+            let logo_w = logo_h * (840.0 / 400.0);
+            let logo_right = w * 0.5 + logo_w * 0.5;
+            let left = (logo_right + 16.0).ceil();
+            let top = 46.0;
+            let width = (w - left - 12.0).clamp(240.0, 540.0);
+            let height = (h - 320.0 - top).clamp(120.0, 280.0);
+            (left, top, width, height)
+        }
+        AppScreen::Playing | AppScreen::Paused => {
+            let height = (h * 0.68 - 210.0 - 6.0).clamp(120.0, 280.0);
+            (12.0, 210.0, 540.0, height)
+        }
+    }
+}
+
+fn apply_console_layout_style(
+    doc: &mut KrUiDocument,
+    screen: AppScreen,
+    w: f32,
+    h: f32,
+) -> (f32, f32, f32, f32) {
+    let rect = console_layout_rect(screen, w, h);
+    if let Some(root) = doc.doc.by_id(kr_console::console::CONSOLE_ROOT_ID) {
+        doc.doc.set_style(root, "left", &format!("{:.0}px", rect.0));
+        doc.doc.set_style(root, "top", &format!("{:.0}px", rect.1));
+        doc.doc.set_style(root, "width", &format!("{:.0}px", rect.2));
+        doc.doc.set_style(root, "height", &format!("{:.0}px", rect.3));
+    }
+    rect
+}
+
+fn is_console_toggle_key(
+    state: ElementState,
+    repeat: bool,
+    physical_key: PhysicalKey,
+    logical_key: &winit::keyboard::Key,
+) -> bool {
+    if state != ElementState::Pressed || repeat {
+        return false;
+    }
+    matches!(
+        physical_key,
+        PhysicalKey::Code(KeyCode::Backquote) | PhysicalKey::Code(KeyCode::F10)
+    ) || matches!(
+        logical_key,
+        winit::keyboard::Key::Character(s) if s == "`" || s == "~"
+    ) || matches!(
+        logical_key,
+        winit::keyboard::Key::Named(winit::keyboard::NamedKey::F10)
+    )
 }
 
 struct InteractiveApp {
@@ -642,7 +702,7 @@ struct InteractiveApp {
     ui_doc: Option<KrUiDocument>,
     console_active: bool,
     console: DevConsole,
-    console_ui: Option<(u32, u32, UiDrawList)>,
+    console_ui: Option<(u32, u32, AppScreen, UiDrawList)>,
     live_k_count: u64,
     remote_buf: std::collections::HashMap<u32, std::collections::VecDeque<RemoteSample>>,
     clock0: Instant,
@@ -709,6 +769,7 @@ impl InteractiveApp {
                         doc.set_id_style(id, "display", "none");
                     }
                     doc.set_id_style("uiBase", "display", "block");
+                    console.open = false;
                     console_sync(&console, doc, false);
                     eprintln!("console: mounted on #uiBase (Backquote/F10 toggles)");
                 }
@@ -1012,9 +1073,36 @@ impl InteractiveApp {
         }
     }
 
+    /// Handle Backquote/F10 console toggle presses. Returns true when consumed.
+    fn handle_console_toggle_event(
+        &mut self,
+        state: ElementState,
+        repeat: bool,
+        physical_key: PhysicalKey,
+        logical_key: &winit::keyboard::Key,
+    ) -> bool {
+        if !is_console_toggle_key(state, repeat, physical_key, logical_key) {
+            return false;
+        }
+        if let Some(doc) = self.ui_doc.as_mut() {
+            self.console.toggle(doc);
+            self.console_active = false;
+            console_sync(&self.console, doc, false);
+            self.console_ui = None;
+            self.input.clear_keys();
+            eprintln!(
+                "console: {} (screen={:?})",
+                if self.console.open { "opened" } else { "closed" },
+                self.screen
+            );
+        }
+        true
+    }
+
     // ADAPTER wrapping IDA 0x5e9d00 (lobby -> playing transition)
     fn enter_playing(&mut self) {
         self.screen = AppScreen::Playing;
+        self.console_ui = None;
         let local = self.sim.local_player();
         self.input.set_look(local.yaw, local.pitch);
         self.set_cursor_locked(true);
@@ -1023,6 +1111,7 @@ impl InteractiveApp {
     // ADAPTER wrapping IDA 0x5e9d00 (playing -> paused transition)
     fn enter_paused(&mut self) {
         self.screen = AppScreen::Paused;
+        self.console_ui = None;
         self.input.clear_keys();
         self.set_cursor_locked(false);
     }
@@ -1158,20 +1247,12 @@ impl InteractiveApp {
         // Dev console (mounted on real body.html #uiBase at boot, toggled with Backquote/F10).
         if console_visible_on_screen(self.console.open, self.screen) && self.ui_doc.is_some() {
             {
-                let stale = !matches!(&self.console_ui, Some((cw, ch, _)) if *cw == w_u32 && *ch == h_u32);
+                let stale = !matches!(&self.console_ui, Some((cw, ch, cs, _)) if *cw == w_u32 && *ch == h_u32 && *cs == self.screen);
                 if stale {
                     if let Some(doc) = self.ui_doc.as_mut() {
-                        // Size-aware box: keep the bottom edge above the bottom-left boxes
-                        // (measured tops: play HUD 593 px @720p, 473 px @600p; lobby chat box
-                        // 570 px @720p, 429 px @600p => 0.68 * h clears all four); top stays
-                        // 210 px; height clamps to the original 280 px.
-                        let height = (h * 0.68 - 210.0 - 6.0).clamp(120.0, 280.0);
-                        if let Some(root) = doc.doc.by_id(kr_console::console::CONSOLE_ROOT_ID) {
-                            doc.doc.set_style(root, "height", &format!("{height:.0}px"));
-                        }
+                        apply_console_layout_style(doc, self.screen, w, h);
                         let cmds = self.console.layout_and_paint(doc, w, h);
                         let list = paint_cmds_to_draw_list(&cmds);
-                        // Overlap from bounding boxes: console quads vs HUD quads bottom-left.
                         let cb = list.quads.iter().fold(None::<(f32, f32, f32, f32)>, |a, q| {
                             let r = (q.x, q.y, q.x + q.w, q.y + q.h);
                             Some(match a {
@@ -1179,22 +1260,35 @@ impl InteractiveApp {
                                 Some(b) => (b.0.min(r.0), b.1.min(r.1), b.2.max(r.2), b.3.max(r.3)),
                             })
                         });
-                        let hud_top = ui
-                            .quads
-                            .iter()
-                            .filter(|q| q.x < 440.0 && q.y > h * 0.6 && q.w > 20.0)
-                            .map(|q| q.y)
-                            .fold(f32::INFINITY, f32::min);
                         if let Some(cb) = cb {
-                            eprintln!(
-                                "console: layout {w_u32}x{h_u32} console_bbox=(x{:.0},y{:.0})-(x{:.0},y{:.0}) hud_bottom_left_top_y={hud_top:.0} overlap_px={:.0}",
-                                cb.0, cb.1, cb.2, cb.3, (cb.3 - hud_top).max(0.0)
-                            );
+                            if self.screen == AppScreen::Playing {
+                                let hud_top = ui
+                                    .quads
+                                    .iter()
+                                    .filter(|q| q.x < 440.0 && q.y > h * 0.6 && q.w > 20.0)
+                                    .map(|q| q.y)
+                                    .fold(f32::INFINITY, f32::min);
+                                eprintln!(
+                                    "console: layout {w_u32}x{h_u32} console_bbox=(x{:.0},y{:.0})-(x{:.0},y{:.0}) hud_bottom_left_top_y={hud_top:.0} overlap_px={:.0}",
+                                    cb.0, cb.1, cb.2, cb.3, (cb.3 - hud_top).max(0.0)
+                                );
+                            } else {
+                                let right_btn_top = ui
+                                    .quads
+                                    .iter()
+                                    .filter(|q| q.x > w * 0.7 && q.y > h * 0.4 && q.y < h - 34.0 && q.w > 100.0)
+                                    .map(|q| q.y)
+                                    .fold(f32::INFINITY, f32::min);
+                                eprintln!(
+                                    "console: layout {w_u32}x{h_u32} screen=Lobby console_bbox=(x{:.0},y{:.0})-(x{:.0},y{:.0}) right_btn_top_y={right_btn_top:.0} overlap_px={:.0}",
+                                    cb.0, cb.1, cb.2, cb.3, (cb.3 - right_btn_top).max(0.0)
+                                );
+                            }
                         }
-                        self.console_ui = Some((w_u32, h_u32, list));
+                        self.console_ui = Some((w_u32, h_u32, self.screen, list));
                     }
                 }
-                if let Some((_, _, list)) = &self.console_ui {
+                if let Some((_, _, _, list)) = &self.console_ui {
                     ui.extend(list.clone());
                 }
             }
@@ -1311,19 +1405,13 @@ impl ApplicationHandler for InteractiveApp {
     ) {
         match &event {
             WindowEvent::KeyboardInput { event: key_ev, .. }
-                if key_ev.state == ElementState::Pressed
-                    && matches!(
-                        key_ev.physical_key,
-                        PhysicalKey::Code(KeyCode::Backquote) | PhysicalKey::Code(KeyCode::F10)
-                    ) =>
+                if self.handle_console_toggle_event(
+                    key_ev.state,
+                    key_ev.repeat,
+                    key_ev.physical_key,
+                    &key_ev.logical_key,
+                ) =>
             {
-                if let Some(doc) = self.ui_doc.as_mut() {
-                    self.console.toggle(doc);
-                    self.console_active = false;
-                    console_sync(&self.console, doc, false);
-                    self.console_ui = None;
-                    self.input.clear_keys();
-                }
                 return;
             }
             WindowEvent::KeyboardInput { event: key_ev, .. }
@@ -2380,6 +2468,100 @@ mod tests {
     }
 
     #[test]
+    fn backquote_toggles_console_on_lobby_and_playing() {
+        use winit::keyboard::Key;
+        let mut app = InteractiveApp::new(AppConfig {
+            map: "burg".to_string(),
+            class: "Hunter".to_string(),
+            ..Default::default()
+        })
+        .expect("init InteractiveApp");
+        let backquote_logical = Key::Character("`".into());
+        let f10_logical = Key::Named(winit::keyboard::NamedKey::F10);
+
+        // App boots on Lobby with console closed and hidden.
+        assert_eq!(app.screen, AppScreen::Lobby);
+        assert!(!app.console.open);
+        assert!(!console_visible_on_screen(app.console.open, app.screen));
+
+        // Key repeat and key release must not toggle.
+        assert!(!app.handle_console_toggle_event(
+            ElementState::Pressed,
+            true,
+            PhysicalKey::Code(KeyCode::Backquote),
+            &backquote_logical,
+        ));
+        assert!(!app.handle_console_toggle_event(
+            ElementState::Released,
+            false,
+            PhysicalKey::Code(KeyCode::Backquote),
+            &backquote_logical,
+        ));
+        assert!(!app.console.open);
+
+        // First Backquote on Lobby opens and makes the console visible.
+        assert!(app.handle_console_toggle_event(
+            ElementState::Pressed,
+            false,
+            PhysicalKey::Code(KeyCode::Backquote),
+            &backquote_logical,
+        ));
+        assert!(app.console.open);
+        assert!(console_visible_on_screen(app.console.open, AppScreen::Lobby));
+
+        // Second Backquote on Lobby closes and hides it.
+        assert!(app.handle_console_toggle_event(
+            ElementState::Pressed,
+            false,
+            PhysicalKey::Code(KeyCode::Backquote),
+            &backquote_logical,
+        ));
+        assert!(!app.console.open);
+        assert!(!console_visible_on_screen(app.console.open, AppScreen::Lobby));
+
+        // Switch to Playing: Backquote opens and a second Backquote closes.
+        app.enter_playing();
+        assert_eq!(app.screen, AppScreen::Playing);
+        assert!(app.handle_console_toggle_event(
+            ElementState::Pressed,
+            false,
+            PhysicalKey::Code(KeyCode::Backquote),
+            &backquote_logical,
+        ));
+        assert!(app.console.open);
+        assert!(console_visible_on_screen(app.console.open, AppScreen::Playing));
+        // Paused deliberately hides the console while keeping open state preserved.
+        assert!(!console_visible_on_screen(app.console.open, AppScreen::Paused));
+
+        assert!(app.handle_console_toggle_event(
+            ElementState::Pressed,
+            false,
+            PhysicalKey::Code(KeyCode::Backquote),
+            &backquote_logical,
+        ));
+        assert!(!app.console.open);
+        assert!(!console_visible_on_screen(app.console.open, AppScreen::Playing));
+
+        // F10 also opens and closes on Lobby.
+        app.screen = AppScreen::Lobby;
+        assert!(app.handle_console_toggle_event(
+            ElementState::Pressed,
+            false,
+            PhysicalKey::Code(KeyCode::F10),
+            &f10_logical,
+        ));
+        assert!(app.console.open);
+        assert!(console_visible_on_screen(app.console.open, AppScreen::Lobby));
+        assert!(app.handle_console_toggle_event(
+            ElementState::Pressed,
+            false,
+            PhysicalKey::Code(KeyCode::F10),
+            &f10_logical,
+        ));
+        assert!(!app.console.open);
+    }
+
+    #[test]
     fn console_does_not_overlap_lobby_menu_at_720p_and_600p() {
         let data = Arc::new(GameData::load_default().expect("load game data"));
         let class = resolve_class_index(&data, "Hunter");
@@ -2393,6 +2575,13 @@ mod tests {
         })
         .expect("init InteractiveApp");
         app.screen = AppScreen::Lobby;
+        // Toggle open using the real Backquote path so Lobby visibility is exercised.
+        assert!(app.handle_console_toggle_event(
+            ElementState::Pressed,
+            false,
+            PhysicalKey::Code(KeyCode::Backquote),
+            &winit::keyboard::Key::Character("`".into()),
+        ));
 
         let mut failures = Vec::new();
         for (w, h) in [(1280.0f32, 720.0f32), (1024.0f32, 600.0f32)] {
@@ -2413,12 +2602,30 @@ mod tests {
             let social = find_text_bbox("SOCIAL").expect("SOCIAL text");
             let community = find_text_bbox("COMMUNITY").expect("COMMUNITY & EVENTS text");
             let click_play = find_text_bbox("CLICK TO PLAY").expect("CLICK TO PLAY text");
+            let quick_match = find_text_bbox("QUICK MATCH").expect("QUICK MATCH text");
             let chat_top = lobby_ui
                 .quads
                 .iter()
                 .filter(|q| q.x < 440.0 && q.y > h * 0.6 && q.w > 20.0)
                 .map(|q| q.y)
                 .fold(f32::INFINITY, f32::min);
+            let top_bar_bottom = lobby_ui
+                .quads
+                .iter()
+                .filter(|q| q.y < 1.0 && q.w > w * 0.8)
+                .map(|q| q.y + q.h)
+                .fold(0.0f32, f32::max);
+            let right_btn_top = lobby_ui
+                .quads
+                .iter()
+                .filter(|q| q.x > w * 0.7 && q.y > h * 0.4 && q.y < h - 34.0 && q.w > 100.0)
+                .map(|q| q.y)
+                .fold(f32::INFINITY, f32::min);
+            let logo_rect = lobby_ui
+                .images
+                .iter()
+                .find(|img| img.y >= 30.0 && img.y <= 50.0)
+                .map(|img| (img.x, img.y, img.x + img.w, img.y + img.h));
             let left_menu_bottom = lobby_ui
                 .texts
                 .iter()
@@ -2438,83 +2645,115 @@ mod tests {
                 .map(|t| t.y + UiDrawList::measure_text_height(t.scale))
                 .fold(0.0f32, f32::max);
 
-            // Compute raw console bbox when rendered
             let doc = app.ui_doc.as_mut().expect("ui_doc");
-            let height = (h * 0.68 - 210.0 - 6.0).clamp(120.0, 280.0);
-            if let Some(root) = doc.doc.by_id(kr_console::console::CONSOLE_ROOT_ID) {
-                doc.doc.set_style(root, "height", &format!("{height:.0}px"));
-            }
-            let cmds = app.console.layout_and_paint(doc, w, h);
-            let con_list = paint_cmds_to_draw_list(&cmds);
-            let raw_cb = con_list
-                .quads
-                .iter()
-                .fold(None::<(f32, f32, f32, f32)>, |a, q| {
-                    let r = (q.x, q.y, q.x + q.w, q.y + q.h);
-                    Some(match a {
-                        None => r,
-                        Some(b) => (b.0.min(r.0), b.1.min(r.1), b.2.max(r.2), b.3.max(r.3)),
+            let measure_console = |doc: &mut KrUiDocument, screen: AppScreen| {
+                apply_console_layout_style(doc, screen, w, h);
+                let cmds = app.console.layout_and_paint(doc, w, h);
+                let list = paint_cmds_to_draw_list(&cmds);
+                let bbox = list
+                    .quads
+                    .iter()
+                    .fold(None::<(f32, f32, f32, f32)>, |a, q| {
+                        let r = (q.x, q.y, q.x + q.w, q.y + q.h);
+                        Some(match a {
+                            None => r,
+                            Some(b) => (b.0.min(r.0), b.1.min(r.1), b.2.max(r.2), b.3.max(r.3)),
+                        })
                     })
-                })
-                .expect("console quad bbox");
+                    .expect("console quad bbox");
+                (bbox, list)
+            };
 
-            eprintln!(
-                "LOBBY_AUDIT {w:.0}x{h:.0}: social=({:.1},{:.1})-({:.1},{:.1}) {:?} community=({:.1},{:.1})-({:.1},{:.1}) {:?} click_to_play=({:.1},{:.1})-({:.1},{:.1}) left_menu_bottom={left_menu_bottom:.1} lobby_chat_top={chat_top:.1} hud_tl_bottom={hud_tl_bottom:.1} hud_bl_top={hud_bl_top:.1} raw_console={raw_cb:?}",
-                social.0, social.1, social.2, social.3, social.4,
-                community.0, community.1, community.2, community.3, community.4,
-                click_play.0, click_play.1, click_play.2, click_play.3,
-            );
+            let (lobby_cb, lobby_con_list) = measure_console(doc, AppScreen::Lobby);
+            let (play_cb, play_con_list) = measure_console(doc, AppScreen::Playing);
+
             let social_r = (social.0, social.1, social.2, social.3);
             let community_r = (community.0, community.1, community.2, community.3);
             let ctp_r = (click_play.0, click_play.1, click_play.2, click_play.3);
+            let qm_r = (quick_match.0, quick_match.1, quick_match.2, quick_match.3);
+            let top_bar_r = (0.0, 0.0, w, top_bar_bottom);
+            let right_btns_r = (w - 220.0, right_btn_top, w, h);
+            let chat_r = (0.0, chat_top, 300.0, h);
+
             eprintln!(
-                "  RAW_IX social={:?} community={:?} click_to_play={:?}",
-                rect_intersection(raw_cb, social_r),
-                rect_intersection(raw_cb, community_r),
-                rect_intersection(raw_cb, ctp_r),
+                "LOBBY_AUDIT {w:.0}x{h:.0}: social=({:.1},{:.1})-({:.1},{:.1}) {:?} community=({:.1},{:.1})-({:.1},{:.1}) {:?} click_to_play=({:.1},{:.1})-({:.1},{:.1}) quick_match=({:.1},{:.1})-({:.1},{:.1}) top_bar_bottom={top_bar_bottom:.1} right_btn_top={right_btn_top:.1} logo={logo_rect:?} left_menu_bottom={left_menu_bottom:.1} lobby_chat_top={chat_top:.1} hud_tl_bottom={hud_tl_bottom:.1} hud_bl_top={hud_bl_top:.1} lobby_console={lobby_cb:?} play_console={play_cb:?}",
+                social.0, social.1, social.2, social.3, social.4,
+                community.0, community.1, community.2, community.3, community.4,
+                click_play.0, click_play.1, click_play.2, click_play.3,
+                quick_match.0, quick_match.1, quick_match.2, quick_match.3,
+            );
+            eprintln!(
+                "  LOBBY_IX social={:?} community={:?} click_to_play={:?} quick_match={:?} top_bar={:?} right_btns={:?} chat={:?} logo={:?}",
+                rect_intersection(lobby_cb, social_r),
+                rect_intersection(lobby_cb, community_r),
+                rect_intersection(lobby_cb, ctp_r),
+                rect_intersection(lobby_cb, qm_r),
+                rect_intersection(lobby_cb, top_bar_r),
+                rect_intersection(lobby_cb, right_btns_r),
+                rect_intersection(lobby_cb, chat_r),
+                logo_rect.and_then(|lr| rect_intersection(lobby_cb, lr)),
             );
 
-            // Check console visibility on Lobby using the production screen gate.
-            let lobby_console_bbox: Option<(f32, f32, f32, f32)> =
-                if console_visible_on_screen(app.console.open, app.screen) && app.ui_doc.is_some() {
-                    Some(raw_cb)
-                } else {
-                    None
-                };
-            eprintln!("  GATED_LOBBY_CONSOLE={lobby_console_bbox:?}");
-            if let Some(cb) = lobby_console_bbox {
-                if let Some(ix) = rect_intersection(cb, social_r) {
-                    failures.push(format!("console {cb:?} overlaps SOCIAL {social_r:?} ix={ix:?} at {w:.0}x{h:.0}"));
-                }
-                if let Some(ix) = rect_intersection(cb, community_r) {
-                    failures.push(format!("console {cb:?} overlaps COMMUNITY & EVENTS {community_r:?} ix={ix:?} at {w:.0}x{h:.0}"));
-                }
-                if let Some(ix) = rect_intersection(cb, ctp_r) {
-                    failures.push(format!("console {cb:?} overlaps CLICK TO PLAY {ctp_r:?} ix={ix:?} at {w:.0}x{h:.0}"));
+            // Console MUST be visible on Lobby when open and must not overlap Lobby controls.
+            assert!(console_visible_on_screen(app.console.open, AppScreen::Lobby));
+            for (name, target) in [
+                ("SOCIAL", social_r),
+                ("COMMUNITY & EVENTS", community_r),
+                ("CLICK TO PLAY", ctp_r),
+                ("QUICK MATCH", qm_r),
+                ("TOP BAR", top_bar_r),
+                ("RIGHT BUTTONS", right_btns_r),
+                ("CHAT", chat_r),
+            ] {
+                if let Some(ix) = rect_intersection(lobby_cb, target) {
+                    failures.push(format!(
+                        "lobby console {lobby_cb:?} overlaps {name} {target:?} ix={ix:?} at {w:.0}x{h:.0}"
+                    ));
                 }
             }
+            if let Some(lr) = logo_rect {
+                if let Some(ix) = rect_intersection(lobby_cb, lr) {
+                    failures.push(format!(
+                        "lobby console {lobby_cb:?} overlaps LOGO {lr:?} ix={ix:?} at {w:.0}x{h:.0}"
+                    ));
+                }
+            }
+            assert!(
+                lobby_cb.0 >= 0.0 && lobby_cb.1 >= 0.0 && lobby_cb.2 <= w && lobby_cb.3 <= h,
+                "lobby console {lobby_cb:?} out of bounds at {w:.0}x{h:.0}"
+            );
+            assert!(
+                lobby_con_list.texts.iter().all(|t| t.x >= lobby_cb.0),
+                "lobby console text starts left of console box at {w:.0}x{h:.0}"
+            );
+            assert!(
+                lobby_con_list.texts.len() >= 2,
+                "expected multiple lobby console log lines at {w:.0}x{h:.0}, got {}",
+                lobby_con_list.texts.len()
+            );
+
             // Verify Playing still shows the console cleanly between top-left and bottom-left HUD.
             assert!(console_visible_on_screen(app.console.open, AppScreen::Playing));
             assert!(!console_visible_on_screen(app.console.open, AppScreen::Paused));
             assert!(
-                raw_cb.1 >= hud_tl_bottom,
+                play_cb.1 >= hud_tl_bottom,
                 "play console top {:.1} overlaps top-left HUD bottom {hud_tl_bottom:.1} at {w:.0}x{h:.0}",
-                raw_cb.1
+                play_cb.1
             );
             assert!(
-                raw_cb.3 <= hud_bl_top,
+                play_cb.3 <= hud_bl_top,
                 "play console bottom {:.1} overlaps bottom-left HUD top {hud_bl_top:.1} at {w:.0}x{h:.0}",
-                raw_cb.3
+                play_cb.3
             );
             // Verify first log line is not clipped on the left and multiple lines render.
             assert!(
-                con_list.texts.iter().all(|t| t.x >= raw_cb.0),
+                play_con_list.texts.iter().all(|t| t.x >= play_cb.0),
                 "console text starts left of console box at {w:.0}x{h:.0}"
             );
             assert!(
-                con_list.texts.len() >= 2,
+                play_con_list.texts.len() >= 2,
                 "expected multiple console log lines at {w:.0}x{h:.0}, got {}",
-                con_list.texts.len()
+                play_con_list.texts.len()
             );
         }
         assert!(failures.is_empty(), "{}", failures.join("; "));
