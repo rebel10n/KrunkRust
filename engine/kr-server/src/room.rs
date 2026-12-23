@@ -14,8 +14,8 @@ use crate::replication::{
 use crate::scoring::{MatchPhase, ScoringState, HEADSHOT_BONUS, KILL_SCORE};
 use crate::sim::{
     default_weapon_table, proc_inputs_step, resolve_hitscan_at, set_player_loadout,
-    tick_objectives, weapon_fire_direction, PlayerInputStep, PlayerSim, SpatialWorld, WeaponDef,
-    STATE_HISTORY_WINDOW_MS,
+    step_vertical, tick_objectives, weapon_fire_direction, PlayerInputStep, PlayerSim,
+    SpatialWorld, WeaponDef, STATE_HISTORY_WINDOW_MS,
 };
 use std::collections::{HashMap, VecDeque};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -64,7 +64,7 @@ impl Room {
             max_players: 8,
             tick_rate: tick_rate.max(1),
             tick_count: 0,
-            world: SpatialWorld::default_burg(),
+            world: SpatialWorld::load_default_burg(),
             weapon_table: default_weapon_table(),
             scoring: ScoringState::default(),
             replication: ReplicationTracker::default(),
@@ -438,7 +438,7 @@ impl Room {
                     }
                     let sec = self.scoring.time_left_s as i64;
                     let init_frame = encode_init_load(
-                        0,
+                        self.world.map_index,
                         0,
                         &self.world.map_name,
                         self.tick_rate,
@@ -577,14 +577,7 @@ impl Room {
                 continue;
             }
             if !p.on_ground {
-                p.vel_y -= crate::sim::GRAVITY * dt;
-                p.y += p.vel_y * dt;
-                if p.y <= 0.0 {
-                    p.y = 0.0;
-                    p.vel_y = 0.0;
-                    p.on_ground = true;
-                    p.ground_y = 0.0;
-                }
+                step_vertical(p, &self.world, dt);
             }
             if p.fire_cooldown > 0.0 {
                 p.fire_cooldown = (p.fire_cooldown - dt).max(0.0);
@@ -614,7 +607,7 @@ impl Room {
         } else if prev_phase == MatchPhase::Ended && self.scoring.phase == MatchPhase::Active {
             // New round started after intermission: re-init clients
             let init_frame = encode_init_load(
-                0,
+                self.world.map_index,
                 0,
                 &self.world.map_name,
                 self.tick_rate,

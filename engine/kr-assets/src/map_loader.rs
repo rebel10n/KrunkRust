@@ -1,6 +1,8 @@
 // RECONSTRUCTED FROM SHIPPED ARTIFACTS, NOT ORIGINAL SOURCE
-// Real Krunker map JSON parser ported from KrunkNative/shared/src/map.c.
-// Loads shipped 311_*.json maps directly from KRUNKER_NATIVE_ASSETS_DIR or /home/dev/src/KrunkNative/assets.
+// Real Krunker map JSON parser ported from KrunkNative/shared/src/map.c and map_catalog.c.
+// Canonical source: official maps under `<assets>/maps/official/<NN>_<slug>.json`
+// (identical to `krunker-frontend/gapi-static/mapdata/<index>` unwrapped from `{"data":...}`),
+// with fallback to `311_*.json` / `152_*.json`. Supports pooled `xyz`/`si` sizes.
 
 use crate::tex_loader::native_assets_dir;
 use glam::Vec3;
@@ -80,14 +82,48 @@ pub const PREFAB_PARTICLES: u32 = 13;
 pub const PREFAB_OBJECTIVE: u32 = 14;
 pub const PREFAB_GRASS: u32 = 18;
 pub const PREFAB_FLAG: u32 = 23;
+pub const PREFAB_CHECK_POINT: u32 = 25;
 pub const PREFAB_WEAPON_PICKUP: u32 = 26;
+pub const PREFAB_TELEPORTER: u32 = 27;
 pub const PREFAB_TRIGGER: u32 = 29;
 pub const PREFAB_SIGN: u32 = 30;
 pub const PREFAB_LIGHT_CONE: u32 = 32;
 pub const PREFAB_CAMERA: u32 = 33;
+pub const PREFAB_SPHERE: u32 = 34;
 pub const PREFAB_PLACEHOLDER: u32 = 35;
 pub const PREFAB_LIQUID: u32 = 38;
 pub const PREFAB_SOUND_EMITTER: u32 = 39;
+pub const PREFAB_BOT_PATH_NODE: u32 = 41;
+pub const PREFAB_PREMIUM_ZONE: u32 = 42;
+pub const PREFAB_VERIFIED_ZONE: u32 = 43;
+pub const PREFAB_BOMB_SITE: u32 = 45;
+pub const PREFAB_TEAM_ZONE: u32 = 47;
+pub const PREFAB_CYLINDER: u32 = 48;
+pub const PREFAB_SHOWCASE: u32 = 52;
+pub const PREFAB_POINT_LIGHT: u32 = 53;
+pub const PREFAB_AI_SPAWNER: u32 = 55;
+pub const PREFAB_LIGHT_BAR: u32 = 63;
+pub const PREFAB_PATH_NODE: u32 = 64;
+pub const PREFAB_DIRECTIONAL_LIGHT: u32 = 65;
+pub const PREFAB_RECTAREA_LIGHT: u32 = 66;
+pub const PREFAB_SPOT_LIGHT: u32 = 67;
+pub const PREFAB_PRIZE_WHEEL: u32 = 68;
+pub const PREFAB_KR_ZONE: u32 = 69;
+pub const PREFAB_NOPVP_ZONE: u32 = 70;
+pub const PREFAB_PVP_ZONE: u32 = 71;
+pub const PREFAB_LEADERBOARD: u32 = 72;
+pub const PREFAB_PARTNER_ZONE: u32 = 75;
+pub const PREFAB_SPRITE: u32 = 76;
+pub const PREFAB_DOMINATION_ZONE: u32 = 77;
+pub const PREFAB_ENVIRONMENT_ZONE: u32 = 79;
+pub const PREFAB_KPD_ZONE: u32 = 80;
+pub const PREFAB_SERVER_NODE: u32 = 82;
+pub const PREFAB_SPRAY: u32 = 89;
+pub const PREFAB_AI_REDIRECTION: u32 = 93;
+pub const PREFAB_BOT_SPAWNER: u32 = 95;
+pub const PREFAB_MAP_ANCHOR: u32 = 96;
+pub const PREFAB_ENTITY: u32 = 98;
+pub const PREFAB_COLLISION_MESH: u32 = 99;
 
 /// Axis-aligned solid or decorative box in Krunker world coordinates.
 /// Matches `map.c`: `min = [p.x - s.x/2, p.y, p.z - s.z/2]`, `max = [p.x + s.x/2, p.y + s.y, p.z + s.z/2]`.
@@ -174,6 +210,7 @@ pub struct MapRamp {
     pub high_dir: Vec3,
     pub color: [f32; 3],
     pub material: MaterialKind,
+    pub collidable: bool,
     pub tex_id: u32,
     pub rot: [f32; 3],
 }
@@ -192,6 +229,7 @@ impl MapRamp {
             high_dir,
             color: material.base_color(),
             material,
+            collidable: true,
             tex_id: 0,
             rot: [0.0; 3],
         }
@@ -258,6 +296,8 @@ pub struct ArenaMap {
     pub waypoints: Vec<Vec3>,
     pub bounds_min: Vec3,
     pub bounds_max: Vec3,
+    /// Kill-plane Y coordinate (`dthY`, default `-100.0` matching `data/config.json`).
+    pub death_y: f32,
 }
 
 #[derive(Debug)]
@@ -294,6 +334,58 @@ impl std::error::Error for MapError {
     }
 }
 
+/// Official Krunker map catalog (`mapIndex 0..46`) from `KrunkNative/shared/src/map_catalog.c:55-150`.
+/// Tuple: `(map_index, slug, file_stem)`.
+const OFFICIAL_MAPS: &[(u32, &str, &str)] = &[
+    (0, "burg", "00_burg"),
+    (1, "littletown", "01_littletown"),
+    (2, "sandstorm", "02_sandstorm"),
+    (3, "subzero", "03_subzero"),
+    (4, "undergrowth", "04_undergrowth"),
+    (5, "shipment", "05_shipment"),
+    (6, "freight", "06_freight"),
+    (7, "lostworld", "07_lostworld"),
+    (8, "citadel", "08_citadel"),
+    (9, "oasis", "09_oasis"),
+    (10, "kanji", "10_kanji"),
+    (11, "industry", "11_industry"),
+    (12, "lumber", "12_lumber"),
+    (13, "evacuation", "13_evacuation"),
+    (14, "site", "14_site"),
+    (15, "skytemple", "15_skytemple"),
+    (16, "lagoon", "16_lagoon"),
+    (17, "bureau", "17_bureau"),
+    (18, "tortuga", "18_tortuga"),
+    (19, "tropicano", "19_tropicano"),
+    (20, "krunk_plaza", "20_krunk_plaza"),
+    (21, "arena", "21_arena"),
+    (22, "habitat", "22_habitat"),
+    (23, "atomic", "23_atomic"),
+    (24, "old_burg", "24_old_burg"),
+    (25, "throwback", "25_throwback"),
+    (26, "stockade", "26_stockade"),
+    (27, "facility", "27_facility"),
+    (28, "clockwork", "28_clockwork"),
+    (29, "laboratory", "29_laboratory"),
+    (30, "shipyard", "30_shipyard"),
+    (31, "soul_sanctum", "31_soul_sanctum"),
+    (32, "bazaar", "32_bazaar"),
+    (33, "erupt", "33_erupt"),
+    (34, "hq", "34_hq"),
+    (35, "khepri", "35_khepri"),
+    (36, "lush", "36_lush"),
+    (37, "vivo", "37_vivo"),
+    (38, "slide_moonlight", "38_slide_moonlight"),
+    (39, "eterno_simulator", "39_eterno_simulator"),
+    (40, "stalk_factory", "40_stalk_factory"),
+    (41, "eterno_jump", "41_eterno_jump"),
+    (42, "frontier", "42_frontier"),
+    (43, "bastion", "43_bastion"),
+    (44, "piazza", "44_piazza"),
+    (45, "barnyard", "45_barnyard"),
+    (46, "candy_heist", "46_candy_heist"),
+];
+
 const REAL_MAPS: &[&str] = &[
     "burg",
     "sandstorm",
@@ -306,27 +398,113 @@ const REAL_MAPS: &[&str] = &[
     "shipyard",
 ];
 
-/// Names of the real Krunker `311_*.json` maps shipped in `KrunkNative/assets/maps/`.
+/// Names of the core Krunker maps resolvable from `KrunkNative/assets/maps/official/`.
 pub fn available_maps() -> &'static [&'static str] {
     REAL_MAPS
 }
 
-/// Resolve a map slug (e.g. `"burg"`, `"sandstorm_v3"` -> `"311_sandstorm.json"`).
+/// Resolve an official map slug, `map_catalog.c` key alias, display name, or numeric index to its `mapIndex` (`0..=46`).
+pub fn official_map_index(name: &str) -> Option<u32> {
+    let key = name.trim().to_ascii_lowercase().replace(' ', "_");
+    if let Ok(idx) = key.parse::<u32>() {
+        if OFFICIAL_MAPS.iter().any(|(i, _, _)| *i == idx) {
+            return Some(idx);
+        }
+    }
+    let canonical = match key.as_str() {
+        "burg_new" => "burg",
+        "sandstorm_v3" => "sandstorm",
+        "subzero_new" => "subzero",
+        "lostworld_s6" => "lostworld",
+        "oasis_v3" => "oasis",
+        "skytemple_v2" => "skytemple",
+        "shipwrecked" => "tortuga",
+        "krunk_plaza_v2" => "krunk_plaza",
+        "habitat_v2" => "habitat",
+        "burg_2018" => "old_burg",
+        "throwback_2018" => "throwback",
+        "stockade_2018" => "stockade",
+        "sanctum" => "soul_sanctum",
+        "slide_moonlight_v10" => "slide_moonlight",
+        "eterno_jump_v10" => "eterno_jump",
+        other => other,
+    };
+    OFFICIAL_MAPS
+        .iter()
+        .find(|(_, slug, stem)| *slug == canonical || *stem == canonical)
+        .map(|(idx, _, _)| *idx)
+}
+
+/// Return the canonical slug (e.g. `"burg"`, `"sandstorm"`) for an official `mapIndex`.
+pub fn official_map_name(index: u32) -> Option<&'static str> {
+    OFFICIAL_MAPS
+        .iter()
+        .find(|(idx, _, _)| *idx == index)
+        .map(|(_, slug, _)| *slug)
+}
+
+/// Return the file stem under `maps/official/` (e.g. `"00_burg"`, `"02_sandstorm"`) for an official `mapIndex`.
+pub fn official_map_stem(index: u32) -> Option<&'static str> {
+    OFFICIAL_MAPS
+        .iter()
+        .find(|(idx, _, _)| *idx == index)
+        .map(|(_, _, stem)| *stem)
+}
+
+/// Resolve a map slug, alias, explicit legacy key (`311_*` / `152_*`), or numeric index to disk.
+/// Prefers `maps/official/<NN>_<slug>.json` (identical to shipped `gapi-static/mapdata/<index>`).
 fn map_json_path(name: &str) -> Option<PathBuf> {
-    let key = match name.trim().to_ascii_lowercase().as_str() {
+    let key = name.trim().to_ascii_lowercase();
+    let maps_dir = native_assets_dir().join("maps");
+    if key.starts_with("311_") || key.starts_with("152_") {
+        let explicit = maps_dir.join(format!("{key}.json"));
+        if explicit.is_file() {
+            return Some(explicit);
+        }
+    }
+    if let Some(idx) = official_map_index(&key) {
+        if let Some(stem) = official_map_stem(idx) {
+            let official = maps_dir.join("official").join(format!("{stem}.json"));
+            if official.is_file() {
+                return Some(official);
+            }
+        }
+    }
+    let normalized = match key.as_str() {
         "sandstorm_v3" => "sandstorm".to_string(),
         other => other.to_string(),
     };
-    let maps_dir = native_assets_dir().join("maps");
-    let candidate = maps_dir.join(format!("311_{key}.json"));
+    let candidate = maps_dir.join(format!("311_{normalized}.json"));
     if candidate.is_file() {
         return Some(candidate);
     }
-    let fallback_152 = maps_dir.join(format!("152_{key}.json"));
+    let fallback_152 = maps_dir.join(format!("152_{normalized}.json"));
     if fallback_152.is_file() {
         return Some(fallback_152);
     }
     None
+}
+
+/// Load an official Krunker map by numeric `mapIndex` (`0..=46`).
+pub fn try_load_map_by_index(index: u32) -> Result<ArenaMap, MapError> {
+    let stem = official_map_stem(index).ok_or_else(|| {
+        MapError::UnknownMap(format!("official map index {index} out of range"))
+    })?;
+    let path = native_assets_dir()
+        .join("maps")
+        .join("official")
+        .join(format!("{stem}.json"));
+    let text = std::fs::read_to_string(&path).map_err(|source| MapError::Io {
+        path: path.clone(),
+        source,
+    })?;
+    load_custom_map_json(&text)
+}
+
+/// Load an official Krunker map by numeric `mapIndex`, panicking if missing or invalid.
+pub fn load_map_by_index(index: u32) -> ArenaMap {
+    try_load_map_by_index(index)
+        .unwrap_or_else(|e| panic!("failed to load official map index {index}: {e}"))
 }
 
 /// Load a real Krunker map JSON file by name, returning an error if missing or malformed.
@@ -515,7 +693,8 @@ fn material_from_tex_and_prefab(tex_id: u32, obj_type: u32) -> MaterialKind {
     }
 }
 
-/// True for Krunker prefabs that are non-solid volumes, markers, or decorations.
+/// True for Krunker prefabs that are non-solid volumes, markers, lights, or decorations.
+/// Matches `PREFAB_COL_NONE` and pass-through trigger/zone entries in `KrunkNative/shared/src/prefabs.c`.
 fn prefab_is_non_solid(obj_type: u32) -> bool {
     matches!(
         obj_type,
@@ -530,14 +709,47 @@ fn prefab_is_non_solid(obj_type: u32) -> bool {
             | PREFAB_OBJECTIVE
             | PREFAB_GRASS
             | PREFAB_FLAG
+            | PREFAB_CHECK_POINT
             | PREFAB_WEAPON_PICKUP
+            | PREFAB_TELEPORTER
             | PREFAB_TRIGGER
             | PREFAB_SIGN
             | PREFAB_LIGHT_CONE
             | PREFAB_CAMERA
+            | PREFAB_SPHERE
             | PREFAB_PLACEHOLDER
             | PREFAB_LIQUID
             | PREFAB_SOUND_EMITTER
+            | PREFAB_BOT_PATH_NODE
+            | PREFAB_PREMIUM_ZONE
+            | PREFAB_VERIFIED_ZONE
+            | PREFAB_BOMB_SITE
+            | PREFAB_TEAM_ZONE
+            | PREFAB_SHOWCASE
+            | PREFAB_POINT_LIGHT
+            | PREFAB_AI_SPAWNER
+            | PREFAB_LIGHT_BAR
+            | PREFAB_PATH_NODE
+            | PREFAB_DIRECTIONAL_LIGHT
+            | PREFAB_RECTAREA_LIGHT
+            | PREFAB_SPOT_LIGHT
+            | PREFAB_PRIZE_WHEEL
+            | PREFAB_KR_ZONE
+            | PREFAB_NOPVP_ZONE
+            | PREFAB_PVP_ZONE
+            | PREFAB_LEADERBOARD
+            | PREFAB_PARTNER_ZONE
+            | PREFAB_SPRITE
+            | PREFAB_DOMINATION_ZONE
+            | PREFAB_ENVIRONMENT_ZONE
+            | PREFAB_KPD_ZONE
+            | PREFAB_SERVER_NODE
+            | PREFAB_SPRAY
+            | PREFAB_AI_REDIRECTION
+            | PREFAB_BOT_SPAWNER
+            | PREFAB_MAP_ANCHOR
+            | PREFAB_ENTITY
+            | PREFAB_COLLISION_MESH
     )
 }
 
@@ -585,12 +797,59 @@ fn build_waypoints(spawns: &[SpawnPoint], boxes: &[MapBox]) -> Vec<Vec3> {
     waypoints
 }
 
-/// Parse a real Krunker map JSON (`311_*.json`, `152_*.json`, or custom map JSON).
+/// Read the top-level `"xyz"` size pool once (`KrunkNative/shared/src/map_catalog.c:495-507`).
+/// `None` marks a non-numeric or non-finite pool slot.
+fn read_size_pool(map_obj: &serde_json::Map<String, Value>) -> Option<Vec<Option<f32>>> {
+    let xyz = map_obj.get("xyz")?.as_array()?;
+    Some(
+        xyz.iter()
+            .map(|item| {
+                item.as_f64()
+                    .filter(|v| v.is_finite())
+                    .map(|v| v as f32)
+            })
+            .collect(),
+    )
+}
+
+/// Expand `"si"` against the `"xyz"` pool: `s = [xyz[si*3], xyz[si*3+1], xyz[si*3+2]]`
+/// (`KrunkNative/shared/src/map_catalog.c:510-521` `size_from_pool`).
+fn size_from_pool(obj: &serde_json::Map<String, Value>, pool: &[Option<f32>]) -> Option<[f32; 3]> {
+    let si = obj.get("si")?.as_f64()?;
+    if !si.is_finite() {
+        return None;
+    }
+    let idx = si as isize;
+    let base = idx.checked_mul(3)?;
+    if base < 0 {
+        return None;
+    }
+    let b = base as usize;
+    let sx = (*pool.get(b)?)?;
+    let sy = (*pool.get(b + 1)?)?;
+    let sz = (*pool.get(b + 2)?)?;
+    Some([sx, sy, sz])
+}
+
+/// Parse a real Krunker map JSON (official `xyz`/`si`-pooled, `gapi-static/mapdata/*` wrapped
+/// in `{"data":...}`, `311_*.json`, `152_*.json`, or custom map JSON).
 pub fn load_custom_map_json(json: &str) -> Result<ArenaMap, MapError> {
     let root: Value = serde_json::from_str(json).map_err(MapError::InvalidJson)?;
-    let map_obj = root
+    let root_obj = root
         .as_object()
         .ok_or_else(|| MapError::InvalidGeometry("map JSON root is not an object".to_string()))?;
+    // Unwrap gapi-static/mapdata/<index> `{"data":{...}}` envelope when present.
+    let map_obj = if root_obj.contains_key("objects") {
+        root_obj
+    } else if let Some(inner) = root_obj.get("data").and_then(Value::as_object) {
+        if inner.contains_key("objects") {
+            inner
+        } else {
+            root_obj
+        }
+    } else {
+        root_obj
+    };
 
     let palette: Vec<[f32; 3]> = map_obj
         .get("colors")
@@ -611,12 +870,14 @@ pub fn load_custom_map_json(json: &str) -> Result<ArenaMap, MapError> {
     let fog_color = parse_color_value(map_obj.get("fog"))
         .unwrap_or([0x8d as f32 / 255.0, 0x9a as f32 / 255.0, 0xa0 as f32 / 255.0]);
     let fog_dist = value_as_f32(map_obj.get("fogD"), 2000.0).max(50.0);
+    let death_y = value_as_f32(map_obj.get("dthY"), -100.0);
 
     let objects = map_obj
         .get("objects")
         .and_then(Value::as_array)
         .ok_or_else(|| MapError::InvalidGeometry("map JSON missing 'objects' array".to_string()))?;
 
+    let mut size_pool: Option<Option<Vec<Option<f32>>>> = None;
     let mut boxes = Vec::new();
     let mut ramps = Vec::new();
 
@@ -624,26 +885,48 @@ pub fn load_custom_map_json(json: &str) -> Result<ArenaMap, MapError> {
         let Some(obj) = raw.as_object() else {
             continue;
         };
-        let (Some(p_arr), Some(s_arr)) = (
-            obj.get("p").and_then(Value::as_array),
-            obj.get("s").and_then(Value::as_array),
-        ) else {
+        let Some(p_arr) = obj.get("p").and_then(Value::as_array) else {
             continue;
         };
-        if p_arr.len() < 3 || s_arr.len() < 3 {
+        if p_arr.len() < 3 {
             continue;
         }
+        let obj_type = parse_prefab_id(obj);
+        // map_catalog.c:533: ENTITY (98) builds no map object and has no size.
+        if obj_type == PREFAB_ENTITY {
+            continue;
+        }
+
+        let raw_size = if let Some(s_arr) = obj.get("s").and_then(Value::as_array) {
+            if s_arr.len() >= 3 {
+                Some([
+                    value_as_f32(s_arr.first(), 0.0),
+                    value_as_f32(s_arr.get(1), 0.0),
+                    value_as_f32(s_arr.get(2), 0.0),
+                ])
+            } else {
+                None
+            }
+        } else {
+            None
+        };
+        let raw_size = match raw_size {
+            Some(s) => s,
+            None => {
+                let pool = size_pool.get_or_insert_with(|| read_size_pool(map_obj));
+                match pool.as_deref().and_then(|p| size_from_pool(obj, p)) {
+                    Some(s) => s,
+                    None => continue,
+                }
+            }
+        };
 
         let pos = Vec3::new(
             round2(value_as_f32(p_arr.first(), 0.0).clamp(-500_000.0, 500_000.0)),
             round2(value_as_f32(p_arr.get(1), 0.0).clamp(-500_000.0, 500_000.0)),
             round2(value_as_f32(p_arr.get(2), 0.0).clamp(-500_000.0, 500_000.0)),
         );
-        let size = Vec3::new(
-            round2(value_as_f32(s_arr.first(), 0.0)),
-            round2(value_as_f32(s_arr.get(1), 0.0)),
-            round2(value_as_f32(s_arr.get(2), 0.0)),
-        );
+        let size = Vec3::new(round2(raw_size[0]), round2(raw_size[1]), round2(raw_size[2]));
         if size.x.abs() < 1e-4 || size.y.abs() < 1e-4 || size.z.abs() < 1e-4 {
             continue;
         }
@@ -658,7 +941,6 @@ pub fn load_custom_map_json(json: &str) -> Result<ArenaMap, MapError> {
             [0.0; 3]
         };
 
-        let obj_type = parse_prefab_id(obj);
         let tex_id = value_as_u32(obj.get("t"), 0);
         let face_mask = parse_face_mask(obj.get("f"));
         let material = material_from_tex_and_prefab(tex_id, obj_type);
@@ -698,6 +980,7 @@ pub fn load_custom_map_json(json: &str) -> Result<ArenaMap, MapError> {
                 high_dir,
                 color,
                 material: MaterialKind::Ramp,
+                collidable: !no_col,
                 tex_id,
                 rot,
             });
@@ -824,6 +1107,7 @@ pub fn load_custom_map_json(json: &str) -> Result<ArenaMap, MapError> {
         waypoints,
         bounds_min,
         bounds_max,
+        death_y,
     })
 }
 
@@ -951,5 +1235,79 @@ mod tests {
             assert!(img.width > 0 && img.height > 0);
             println!("ui '{ui}' -> {}x{}", img.width, img.height);
         }
+    }
+
+    #[test]
+    fn official_burg_and_sandstorm_expand_xyz_si_matching_gapi_mapdata() {
+        let burg = try_load_map_by_index(0).expect("load official 00_burg.json");
+        let sand = try_load_map_by_index(2).expect("load official 02_sandstorm.json");
+        assert_eq!(burg.name, "Burg");
+        assert_eq!(sand.name, "Sandstorm");
+        assert_eq!(official_map_index("burg"), Some(0));
+        assert_eq!(official_map_index("sandstorm"), Some(2));
+        assert_eq!(official_map_index("sandstorm_v3"), Some(2));
+
+        let gapi_burg = "/home/dev/src/krunker-frontend/gapi-static/mapdata/0";
+        let gapi_sand = "/home/dev/src/krunker-frontend/gapi-static/mapdata/2";
+        if std::path::Path::new(gapi_burg).is_file() {
+            let wrapped = std::fs::read_to_string(gapi_burg).expect("read gapi mapdata/0");
+            let from_gapi = load_custom_map_json(&wrapped).expect("parse wrapped mapdata/0");
+            assert_eq!(from_gapi.boxes.len(), burg.boxes.len());
+            assert_eq!(from_gapi.ramps.len(), burg.ramps.len());
+            assert_eq!(from_gapi.spawns.len(), burg.spawns.len());
+            assert_eq!(from_gapi.spawns[0].pos, burg.spawns[0].pos);
+            assert_eq!(from_gapi.death_y, burg.death_y);
+        }
+        if std::path::Path::new(gapi_sand).is_file() {
+            let wrapped = std::fs::read_to_string(gapi_sand).expect("read gapi mapdata/2");
+            let from_gapi = load_custom_map_json(&wrapped).expect("parse wrapped mapdata/2");
+            assert_eq!(from_gapi.boxes.len(), sand.boxes.len());
+            assert_eq!(from_gapi.ramps.len(), sand.ramps.len());
+            assert_eq!(from_gapi.spawns.len(), sand.spawns.len());
+            assert_eq!(from_gapi.spawns[0].pos, sand.spawns[0].pos);
+        }
+
+        let burg_col = burg.boxes.iter().filter(|b| b.collidable).count();
+        let sand_col = sand.boxes.iter().filter(|b| b.collidable).count();
+        let burg_col_ramps = burg.ramps.iter().filter(|r| r.collidable).count();
+        let sand_col_ramps = sand.ramps.iter().filter(|r| r.collidable).count();
+        assert_eq!(burg.boxes.len(), 1606);
+        assert_eq!(burg_col, 327);
+        assert_eq!(burg.ramps.len(), 19);
+        assert_eq!(burg_col_ramps, 19);
+        assert_eq!(burg.spawns.len(), 9);
+        assert_eq!(burg.death_y, -100.0);
+        // box[0]: p=[-108,12,136] xyz[0..3]=[286,2,86] -> min=(-251,12,93) max=(35,14,179)
+        assert_eq!(burg.boxes[0].min, Vec3::new(-251.0, 12.0, 93.0));
+        assert_eq!(burg.boxes[0].max, Vec3::new(35.0, 14.0, 179.0));
+        assert!(burg.boxes[0].collidable);
+        // box[1]: p=[49,-2,36] xyz[3..6]=[382,2,259] -> min=(-142,-2,-93.5) max=(240,0,165.5)
+        assert_eq!(burg.boxes[1].min, Vec3::new(-142.0, -2.0, -93.5));
+        assert_eq!(burg.boxes[1].max, Vec3::new(240.0, 0.0, 165.5));
+        assert!(burg.boxes[1].collidable);
+        // ramp[0]: d=1 (+Z), ramp[2]: d=0 (+X) rising from y=11 to y=14
+        assert_eq!(burg.ramps[0].min, Vec3::new(-176.5, 5.5, -401.5));
+        assert_eq!(burg.ramps[0].max, Vec3::new(-145.5, 14.5, -394.5));
+        assert_eq!(burg.ramps[0].high_dir, Vec3::Z);
+        assert!(burg.ramps[0].collidable);
+        assert_eq!(burg.ramps[2].min, Vec3::new(-172.0, 11.0, -41.5));
+        assert_eq!(burg.ramps[2].max, Vec3::new(-162.0, 14.0, 1.5));
+        assert_eq!(burg.ramps[2].high_dir, Vec3::X);
+        assert!(burg.ramps[2].collidable);
+        assert_eq!(burg.spawns[0].pos, Vec3::new(-84.0, 14.0, 58.0));
+
+        assert_eq!(sand.boxes.len(), 1348);
+        assert_eq!(sand_col, 290);
+        assert_eq!(sand.ramps.len(), 14);
+        assert_eq!(sand_col_ramps, 13);
+        assert_eq!(sand.spawns.len(), 9);
+        assert_eq!(sand.death_y, -100.0);
+        assert_eq!(sand.boxes[0].min, Vec3::new(-82.5, 12.0, -22.0));
+        assert_eq!(sand.boxes[0].max, Vec3::new(42.5, 13.0, 14.0));
+        assert_eq!(sand.ramps[0].min, Vec3::new(42.0, 13.0, -22.0));
+        assert_eq!(sand.ramps[0].max, Vec3::new(86.0, 33.0, 14.0));
+        assert_eq!(sand.ramps[0].high_dir, Vec3::X);
+        assert!(sand.ramps[0].collidable);
+        assert_eq!(sand.spawns[0].pos, Vec3::new(0.0, 13.0, -3.0));
     }
 }

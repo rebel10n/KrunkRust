@@ -10,7 +10,7 @@
 // engine (all match state is server-authoritative). Do not invent them.
 
 use glam::Vec3;
-use kr_assets::map_loader::ArenaMap;
+use kr_assets::map_loader::{ArenaMap, PREFAB_CYLINDER};
 use kr_data::game_data::GameData;
 use kr_entity::world_types::{
     EntitySnapshot, GameMode, HitMarker, KillFeedEntry, Projectile, SimInput, SimSoundEvent, Team,
@@ -699,6 +699,9 @@ fn support_top(
         }
     }
     for ramp in &map.ramps {
+        if !ramp.collidable {
+            continue;
+        }
         if let Some(h) = ramp.height_at(x as f32, z as f32, 0.0) {
             take(h as f64);
         }
@@ -740,16 +743,23 @@ fn build_map_spatial_hash(map: &ArenaMap) -> (Vec<WorldCollider>, HashMap<(i32, 
     for (idx, b) in map.boxes.iter().enumerate() {
         let c = (b.min + b.max) * 0.5;
         let h = (b.max - b.min) * 0.5;
+        let is_cylinder = b.obj_type == PREFAB_CYLINDER;
+        let (half_x, half_z) = if is_cylinder {
+            let rad = h.x.min(h.z) as f64;
+            (rad, rad)
+        } else {
+            (h.x as f64, h.z as f64)
+        };
         let col = WorldCollider {
             x: c.x as f64,
             y: c.y as f64,
             z: c.z as f64,
-            half_x: h.x as f64,
+            half_x,
             half_y: h.y as f64,
-            half_z: h.z as f64,
+            half_z,
             col_half_y: 0.0,
             spatial_margin: 0.0,
-            is_cylinder: false,
+            is_cylinder,
             tall_bounds: false,
         };
         let (min_x, min_y, min_z, max_x, max_y, max_z) =
@@ -874,7 +884,7 @@ impl SimEngine {
 
         let step_h = self.data.movement.climb_height as f64;
         let aim_slow = self.data.movement.aim_slow as f64;
-        let death_y = self.data.movement.death_y as f64;
+        let death_y = self.map.death_y as f64;
         let respawn = self.map.spawns.first().map(|s| s.pos);
         let p = &mut self.players[0];
         p.yaw = local_input.yaw as f64;

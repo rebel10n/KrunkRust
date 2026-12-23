@@ -6,6 +6,8 @@ rust-version.workspace = true
 description = "In-house authoritative Krunker game and matchmaker server"
 
 [dependencies]
+kr-assets = { path = "../kr-assets" }
+kr-entity = { path = "../kr-entity" }
 kr-live = { path = "../kr-live" }
 
 [[bin]]

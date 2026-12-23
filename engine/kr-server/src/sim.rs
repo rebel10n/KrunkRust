@@ -11,6 +11,11 @@
 //! - `0x10416b0`: `reset_player_ammo` (`WeaponDef` stride 2696 B)
 //! - `0x10566d0` / `0x1036830`: `ObjectiveZone` capture & ammo pickup
 
+use kr_assets::map_loader::{
+    load_custom_map_json, official_map_name, official_map_stem, try_load_map_by_index,
+    try_load_map_by_name, official_map_index, ArenaMap, MapError, MapRamp, PREFAB_CYLINDER,
+    PREFAB_OBJECTIVE,
+};
 use std::collections::{HashMap, VecDeque};
 use std::f64::consts::FRAC_PI_2;
 
@@ -44,7 +49,7 @@ pub const CLASS_DEF_STRIDE: usize = 736;
 /// Default melee weapon ID appended by `set_player_loadout` (`IDA 0x1036050`: `v21[v15++] = 12`).
 pub const DEFAULT_MELEE_WEAPON_ID: i64 = 12;
 
-pub const PLAYER_RADIUS: f64 = 3.0;
+pub const PLAYER_RADIUS: f64 = kr_entity::world_types::PLAYER_RADIUS as f64;
 pub const PLAYER_HEIGHT: f64 = 11.0;
 pub const PLAYER_EYE_HEIGHT: f64 = 9.5;
 pub const CROUCH_HEIGHT: f64 = 7.5;
@@ -53,6 +58,10 @@ pub const SPATIAL_CELL_SIZE: f64 = 64.0;
 pub const GRAVITY: f64 = 180.0;
 pub const JUMP_VELOCITY: f64 = 52.0;
 pub const MOVE_SPEED: f64 = 65.0;
+pub const CROUCH_SPEED_MULT: f64 = 0.6;
+pub const AIM_SLOW: f64 = 0.55;
+pub const CLIMB_HEIGHT: f64 = 3.0;
+pub const DEFAULT_DEATH_Y: f64 = -100.0;
 
 /// Weapon table entry with exact IDA-recovered offsets (`WeaponDef` stride = 2696 B; `IDA 0x1036050`, `0x10416b0`)
 /// and real ground-truth stats from `data/weapons.json`.
@@ -326,11 +335,14 @@ pub struct WorldCollider {
 /// Spatial hash grid accelerating collision and ray queries (`IDA 0xfd60f0`).
 #[derive(Debug, Clone)]
 pub struct SpatialWorld {
+    pub map_index: u32,
     pub map_name: String,
     pub colliders: Vec<WorldCollider>,
+    pub ramps: Vec<MapRamp>,
     pub grid: HashMap<(i32, i32, i32), Vec<usize>>,
     pub spawns: Vec<[f64; 3]>,
     pub objectives: Vec<ObjectiveZone>,
+    pub death_y: f64,
 }
 
 /// Objective point / hardpoint / flag zone (`IDA 0x10566d0`, `0x1036830`).
@@ -347,62 +359,57 @@ pub struct ObjectiveZone {
 }
 
 impl SpatialWorld {
-    /// Default "Burg" arena map matching `CONTRACT.json` (`SSS:fyz64`, `m: 0, i: "Burg"`).
-    pub fn default_burg() -> Self {
-        let colliders = vec![
-            // Arena perimeter walls
-            WorldCollider {
-                x: 0.0,
-                y: 20.0,
-                z: -160.0,
-                half_x: 160.0,
-                half_y: 20.0,
-                half_z: 4.0,
-                ..Default::default()
-            },
-            WorldCollider {
-                x: 0.0,
-                y: 20.0,
-                z: 160.0,
-                half_x: 160.0,
-                half_y: 20.0,
-                half_z: 4.0,
-                ..Default::default()
-            },
-            WorldCollider {
-                x: -160.0,
-                y: 20.0,
-                z: 0.0,
-                half_x: 4.0,
-                half_y: 20.0,
-                half_z: 160.0,
-                ..Default::default()
-            },
-            WorldCollider {
-                x: 160.0,
-                y: 20.0,
-                z: 0.0,
-                half_x: 4.0,
-                half_y: 20.0,
-                half_z: 160.0,
-                ..Default::default()
-            },
-            // Central cover crate (offset from spawn sightline at z=0)
-            WorldCollider {
-                x: 0.0,
-                y: 6.0,
-                z: 48.0,
-                half_x: 12.0,
-                half_y: 6.0,
-                half_z: 12.0,
-                ..Default::default()
-            },
-        ];
-
+    /// Build an authoritative server collision world directly from the shared `kr_assets` `ArenaMap`.
+    /// Only collidable boxes and collidable ramps enter physics and hitscan queries.
+    pub fn from_arena_map(map_index: u32, map: &ArenaMap) -> Self {
+        let mut colliders = Vec::new();
         let mut grid: HashMap<(i32, i32, i32), Vec<usize>> = HashMap::new();
-        for (idx, col) in colliders.iter().enumerate() {
+        let mut objectives = Vec::new();
+        let mut next_obj_id = 1u32;
+
+        for b in &map.boxes {
+            if b.obj_type == PREFAB_OBJECTIVE {
+                let c = b.center();
+                let sz = b.size();
+                objectives.push(ObjectiveZone {
+                    id: next_obj_id,
+                    x: c.x as f64,
+                    y: b.min.y as f64,
+                    z: c.z as f64,
+                    radius: (sz.x.max(sz.z) * 0.5).max(1.0) as f64,
+                    owner_player: None,
+                    capture_progress: 0.0,
+                    pickup_weapon_id: Some(1),
+                });
+                next_obj_id = next_obj_id.wrapping_add(1);
+            }
+            if !b.collidable {
+                continue;
+            }
+            let c = (b.min + b.max) * 0.5;
+            let h = (b.max - b.min) * 0.5;
+            let is_cylinder = b.obj_type == PREFAB_CYLINDER;
+            let (half_x, half_z) = if is_cylinder {
+                let rad = h.x.min(h.z) as f64;
+                (rad, rad)
+            } else {
+                (h.x as f64, h.z as f64)
+            };
+            let col = WorldCollider {
+                x: c.x as f64,
+                y: c.y as f64,
+                z: c.z as f64,
+                half_x,
+                half_y: h.y as f64,
+                half_z,
+                col_half_y: 0.0,
+                spatial_margin: 0.0,
+                is_cylinder,
+                tall_bounds: false,
+            };
+            let idx = colliders.len();
             let (min_x, min_y, min_z, max_x, max_y, max_z) =
-                spatial_hash_cell_bounds(col, SPATIAL_CELL_SIZE);
+                spatial_hash_cell_bounds(&col, SPATIAL_CELL_SIZE);
             for gx in min_x..=max_x {
                 for gy in min_y..=max_y {
                     for gz in min_z..=max_z {
@@ -410,37 +417,82 @@ impl SpatialWorld {
                     }
                 }
             }
+            colliders.push(col);
         }
 
-        let spawns = vec![
-            [0.0, 0.0, -40.0],
-            [0.0, 0.0, 20.0],
-            [-50.0, 0.0, 0.0],
-            [50.0, 0.0, 0.0],
-            [-60.0, 0.0, -60.0],
-            [60.0, 0.0, 60.0],
-            [-60.0, 0.0, 60.0],
-            [60.0, 0.0, -60.0],
-        ];
-
-        let objectives = vec![ObjectiveZone {
-            id: 1,
-            x: 0.0,
-            y: 0.0,
-            z: 0.0,
-            radius: 18.0,
-            owner_player: None,
-            capture_progress: 0.0,
-            pickup_weapon_id: Some(1),
-        }];
+        let ramps: Vec<MapRamp> = map.ramps.iter().filter(|r| r.collidable).cloned().collect();
+        let spawns: Vec<[f64; 3]> = map
+            .spawns
+            .iter()
+            .map(|s| [s.pos.x as f64, s.pos.y as f64, s.pos.z as f64])
+            .collect();
+        let death_y = if map.death_y.is_finite() {
+            map.death_y as f64
+        } else {
+            DEFAULT_DEATH_Y
+        };
 
         Self {
-            map_name: "Burg".to_string(),
+            map_index,
+            map_name: map.name.clone(),
             colliders,
+            ramps,
             grid,
             spawns,
             objectives,
+            death_y,
         }
+    }
+
+    /// Load an official map by `mapIndex` (`0..=46`) via the shared `kr_assets::map_loader`.
+    /// Falls back to `<exe_dir>/assets/maps/official/<stem>.json` when `KRUNKER_NATIVE_ASSETS_DIR`
+    /// is unset on deployed hosts such as `edge:/opt/abulxt-wisp`.
+    pub fn load_official(map_index: u32) -> Result<Self, MapError> {
+        match try_load_map_by_index(map_index) {
+            Ok(map) => Ok(Self::from_arena_map(map_index, &map)),
+            Err(primary_err) => {
+                if std::env::var_os("KRUNKER_NATIVE_ASSETS_DIR").is_some() {
+                    return Err(primary_err);
+                }
+                let stem = official_map_stem(map_index).ok_or(primary_err)?;
+                let exe_dir = std::env::current_exe()
+                    .ok()
+                    .and_then(|p| p.parent().map(|d| d.to_path_buf()))
+                    .ok_or_else(|| {
+                        MapError::UnknownMap(format!(
+                            "official map {map_index} ({stem}) not found and exe dir unavailable"
+                        ))
+                    })?;
+                let path = exe_dir
+                    .join("assets")
+                    .join("maps")
+                    .join("official")
+                    .join(format!("{stem}.json"));
+                let text = std::fs::read_to_string(&path).map_err(|source| MapError::Io {
+                    path: path.clone(),
+                    source,
+                })?;
+                let map = load_custom_map_json(&text)?;
+                Ok(Self::from_arena_map(map_index, &map))
+            }
+        }
+    }
+
+    /// Load a map by official index or name through the shared `kr_assets::map_loader`.
+    pub fn load_map(name_or_index: &str) -> Result<Self, MapError> {
+        if let Some(idx) = official_map_index(name_or_index) {
+            return Self::load_official(idx);
+        }
+        let map = try_load_map_by_name(name_or_index)?;
+        let idx = official_map_index(&map.name).unwrap_or(0);
+        Ok(Self::from_arena_map(idx, &map))
+    }
+
+    /// Load official Burg (`mapIndex = 0`, `maps/official/00_burg.json`). Panics if missing or malformed.
+    pub fn load_default_burg() -> Self {
+        let name = official_map_name(0).unwrap_or("burg");
+        Self::load_official(0)
+            .unwrap_or_else(|e| panic!("failed to load official map 0 ({name}): {e}"))
     }
 
     pub fn spawn_for_index(&self, index: usize) -> [f64; 3] {
@@ -852,9 +904,191 @@ pub struct PlayerInputStep {
     pub interact: bool,
 }
 
+/// Collider indices whose spatial-hash cells overlap the player footprint (radius `r`) between
+/// heights `y_lo..=y_hi`. Matches `crates/kr-sim/src/real_physics.rs:nearby_colliders`.
+pub fn nearby_colliders(
+    grid: &HashMap<(i32, i32, i32), Vec<usize>>,
+    x: f64,
+    z: f64,
+    r: f64,
+    y_lo: f64,
+    y_hi: f64,
+) -> Vec<usize> {
+    let cell = |v: f64| (v / SPATIAL_CELL_SIZE).floor() as i32;
+    let mut out: Vec<usize> = Vec::new();
+    for gx in cell(x - r)..=cell(x + r) {
+        for gy in cell(y_lo)..=cell(y_hi) {
+            for gz in cell(z - r)..=cell(z + r) {
+                if let Some(v) = grid.get(&(gx, gy, gz)) {
+                    out.extend_from_slice(v);
+                }
+            }
+        }
+    }
+    out.sort_unstable();
+    out.dedup();
+    out
+}
+
+/// True when moving the player to `(x, z)` puts the part of its body above `step_h` (`CLIMB_HEIGHT`)
+/// inside a collider. Matches `crates/kr-sim/src/real_physics.rs:blocked_horizontally`.
+pub fn blocked_horizontally(
+    world: &SpatialWorld,
+    p: &mut PlayerSim,
+    x: f64,
+    z: f64,
+    step_h: f64,
+) -> bool {
+    let r = PLAYER_RADIUS;
+    let (ox, oz, oy, oh) = (p.x, p.z, p.y, p.height);
+    let idx = nearby_colliders(&world.grid, x, z, r, oy, oy + oh);
+    p.x = x;
+    p.z = z;
+    p.y = oy + step_h;
+    p.height = (oh - step_h).max(0.1);
+    let hit = idx
+        .iter()
+        .any(|&i| player_collides_world(p, r, 0.0, true, &world.colliders[i], 0.0));
+    p.x = ox;
+    p.z = oz;
+    p.y = oy;
+    p.height = oh;
+    hit
+}
+
+/// Highest walkable surface under the footprint at `(x, z)` whose top is at or below `max_top`:
+/// collider tops (boxes and cylinders) and collidable map ramp surfaces.
+/// Matches `crates/kr-sim/src/real_physics.rs:support_top`.
+pub fn support_top(
+    world: &SpatialWorld,
+    p: &PlayerSim,
+    x: f64,
+    z: f64,
+    max_top: f64,
+) -> Option<f64> {
+    let r = PLAYER_RADIUS;
+    let mut best: Option<f64> = None;
+    let mut take = |top: f64| {
+        if top <= max_top + 1e-9 && best.is_none_or(|b| top > b) {
+            best = Some(top);
+        }
+    };
+    for i in nearby_colliders(&world.grid, x, z, r, p.y - 64.0, max_top) {
+        let c = &world.colliders[i];
+        let half_y = if c.col_half_y == 0.0 {
+            c.half_y
+        } else {
+            c.col_half_y
+        };
+        let top = c.y + half_y;
+        let over = if c.is_cylinder {
+            ((c.x - x).powi(2) + (c.z - z).powi(2)).sqrt() < c.half_x + r
+        } else {
+            (c.x - x).abs() < c.half_x + r && (c.z - z).abs() < c.half_z + r
+        };
+        if over {
+            take(top);
+        }
+    }
+    for ramp in &world.ramps {
+        if !ramp.collidable {
+            continue;
+        }
+        if let Some(h) = ramp.height_at(x as f32, z as f32, 0.0) {
+            take(h as f64);
+        }
+    }
+    best
+}
+
+/// Bottom of the lowest collider above the head (between `head_now` and `head_next`).
+/// Matches `crates/kr-sim/src/real_physics.rs:ceiling_bottom`.
+pub fn ceiling_bottom(
+    world: &SpatialWorld,
+    p: &PlayerSim,
+    head_now: f64,
+    head_next: f64,
+) -> Option<f64> {
+    let r = PLAYER_RADIUS;
+    let mut best: Option<f64> = None;
+    for i in nearby_colliders(&world.grid, p.x, p.z, r, head_now, head_next) {
+        let c = &world.colliders[i];
+        let half_y = if c.col_half_y == 0.0 {
+            c.half_y
+        } else {
+            c.col_half_y
+        };
+        let bottom = c.y - half_y;
+        let over = if c.is_cylinder {
+            ((c.x - p.x).powi(2) + (c.z - p.z).powi(2)).sqrt() < c.half_x + r
+        } else {
+            (c.x - p.x).abs() < c.half_x + r && (c.z - p.z).abs() < c.half_z + r
+        };
+        if over && bottom >= head_now - 1e-9 && bottom <= head_next && best.is_none_or(|b| bottom < b) {
+            best = Some(bottom);
+        }
+    }
+    best
+}
+
+/// Shared vertical integration (gravity, step-up/landing on boxes and ramps, ceiling clamp, kill plane).
+/// Matches `crates/kr-sim/src/real_physics.rs:914-951`.
+pub fn step_vertical(player: &mut PlayerSim, world: &SpatialWorld, dt: f64) {
+    let reach = if player.on_ground { CLIMB_HEIGHT } else { 0.01 };
+    let support = support_top(world, player, player.x, player.z, player.y + reach);
+    if !player.on_ground {
+        player.vel_y -= GRAVITY * dt;
+    }
+    let mut new_y = player.y + player.vel_y * dt;
+    match support {
+        Some(top) if new_y <= top + 1e-9 && (player.on_ground || player.vel_y <= 0.0) => {
+            new_y = top;
+            player.vel_y = 0.0;
+            player.on_ground = true;
+            player.did_jump = false;
+        }
+        _ => player.on_ground = false,
+    }
+    if player.vel_y > 0.0 {
+        let head = new_y + player.height;
+        if let Some(bottom) = ceiling_bottom(world, player, player.y + player.height, head) {
+            new_y = bottom - player.height;
+            player.vel_y = 0.0;
+        }
+    }
+    player.y = new_y;
+    player.ground_y = support.unwrap_or(player.ground_y);
+    if player.y < world.death_y {
+        let spawn = world.spawn_for_index(player.id as usize);
+        player.x = spawn[0];
+        player.y = spawn[1];
+        player.z = spawn[2];
+        player.ground_y = spawn[1];
+        player.vel_x = 0.0;
+        player.vel_y = 0.0;
+        player.vel_z = 0.0;
+        player.on_ground = true;
+        player.did_jump = false;
+    }
+}
+
+/// Wrap yaw into `(-2pi, 2pi)` keeping the dividend's sign, matching shipped `player_wrap_yaw`
+/// (`KrunkNative/shared/src/player.c:2225-2228`, `controls.js`: `xDr = object.rotation.y % Math.PI2`).
+/// Non-finite inputs return `0.0`.
+pub fn wrap_yaw(yaw: f64) -> f64 {
+    if !yaw.is_finite() {
+        return 0.0;
+    }
+    if yaw > -std::f64::consts::TAU && yaw < std::f64::consts::TAU {
+        return yaw;
+    }
+    yaw % std::f64::consts::TAU
+}
+
 /// IDA 0xfe3030 | crates/kr-sim/src/game/procinputs.rs (`proc_inputs_step`)
 /// Advances one player by `dt` seconds using IDA-ported movement, jump (`0xff6c60`),
-/// slide (`0xff7ef0`), spatial hash (`0xfd60f0`), and collision (`0xff8e80`).
+/// slide (`0xff7ef0`), spatial hash (`0xfd60f0`), and collision (`0xff8e80`) matching
+/// `crates/kr-sim/src/real_physics.rs`.
 pub fn proc_inputs_step(
     player: &mut PlayerSim,
     input: &PlayerInputStep,
@@ -867,7 +1101,7 @@ pub fn proc_inputs_step(
     }
     let dt = dt.clamp(0.0, 0.1);
     player.last_input_seq = input.seq;
-    player.yaw = input.yaw as f64;
+    player.yaw = wrap_yaw(input.yaw as f64);
     player.pitch = (input.pitch as f64).clamp(-FRAC_PI_2, FRAC_PI_2);
     player.crouching = input.crouch;
     player.aim_val = if input.scope { 0.0 } else { 1.0 };
@@ -891,6 +1125,7 @@ pub fn proc_inputs_step(
         player.x = spawn[0];
         player.y = spawn[1];
         player.z = spawn[2];
+        player.ground_y = spawn[1];
         player.vel_x = 0.0;
         player.vel_y = 0.0;
         player.vel_z = 0.0;
@@ -929,13 +1164,30 @@ pub fn proc_inputs_step(
     let move_x = sin_y * (input.forward as f64) + cos_y * (input.right as f64);
     let move_z = -cos_y * (input.forward as f64) + sin_y * (input.right as f64);
     let slow_mult = (1.0 - input.slowdown.clamp(0.0, 0.9)).max(0.1);
-    let speed = if player.crouching {
-        MOVE_SPEED * 0.6 * slow_mult
-    } else {
-        MOVE_SPEED * slow_mult
-    };
+    let mut speed = MOVE_SPEED * slow_mult;
+    if player.crouching {
+        speed *= CROUCH_SPEED_MULT;
+    }
+    if input.scope {
+        speed *= AIM_SLOW;
+    }
     player.vel_x = move_x * speed;
     player.vel_z = move_z * speed;
+
+    // Axis-separated horizontal move so walls slide instead of stopping dead; only the part
+    // of a collider above CLIMB_HEIGHT blocks horizontally (real_physics.rs:899-912).
+    let nx = player.x + player.vel_x * dt;
+    if !blocked_horizontally(world, player, nx, player.z, CLIMB_HEIGHT) {
+        player.x = nx;
+    } else {
+        player.vel_x = 0.0;
+    }
+    let nz = player.z + player.vel_z * dt;
+    if !blocked_horizontally(world, player, player.x, nz, CLIMB_HEIGHT) {
+        player.z = nz;
+    } else {
+        player.vel_z = 0.0;
+    }
 
     if input.jump && player.on_ground {
         player.vel_y = JUMP_VELOCITY;
@@ -943,45 +1195,7 @@ pub fn proc_inputs_step(
         player.did_jump = true;
     }
 
-    // Gravity integration
-    if !player.on_ground {
-        player.vel_y -= GRAVITY * dt;
-    }
-
-    let prev_x = player.x;
-    let prev_z = player.z;
-    player.x += player.vel_x * dt;
-    player.z += player.vel_z * dt;
-    player.y += player.vel_y * dt;
-
-    // Ground plane clamp
-    if player.y <= 0.0 {
-        player.y = 0.0;
-        player.vel_y = 0.0;
-        player.on_ground = true;
-        player.did_jump = false;
-        player.ground_y = 0.0;
-    }
-
-    // IDA 0xfd60f0 + 0xff8e80: spatial hash lookup -> collision check
-    let cx = (player.x / SPATIAL_CELL_SIZE).floor() as i32;
-    let cy = (player.y / SPATIAL_CELL_SIZE).floor() as i32;
-    let cz = (player.z / SPATIAL_CELL_SIZE).floor() as i32;
-    let collided = world
-        .grid
-        .get(&(cx, cy, cz))
-        .map(|indices| {
-            indices.iter().any(|&i| {
-                player_collides_world(player, PLAYER_RADIUS, 0.0, true, &world.colliders[i], 0.0)
-            })
-        })
-        .unwrap_or(false);
-    if collided {
-        player.x = prev_x;
-        player.z = prev_z;
-        player.vel_x = 0.0;
-        player.vel_z = 0.0;
-    }
+    step_vertical(player, world, dt);
 
     // IDA 0xff7ef0: slide vertical guard
     if player.crouching {

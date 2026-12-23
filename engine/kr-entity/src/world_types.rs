@@ -4,7 +4,11 @@
 use glam::Vec3;
 use serde::{Deserialize, Serialize};
 
-/// Canonical Krunker player dimensions in Krunker world units (matching `data/config.json`).
+/// Canonical Krunker player dimensions in Krunker world units.
+/// `PLAYER_RADIUS` matches the shipped `krunker-10.0.11-b37160-linux-x64` binary (`krunker.i64`:
+/// `sub_1042510` `0x1042c81` sets `Player+3624 = 0x400399999999999A = 2.45`, `sub_1063020`
+/// `0x106418b` uses `2.45` for hitscan player AABB, `sub_F55A40` `0xf55a74` expands spatial hash
+/// by `2.45 + 0.1`), `data/config.json` (`"playerScale": 2.45`), and `sys.rs:13478`.
 pub const PLAYER_HEIGHT: f32 = 11.0;
 pub const PLAYER_EYE_HEIGHT: f32 = 9.5;
 pub const CROUCH_EYE_HEIGHT: f32 = 6.5;

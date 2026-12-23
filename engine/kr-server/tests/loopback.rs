@@ -257,7 +257,8 @@ fn loopback_handshake_snapshot_input_and_hit_registration() {
     assert_eq!(upd_list.len() % UPDATE_PLAYERS_STRIDE, 0);
     assert!(!upd_list.is_empty());
 
-    // 4. Connect Player 2 (spawns at [0.0, 0.0, 20.0], directly in +Z from Player 1 at [0.0, 0.0, ~-43.25])
+    // 4. Connect Player 2 (real official Burg spawns[1] = [94.5, 16.5, -402.0]), then place
+    // Player 2 in Player 1's unobstructed -Z sightline on the real y=14.0 spawn deck for hit-reg.
     let url2 = format!(
         "ws://127.0.0.1:{port}/ws?gameId=SSS:fyz64&clientKey=p2-key&at=jwt-p2&luau=2"
     );
@@ -283,20 +284,37 @@ fn loopback_handshake_snapshot_input_and_hit_registration() {
         &mut ah2,
     );
     ws2.send_binary(&en2).expect("send en2");
-    let _ = read_until(&mut ws2, Duration::from_secs(3), |id, _| {
+    let (_, sync2_args, _) = read_until(&mut ws2, Duration::from_secs(3), |id, _| {
         *id == S2cPacketId::SyncPlayer
     });
+    let sync2_state = sync2_args[0].as_array().unwrap();
+    assert_eq!(sync2_state[2].as_f64().unwrap(), 94.5);
+    assert_eq!(sync2_state[3].as_f64().unwrap(), 16.5);
+    assert_eq!(sync2_state[4].as_f64().unwrap(), -402.0);
+    {
+        let mut mgr = server.rooms.lock().unwrap();
+        let room = mgr.rooms.get_mut("SSS:fyz64").unwrap();
+        assert_eq!(room.world.map_index, 0);
+        assert_eq!(room.world.spawns[0], [-84.0, 14.0, 58.0]);
+        if let Some(p2) = room.players.iter_mut().find(|p| p.name == "target") {
+            p2.x = -84.0;
+            p2.y = 14.0;
+            p2.z = 28.0;
+            p2.ground_y = 14.0;
+            p2.state_history.clear();
+        }
+    }
 
-    // 5. Player 1 aims along +Z (yaw = PI => weapon_fire_direction(PI, 0) = (0, 0, +1)) and shoots!
+    // 5. Player 1 aims along -Z (yaw = 0 => weapon_fire_direction(0, 0) = (0, 0, -1)) and shoots!
     let shot1 = encode_c2s_frame(
         &C2sPacketId::Input,
         &[MpValue::Array(vec![
             MpValue::Uint(2),
             MpValue::F64(50.0),
-            MpValue::F64(0.0),                  // pitch = 0 (eye height 9.5 hits target body/head!)
-            MpValue::F64(std::f64::consts::PI), // yaw = PI -> +Z
-            MpValue::Int(-1),                   // idle
-            MpValue::Bool(true),                // shoot = true
+            MpValue::F64(0.0),  // pitch = 0 (eye height 9.5 at y=14 hits target body/head!)
+            MpValue::F64(0.0),  // yaw = 0 -> -Z
+            MpValue::Int(-1),   // idle
+            MpValue::Bool(true), // shoot = true
             MpValue::Bool(false),
             MpValue::Bool(false),
             MpValue::Bool(false),
@@ -666,45 +684,45 @@ fn lag_comp_rewind_with_synctimes_and_fractional_prg() {
         default_weapon_table, resolve_hitscan_at, weapon_fire_direction, PlayerSim, SpatialWorld,
     };
 
-    let world = SpatialWorld::default_burg();
+    let world = SpatialWorld::load_default_burg();
     let weapons = default_weapon_table();
     let sniper = &weapons[0];
 
-    // Target moves along +X at 200 units/s across ticks:
-    // t=1100 (last_sync) -> x=20.0, t=1200 (new_sync / servTim, span=100ms) -> x=40.0, t=1250 (present) -> x=50.0
-    let shooter = PlayerSim::new(1, "shooter".into(), 0, [30.0, 0.0, -40.0]);
-    let mut target = PlayerSim::new(2, "runner".into(), 0, [20.0, 0.0, 20.0]);
-    for (ts, x) in [(1100u64, 20.0), (1200, 40.0), (1250, 50.0)] {
+    // Target moves along +X on the unobstructed real Burg spawn deck (y=14.0, z=28.0):
+    // t=1100 (last_sync) -> x=-94.0, t=1200 (new_sync / servTim, span=100ms) -> x=-74.0, t=1250 -> x=-64.0
+    let shooter = PlayerSim::new(1, "shooter".into(), 0, [-84.0, 14.0, 58.0]);
+    let mut target = PlayerSim::new(2, "runner".into(), 0, [-94.0, 14.0, 28.0]);
+    for (ts, x) in [(1100u64, -94.0), (1200, -74.0), (1250, -64.0)] {
         target.x = x;
         target.record_state(ts);
     }
 
     let origin = shooter.eye_pos();
-    let dir = weapon_fire_direction(std::f64::consts::PI, 0.0);
+    let dir = weapon_fire_direction(0.0, 0.0);
     let players = [shooter, target];
 
     // Shipped sign (`krunker_link.c:3470-3477`): target_ms = servTim - prg * (new_sync - last_sync)
     let serv_tim = 1200.0;
     let span = 100.0;
 
-    // 1. prg = 0.0 -> target_ms = 1200.0 (exact servTim, x = 40.0)
-    assert!((players[1].rewind_pose(serv_tim - 0.0 * span).0 - 40.0).abs() < 1e-9);
-    // 2. prg = 1.0 -> target_ms = 1100.0 (exact last_sync, x = 20.0)
-    assert!((players[1].rewind_pose(serv_tim - 1.0 * span).0 - 20.0).abs() < 1e-9);
-    // 3. prg = 0.5 -> target_ms = 1150.0 (OLDER position x = 30.0, NOT newer 1250.0 / x = 50.0!)
-    let rewind_older = serv_tim - 0.5 * span; // 1150.0 -> x = 30.0
-    let wrong_newer = serv_tim + 0.5 * span;  // 1250.0 -> x = 50.0
-    assert!((players[1].rewind_pose(rewind_older).0 - 30.0).abs() < 1e-9);
-    assert!((players[1].rewind_pose(wrong_newer).0 - 50.0).abs() < 1e-9);
+    // 1. prg = 0.0 -> target_ms = 1200.0 (exact servTim, x = -74.0)
+    assert!((players[1].rewind_pose(serv_tim - 0.0 * span).0 - (-74.0)).abs() < 1e-9);
+    // 2. prg = 1.0 -> target_ms = 1100.0 (exact last_sync, x = -94.0)
+    assert!((players[1].rewind_pose(serv_tim - 1.0 * span).0 - (-94.0)).abs() < 1e-9);
+    // 3. prg = 0.5 -> target_ms = 1150.0 (OLDER position x = -84.0, NOT newer 1250.0 / x = -64.0!)
+    let rewind_older = serv_tim - 0.5 * span; // 1150.0 -> x = -84.0
+    let wrong_newer = serv_tim + 0.5 * span;  // 1250.0 -> x = -64.0
+    assert!((players[1].rewind_pose(rewind_older).0 - (-84.0)).abs() < 1e-9);
+    assert!((players[1].rewind_pose(wrong_newer).0 - (-64.0)).abs() < 1e-9);
 
-    // Shooter at x=30.0 HITS at rewind_older (1150.0 -> x=30.0) and MISSES at wrong_newer (1250.0 -> x=50.0)
+    // Shooter at x=-84.0 HITS at rewind_older (1150.0 -> x=-84.0) and MISSES at wrong_newer (1250.0 -> x=-64.0)
     let hit = resolve_hitscan_at(1, origin, dir, sniper, &world, &players, Some(rewind_older))
-        .expect("shot at x=30.0 must hit backward-rewound target at servTim - 0.5*span (1150ms, x=30.0)");
+        .expect("shot at x=-84.0 must hit backward-rewound target at servTim - 0.5*span (1150ms, x=-84.0)");
     assert_eq!(hit.target_id, 2);
     assert!(hit.damage >= 100);
     assert!(
         resolve_hitscan_at(1, origin, dir, sniper, &world, &players, Some(wrong_newer)).is_none(),
-        "forward-shifted 1250ms (x=50.0) must miss shooter at x=30.0"
+        "forward-shifted 1250ms (x=-64.0) must miss shooter at x=-84.0"
     );
 }
 
@@ -1141,28 +1159,28 @@ fn shipped_format_a_synctimes_rewinds_target_to_older_position() {
         },
     );
 
-    // Place shooter A at (0, 0, 0) and record B's history moving laterally from x=0 to x=25.
+    // Place shooter A at real Burg spawns[0] (-84, 14, 58) and record B's history moving laterally at z=28, y=14.
     let now = now_ms();
     if let Some(pa) = room.players.iter_mut().find(|p| p.id == sid_a) {
-        pa.x = 0.0;
-        pa.y = 0.0;
-        pa.z = 0.0;
+        pa.x = -84.0;
+        pa.y = 14.0;
+        pa.z = 58.0;
+        pa.ground_y = 14.0;
         pa.fire_cooldown = 0.0;
     }
     if let Some(pb) = room.players.iter_mut().find(|p| p.id == sid_b) {
         pb.state_history.clear();
-        pb.y = 0.0;
-        pb.z = -30.0;
-        // t = now - 100 ms: x = -5.0
-        pb.x = -5.0;
+        pb.y = 14.0;
+        pb.z = 28.0;
+        pb.ground_y = 14.0;
+        // t = now - 100 ms: x = -89.0
+        pb.x = -89.0;
         pb.record_state(now - 100);
-        // t = now - 75 ms (halfway between now-50 and now-100, i.e. prg=0.5 with span=50 ms): x = 0.0!
-        // Linear interpolation between (now-100, x=-5) and (now-50, x=+5) lands at x = 0.0 at t = now - 75 ms!
-        // t = now - 50 ms: x = +5.0 (off-axis from yaw=0 at z=-30, player half-width ~2.0)
-        pb.x = 5.0;
+        // t = now - 50 ms: x = -79.0 (midpoint at now - 75 ms is x = -84.0)
+        pb.x = -79.0;
         pb.record_state(now - 50);
-        // t = now: x = 25.0 (far off-axis)
-        pb.x = 25.0;
+        // t = now: x = -59.0 (far off-axis)
+        pb.x = -59.0;
         pb.record_state(now);
     }
 
@@ -1380,4 +1398,211 @@ fn format_b_with_third_element_refused_with_invalid_protocol_000003() {
         saw_close_1008,
         "3-element Format B frame must close with WS 1008"
     );
+}
+
+#[test]
+fn server_world_loads_real_official_burg_and_matches_physics_semantics() {
+    use kr_server::replication::encode_init_load;
+    use kr_server::sim::{
+        default_weapon_table, proc_inputs_step, step_vertical, PlayerInputStep, PlayerSim,
+        SpatialWorld, WorldCollider, CLIMB_HEIGHT, MOVE_SPEED, PLAYER_RADIUS, SPATIAL_CELL_SIZE,
+    };
+
+    // 1. Canonical radius alignment (shipped krunker.i64 Player+3624 = 2.45) and wall clamp math.
+    assert!((PLAYER_RADIUS - 2.45).abs() < 1e-6, "PLAYER_RADIUS={PLAYER_RADIUS}");
+    assert_eq!(kr_entity::world_types::PLAYER_RADIUS as f64, PLAYER_RADIUS);
+    {
+        let floor = WorldCollider {
+            x: 0.0,
+            y: -1.0,
+            z: -100.0,
+            half_x: 160.0,
+            half_y: 1.0,
+            half_z: 100.0,
+            ..Default::default()
+        };
+        let wall = WorldCollider {
+            x: 0.0,
+            y: 20.0,
+            z: -160.0,
+            half_x: 160.0,
+            half_y: 20.0,
+            half_z: 4.0,
+            ..Default::default()
+        };
+        let mut grid = std::collections::HashMap::new();
+        for (idx, col) in [&floor, &wall].into_iter().enumerate() {
+            let (x0, y0, z0, x1, y1, z1) =
+                kr_server::sim::spatial_hash_cell_bounds(col, SPATIAL_CELL_SIZE);
+            for gx in x0..=x1 {
+                for gy in y0..=y1 {
+                    for gz in z0..=z1 {
+                        grid.entry((gx, gy, gz)).or_insert_with(Vec::new).push(idx);
+                    }
+                }
+            }
+        }
+        let clamp_world = SpatialWorld {
+            map_index: 0,
+            map_name: "ClampCheck".to_string(),
+            colliders: vec![floor, wall],
+            ramps: Vec::new(),
+            grid,
+            spawns: vec![[0.0, 0.0, -40.0]],
+            objectives: Vec::new(),
+            death_y: -100.0,
+        };
+        let mut p = PlayerSim::new(1, "clamp".into(), 0, [0.0, 0.0, -40.0]);
+        let wt = default_weapon_table();
+        let step_fwd = PlayerInputStep {
+            forward: 1.0,
+            ..Default::default()
+        };
+        for _ in 0..40 {
+            proc_inputs_step(&mut p, &step_fwd, &clamp_world, &wt, 0.05);
+        }
+        // Step = 65.0 * 0.05 = 3.25; inner wall face = -156.0; radius = 2.45 -> collides at z <= -153.55.
+        // -40.0 - 34 * 3.25 = -150.5 (step 35 would hit -153.75 < -153.55 and is blocked).
+        assert_eq!(MOVE_SPEED * 0.05, 3.25);
+        assert!((p.z - (-150.5)).abs() < 1e-9, "got z={}", p.z);
+    }
+
+    // 2. Real official Burg loaded via kr_assets::map_loader.
+    let world = SpatialWorld::load_default_burg();
+    assert_eq!(world.map_index, 0);
+    assert_eq!(world.map_name, "Burg");
+    assert_eq!(world.colliders.len(), 327);
+    assert_eq!(world.ramps.len(), 19);
+    assert_eq!(world.spawns.len(), 9);
+    assert_eq!(world.spawns[0], [-84.0, 14.0, 58.0]);
+    assert_eq!(world.death_y, -100.0);
+    assert_eq!(world.objectives.len(), 4);
+
+    // init[0] encodes real map_index (0 for Burg, 2 for Sandstorm).
+    let init0 = encode_init_load(world.map_index, 0, &world.map_name, 20, "SSS:fyz64");
+    let (_, args0, _) = decode_s2c_frame(&init0).unwrap();
+    assert_eq!(args0[0].as_u64(), Some(0));
+    let sand = SpatialWorld::load_official(2).expect("load official sandstorm");
+    assert_eq!(sand.map_index, 2);
+    assert_eq!(sand.map_name, "Sandstorm");
+    assert_eq!(sand.colliders.len(), 290);
+    assert_eq!(sand.ramps.len(), 13);
+    assert_eq!(sand.spawns[0], [0.0, 13.0, -3.0]);
+    let init2 = encode_init_load(sand.map_index, 0, &sand.map_name, 20, "SSS:sand");
+    let (_, args2, _) = decode_s2c_frame(&init2).unwrap();
+    assert_eq!(args2[0].as_u64(), Some(2));
+
+    // 3. Real elevated floor (y=14.0), jump landing, and idle step_vertical do NOT clamp to 0.0.
+    let wt = default_weapon_table();
+    let mut p = PlayerSim::new(1, "burg".into(), 0, world.spawns[0]);
+    proc_inputs_step(&mut p, &PlayerInputStep::default(), &world, &wt, 0.05);
+    assert_eq!(p.y, 14.0);
+    assert!(p.on_ground);
+    proc_inputs_step(
+        &mut p,
+        &PlayerInputStep {
+            jump: true,
+            ..Default::default()
+        },
+        &world,
+        &wt,
+        0.05,
+    );
+    assert!(p.y > 14.0 && !p.on_ground);
+    for _ in 0..40 {
+        step_vertical(&mut p, &world, 0.05);
+    }
+    assert!((p.y - 14.0).abs() < 1e-9, "must land back on y=14.0 deck, got {}", p.y);
+    assert!(p.on_ground);
+
+    // 4. Walking up real Burg ramp[2] (x[-172..-162], y[11..14], z[-41.5..1.5], +X).
+    let mut rp = PlayerSim::new(1, "ramp".into(), 0, [-171.0, 11.3, -20.0]);
+    for _ in 0..4 {
+        proc_inputs_step(
+            &mut rp,
+            &PlayerInputStep {
+                right: 1.0,
+                ..Default::default()
+            },
+            &world,
+            &wt,
+            0.05,
+        );
+    }
+    assert!(rp.x > -165.0 && rp.y > 12.5, "expected ramp climb, got ({}, {})", rp.x, rp.y);
+    assert!(rp.y <= 14.0 + 1e-6);
+
+    // 5. Axis-separated slide along wall, step-up <= CLIMB_HEIGHT (3.0), ceiling clamp, and kill plane.
+    assert_eq!(CLIMB_HEIGHT, 3.0);
+    let mut fp = PlayerSim::new(1, "fall".into(), 0, [5000.0, -98.0, 5000.0]);
+    fp.on_ground = false;
+    fp.vel_y = -100.0;
+    step_vertical(&mut fp, &world, 0.05);
+    assert_eq!([fp.x, fp.y, fp.z], world.spawn_for_index(fp.id as usize));
+    assert!(fp.on_ground);
+
+    // Slide test on Sandstorm box[0] with wall along -Z: diagonal input slides along +X.
+    let mut sp = PlayerSim::new(1, "slide".into(), 0, sand.spawns[0]);
+    for _ in 0..30 {
+        proc_inputs_step(
+            &mut sp,
+            &PlayerInputStep {
+                forward: 1.0,
+                right: 1.0,
+                ..Default::default()
+            },
+            &sand,
+            &wt,
+            0.05,
+        );
+    }
+    assert!(sp.x > 10.0, "diagonal push into -Z wall must still slide +X: x={} z={}", sp.x, sp.z);
+
+    // 6. Yaw wrap matches player_wrap_yaw (`KrunkNative/shared/src/player.c:2225-2228`):
+    //    keeps dividend sign, wraps into (-2pi, 2pi), non-finite -> 0.0.
+    use kr_server::replication::encode_update_players;
+    use kr_server::sim::wrap_yaw;
+    assert_eq!(wrap_yaw(f64::NAN), 0.0);
+    assert_eq!(wrap_yaw(f64::INFINITY), 0.0);
+    assert_eq!(wrap_yaw(f64::NEG_INFINITY), 0.0);
+    let mut yp = PlayerSim::new(1, "yaw".into(), 0, world.spawns[0]);
+    proc_inputs_step(
+        &mut yp,
+        &PlayerInputStep {
+            yaw: 7.0,
+            ..Default::default()
+        },
+        &world,
+        &wt,
+        0.05,
+    );
+    let (_, k7_args, _) = decode_s2c_frame(&encode_update_players(&[&yp], 20, 1000)).unwrap();
+    let deg7 = k7_args[0].as_array().unwrap()[4].as_f64().unwrap();
+    assert!((deg7 - 41.07047).abs() < 1e-3, "yaw 7000 mrad -> {deg7}, expected 41.07047");
+
+    proc_inputs_step(
+        &mut yp,
+        &PlayerInputStep {
+            yaw: 12.0,
+            ..Default::default()
+        },
+        &world,
+        &wt,
+        0.05,
+    );
+    let (_, k12_args, _) = decode_s2c_frame(&encode_update_players(&[&yp], 20, 1050)).unwrap();
+    let deg12 = k12_args[0].as_array().unwrap()[4].as_f64().unwrap();
+    assert!((deg12 - 327.5494).abs() < 1e-3, "yaw 12000 mrad -> {deg12}, expected 327.5494");
+
+    proc_inputs_step(
+        &mut yp,
+        &PlayerInputStep {
+            yaw: -7.0,
+            ..Default::default()
+        },
+        &world,
+        &wt,
+        0.05,
+    );
+    assert!((yp.yaw.to_degrees() - (-41.07047)).abs() < 1e-3, "yaw -7000 mrad -> {}", yp.yaw.to_degrees());
 }

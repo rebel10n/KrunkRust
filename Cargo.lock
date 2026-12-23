@@ -1380,6 +1380,8 @@ version = "0.1.0"
 name = "kr-server"
 version = "0.1.0"
 dependencies = [
+ "kr-assets",
+ "kr-entity",
  "kr-live",
 ]
 
