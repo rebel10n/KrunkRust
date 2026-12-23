@@ -62782,16 +62782,50 @@ pub fn sub_cf6559(mut a1: i64, mut a2: i64) -> i64 {
 }
 
 // evidence=ida-hexrays | addr=0xcf661e | size=39B | source=crates/kr-ui/src/builder.rs:?
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens)]
-pub fn sub_cf661e(mut a1: i64) -> i64 {
-    if (0_i64 != 0_i64) {
-        return 0_i64;
+pub fn sub_cf661e(a1: i64) -> i64 {
+    let p = a1 as usize as *mut u8;
+    unsafe {
+        if *p.add(65) != 0 {
+            return 0;
+        }
+        *p.add(65) = 1;
+        let eq_diff = (*(p.add(8) as *const i64) != *(p as *const i64)) as i64;
+        if ((*p.add(64) as i64) | eq_diff) != 1 {
+            0
+        } else {
+            (*(p.add(16) as *const i64)).wrapping_add(*(p as *const i64))
+        }
     }
-    // *(_BYTE *)(a1 + 65) = 1;
-    if ((0_i64 | 0_i64) != 1_i64) {
-        return 0_i64;
-    } else {
-        return (0_i64.wrapping_add(0_i64));
+}
+
+#[cfg(test)]
+mod builder_lifted_tests {
+    use super::*;
+
+    #[test]
+    fn test_cf661e_cursor_step() {
+        let mut words = [0_u64; 9];
+        let buf = words.as_mut_ptr() as *mut u8;
+        unsafe {
+            *(buf as *mut i64) = 100;
+            *(buf.add(8) as *mut i64) = 200;
+            *(buf.add(16) as *mut i64) = 50;
+            *buf.add(64) = 0;
+            *buf.add(65) = 0;
+            let ptr = buf as usize as i64;
+            // First call: a1[65] was 0, a1[8] != a1[0] -> returns 100 + 50 = 150, sets a1[65] = 1
+            assert_eq!(sub_cf661e(ptr), 150);
+            assert_eq!(*buf.add(65), 1);
+            // Second call: a1[65] != 0 -> returns 0
+            assert_eq!(sub_cf661e(ptr), 0);
+            // Equal endpoints and flag 0 -> returns 0
+            *buf.add(65) = 0;
+            *(buf.add(8) as *mut i64) = 100;
+            assert_eq!(sub_cf661e(ptr), 0);
+            // Equal endpoints but flag 1 -> returns 150
+            *buf.add(65) = 0;
+            *buf.add(64) = 1;
+            assert_eq!(sub_cf661e(ptr), 150);
+        }
     }
-    0_i64
 }

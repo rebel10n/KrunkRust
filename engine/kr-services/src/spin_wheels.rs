@@ -4158,19 +4158,40 @@ pub fn sub_d0b903(mut a1: i64) -> i64 {
 }
 
 // evidence=ida-playable | addr=0xd0b96e | size=64B | source=crates/kr-services/src/spin_wheels.rs:?
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
+#[allow(unused_variables, unused_assignments, unused_mut, unused_parens, dead_code)]
 pub fn sub_d0b96e(mut a1: i8, mut a2: f64) -> i64 {
-    // long double result;
-    // long double v3;
-    if (((a1 as i64) & 1_i64) != 0_i64) {
-        let _ = (0_i64, 0_i64);
-        let _ = (0_i64, (((((13.0_f64).to_bits() as i64).wrapping_sub((a2 as i64))).wrapping_mul(((-6.283185307179586_f64).to_bits() as i64))).wrapping_add(((1.570796326794897_f64).to_bits() as i64))));
-        return 0_i64;
+    let result: f64;
+    if (a1 & 1) != 0 {
+        let mut v3: u128 = 0x402A_0000_0000_0000_u64 as u128;
+        let _ = v3;
+        let angle: f64 = (13.0_f64 - a2) * -6.283185307179586_f64 + 1.570796326794897_f64;
+        v3 = angle.to_bits() as u128;
+        return (v3 as u64) as i64;
     } else {
-        let _ = (0_i64, ((((a2 as i64).wrapping_add(((13.0_f64).to_bits() as i64))).wrapping_mul(((6.283185307179586_f64).to_bits() as i64))).wrapping_add(((1.570796326794897_f64).to_bits() as i64))));
+        result = (a2 + 13.0_f64) * 6.283185307179586_f64 + 1.570796326794897_f64;
     }
-    return 0_i64;
-    0_i64
+    result.to_bits() as i64
+}
+
+#[cfg(test)]
+mod lifted_spin_wheels_tests {
+    use super::sub_d0b96e;
+
+    #[test]
+    fn test_d0b96e_reverse_direction() {
+        let bits = sub_d0b96e(1, 0.25) as u64;
+        let got = f64::from_bits(bits);
+        let expected = (13.0_f64 - 0.25_f64) * -6.283185307179586_f64 + 1.570796326794897_f64;
+        assert_eq!(got.to_bits(), expected.to_bits());
+    }
+
+    #[test]
+    fn test_d0b96e_forward_direction() {
+        let bits = sub_d0b96e(0, 0.5) as u64;
+        let got = f64::from_bits(bits);
+        let expected = (0.5_f64 + 13.0_f64) * 6.283185307179586_f64 + 1.570796326794897_f64;
+        assert_eq!(got.to_bits(), expected.to_bits());
+    }
 }
 
 // evidence=ida-playable | addr=0xd0b9ae | size=5B | source=crates/kr-services/src/spin_wheels.rs:?

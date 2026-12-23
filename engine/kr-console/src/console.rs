@@ -10,8 +10,9 @@
 //! `uiBase` node styled with those real Krunker CSS classes and can optionally
 //! mirror console output lines into the real `chatList` node.
 
-use crate::commands::{CommandOutcome, CommandRegistry};
+use crate::commands::{CommandKind, CommandOutcome, CommandRegistry, ModCommand};
 use crate::history::CommandHistory;
+use crate::mods::{BhopMode, ModManager};
 use kr_ui::css_layout::DomPaintCmd;
 use kr_ui::kr_document::KrUiDocument;
 
@@ -27,6 +28,7 @@ pub const REAL_DEBUG_STATS_ID: &str = "debugStats";
 /// Console subtree root ID mounted under `uiBase` (new subtree because `body.html` has no console ID).
 pub const CONSOLE_ROOT_ID: &str = "krDevConsole";
 pub const CONSOLE_LOG_ID: &str = "krDevConsoleLog";
+pub const CONSOLE_HINTS_ID: &str = "krDevConsoleHints";
 pub const CONSOLE_INPUT_ID: &str = "krDevConsoleInput";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -50,10 +52,14 @@ pub struct DevConsole {
     pub input_buffer: String,
     pub registry: CommandRegistry,
     pub history: CommandHistory,
+    pub mods: ModManager,
     pub logs: Vec<ConsoleLogLine>,
     pub pending_server_actions: Vec<(String, Vec<String>)>,
+    pub pending_mod_actions: Vec<ModCommand>,
     pub toggles: Vec<(String, bool)>,
     mounted: bool,
+    tab_prefix: String,
+    tab_index: usize,
 }
 
 impl Default for DevConsole {
@@ -70,10 +76,14 @@ impl DevConsole {
             input_buffer: String::new(),
             registry: CommandRegistry::new(),
             history: CommandHistory::default(),
+            mods: ModManager::new(),
             logs: Vec::new(),
             pending_server_actions: Vec::new(),
+            pending_mod_actions: Vec::new(),
             toggles: Vec::new(),
             mounted: false,
+            tab_prefix: String::new(),
+            tab_index: 0,
         }
     }
 
@@ -116,6 +126,15 @@ impl DevConsole {
                         "class".to_string(),
                         "frvr-dev-tools-ui__server-response".to_string(),
                     ),
+                ],
+            );
+
+            let _hints_div = ui.doc.create_element(
+                root,
+                "div",
+                vec![
+                    ("id".to_string(), CONSOLE_HINTS_ID.to_string()),
+                    ("class".to_string(), "debugInfo".to_string()),
                 ],
             );
 
@@ -164,8 +183,83 @@ impl DevConsole {
         }
     }
 
+    /// Return sorted command names starting with `prefix`.
+    pub fn complete_prefix(&self, prefix: &str) -> Vec<&'static str> {
+        self.registry.complete_prefix(prefix)
+    }
+
+    /// Return formatted command usage hints matching `prefix`.
+    pub fn hints_for_prefix(&self, prefix: &str, max: usize) -> Vec<String> {
+        self.registry
+            .hints_for_prefix(prefix, max)
+            .into_iter()
+            .map(|spec| format!("{} - {}", spec.usage, spec.description))
+            .collect()
+    }
+
+    /// Apply Tab autocomplete to `self.input_buffer`, cycling through matches on repeated presses.
+    pub fn apply_tab_completion(&mut self) -> Option<String> {
+        let current = self.input_buffer.trim();
+        let candidates_for_prev = if !self.tab_prefix.is_empty() {
+            self.complete_prefix(&self.tab_prefix)
+        } else {
+            Vec::new()
+        };
+        let cycling = !candidates_for_prev.is_empty()
+            && candidates_for_prev
+                .get(self.tab_index % candidates_for_prev.len())
+                .is_some_and(|c| *c == current);
+
+        if cycling {
+            self.tab_index = (self.tab_index + 1) % candidates_for_prev.len();
+            let chosen = candidates_for_prev[self.tab_index].to_string();
+            self.input_buffer = chosen.clone();
+            return Some(chosen);
+        }
+
+        let candidates = self.complete_prefix(current);
+        if candidates.is_empty() {
+            return None;
+        }
+        self.tab_prefix = current.to_string();
+        self.tab_index = 0;
+        let chosen = candidates[0].to_string();
+        self.input_buffer = chosen.clone();
+        Some(chosen)
+    }
+
+    /// Reset Tab completion cycle state (call when user edits `input_buffer` directly).
+    pub fn reset_tab_completion(&mut self) {
+        self.tab_prefix.clear();
+        self.tab_index = 0;
+    }
+
+    /// Intercept a `/cmd ...` chat line if it maps to a client-side `krunk.io` mod command.
+    /// Returns `true` when handled locally (caller must not send it as normal chat).
+    pub fn handle_chat_command(&mut self, text: &str, ui: &mut KrUiDocument) -> bool {
+        let trimmed = text.trim();
+        let Some(rest) = trimmed.strip_prefix('/') else {
+            return false;
+        };
+        let first = rest
+            .split_whitespace()
+            .next()
+            .unwrap_or("")
+            .to_ascii_lowercase();
+        let is_local_mod = self
+            .registry
+            .find(&first)
+            .is_some_and(|spec| spec.kind == CommandKind::Mod);
+        if !is_local_mod {
+            return false;
+        }
+        let _ = self.submit(rest, ui);
+        true
+    }
+
     /// Submit a command line, record it in history, execute it, and sync the DOM.
     pub fn submit(&mut self, line: &str, ui: &mut KrUiDocument) -> CommandOutcome {
+        self.reset_tab_completion();
         let trimmed = line.trim();
         if !trimmed.is_empty() {
             self.history.push(trimmed);
@@ -200,6 +294,9 @@ impl DevConsole {
                 let state = self.flip_toggle(key, arg.as_deref());
                 self.log(ConsoleLogLevel::Info, format!("{key} = {state}"));
             }
+            CommandOutcome::ModAction(mod_cmd) => {
+                self.apply_mod_command(mod_cmd.clone(), ui);
+            }
             CommandOutcome::Unknown(cmd) => {
                 self.log(ConsoleLogLevel::Warn, format!("unknown command: {cmd}"));
             }
@@ -207,6 +304,135 @@ impl DevConsole {
 
         self.sync_dom(ui);
         outcome
+    }
+
+    fn apply_mod_command(&mut self, cmd: ModCommand, ui: &mut KrUiDocument) {
+        match cmd {
+            ModCommand::Bhop(None) => {
+                let mode = self.mods.config.bhop_mode;
+                self.log(
+                    ConsoleLogLevel::Info,
+                    format!("Bhop - {} ({})", mode.label(), mode.short_name()),
+                );
+            }
+            ModCommand::Bhop(Some(raw)) => match BhopMode::parse(&raw) {
+                Some(mode) => {
+                    self.mods.set_bhop_mode(mode);
+                    self.mods.sync_settings_dom(ui);
+                    self.log(
+                        ConsoleLogLevel::Info,
+                        format!("Bhop - {} ({})", mode.label(), mode.short_name()),
+                    );
+                }
+                None => {
+                    self.log(
+                        ConsoleLogLevel::Warn,
+                        format!("invalid bhop mode '{raw}' (expected off|jump|slide|auto)"),
+                    );
+                }
+            },
+            ModCommand::CycleMap => {
+                self.pending_mod_actions.push(ModCommand::CycleMap);
+                self.log(ConsoleLogLevel::Info, "cycling map...");
+            }
+            ModCommand::Reconnect => {
+                self.pending_mod_actions.push(ModCommand::Reconnect);
+                self.log(ConsoleLogLevel::Info, "reconnecting...");
+            }
+            ModCommand::Bind { key: None, .. } => {
+                let binds = self.mods.list_binds();
+                if binds.is_empty() {
+                    self.log(ConsoleLogLevel::Info, "no binds");
+                } else {
+                    let lines: Vec<String> =
+                        binds.iter().map(|(k, v)| format!("{k} = {v}")).collect();
+                    self.log(ConsoleLogLevel::Info, lines.join(" | "));
+                }
+            }
+            ModCommand::Bind {
+                key: Some(key),
+                command: None,
+            } => {
+                let cur = self.mods.get_bind(&key).unwrap_or("(unbound)").to_string();
+                self.log(ConsoleLogLevel::Info, format!("{key} = {cur}"));
+            }
+            ModCommand::Bind {
+                key: Some(key),
+                command: Some(command),
+            } => {
+                self.mods.bind_key(&key, &command);
+                self.log(ConsoleLogLevel::Info, format!("bound {key} -> {command}"));
+            }
+            ModCommand::Unbind { target } => {
+                if target.eq_ignore_ascii_case("all") {
+                    let removed = self.mods.unbind_all();
+                    self.log(
+                        ConsoleLogLevel::Info,
+                        format!("unbound {removed} session bind(s)"),
+                    );
+                } else if self.mods.unbind_key(&target) {
+                    self.log(ConsoleLogLevel::Info, format!("unbound {target}"));
+                } else {
+                    self.log(ConsoleLogLevel::Warn, format!("{target} was not bound"));
+                }
+            }
+            ModCommand::ResolutionScaleMillis(None) => {
+                self.log(
+                    ConsoleLogLevel::Info,
+                    format!("res = {:.2}", self.mods.config.resolution_scale),
+                );
+            }
+            ModCommand::ResolutionScaleMillis(Some(millis)) => {
+                let scale = (millis as f32 / 1000.0).clamp(0.25, 2.0);
+                self.mods.config.resolution_scale = scale;
+                self.pending_mod_actions
+                    .push(ModCommand::ResolutionScaleMillis(Some(millis)));
+                self.log(ConsoleLogLevel::Info, format!("res = {scale:.2}"));
+            }
+            ModCommand::Shadows(None) => {
+                self.log(
+                    ConsoleLogLevel::Info,
+                    format!(
+                        "shadows = {}",
+                        if self.mods.config.shadows_enabled {
+                            "on"
+                        } else {
+                            "off"
+                        }
+                    ),
+                );
+            }
+            ModCommand::Shadows(Some(on)) => {
+                self.mods.config.shadows_enabled = on;
+                self.pending_mod_actions.push(ModCommand::Shadows(Some(on)));
+                self.log(
+                    ConsoleLogLevel::Info,
+                    format!("shadows = {}", if on { "on" } else { "off" }),
+                );
+            }
+            ModCommand::ShowFps(None) => {
+                self.log(
+                    ConsoleLogLevel::Info,
+                    format!(
+                        "fps = {}",
+                        if self.mods.config.show_fps { "on" } else { "off" }
+                    ),
+                );
+            }
+            ModCommand::ShowFps(Some(on)) => {
+                self.mods.config.show_fps = on;
+                self.pending_mod_actions.push(ModCommand::ShowFps(Some(on)));
+                self.log(
+                    ConsoleLogLevel::Info,
+                    format!("fps = {}", if on { "on" } else { "off" }),
+                );
+            }
+            ModCommand::ChangeMap(name) => {
+                self.pending_mod_actions
+                    .push(ModCommand::ChangeMap(name.clone()));
+                self.log(ConsoleLogLevel::Info, format!("switching map -> {name}"));
+            }
+        }
     }
 
     fn flip_toggle(&mut self, key: &str, arg: Option<&str>) -> bool {
@@ -245,6 +471,12 @@ impl DevConsole {
             .collect::<Vec<_>>()
             .join("\n");
         ui.set_id_text(CONSOLE_LOG_ID, &rendered);
+        let hints_text = if self.input_buffer.trim().is_empty() {
+            String::new()
+        } else {
+            self.hints_for_prefix(&self.input_buffer, 4).join(" | ")
+        };
+        ui.set_id_text(CONSOLE_HINTS_ID, &hints_text);
         ui.set_id_text(CONSOLE_INPUT_ID, format!("> {}", self.input_buffer));
 
         if self.mirror_to_chat {
@@ -327,5 +559,83 @@ mod tests {
         // Verify layout + paint runs against real KrUiDocument
         let cmds = console.layout_and_paint(&ui, 1280.0, 720.0);
         assert!(!cmds.is_empty(), "expected non-empty paint commands");
+    }
+
+    fn minimal_test_ui() -> KrUiDocument {
+        let doc = kr_ui::html_parse::DomDocument::parse_html(
+            "<div id=\"uiBase\"><div id=\"chatList\"></div><div id=\"menuWindow\"></div></div>",
+        );
+        let sheet = kr_ui::css_layout::CssStylesheet::new();
+        let stats = kr_ui::kr_document::KstLoadStats {
+            ua_strings: 0,
+            ua_rules: 0,
+            frvr_strings: 0,
+            frvr_rules: 0,
+            io_strings: 0,
+            io_rules: 0,
+            main_css_rules: 0,
+        };
+        KrUiDocument { doc, sheet, stats }
+    }
+
+    #[test]
+    fn tab_completion_hints_and_mod_commands_work() {
+        let mut ui = minimal_test_ui();
+        let mut console = DevConsole::new();
+        console.mount(&mut ui).expect("mount");
+        console.mods.mount_settings(&mut ui).expect("mount mods");
+
+        // Prefix completion & hints
+        let matches = console.complete_prefix("b");
+        assert!(matches.contains(&"bhop"));
+        assert!(matches.contains(&"bind"));
+
+        let hints = console.hints_for_prefix("bh", 4);
+        assert_eq!(hints.len(), 1);
+        assert!(hints[0].contains("bhop [off|jump|slide|auto]"));
+
+        // Tab cycling
+        console.input_buffer = "b".to_string();
+        let first = console.apply_tab_completion().expect("first tab");
+        let second = console.apply_tab_completion().expect("second tab");
+        assert_eq!(first, "bhop");
+        assert_eq!(second, "bind");
+
+        // Mod commands
+        assert_eq!(
+            console.submit("bhop slide", &mut ui),
+            CommandOutcome::ModAction(ModCommand::Bhop(Some("slide".to_string())))
+        );
+        assert_eq!(console.mods.config.bhop_mode, BhopMode::SlideHop);
+
+        console.submit("bind KeyG cycle", &mut ui);
+        assert_eq!(console.mods.get_bind("KeyG"), Some("cycle"));
+
+        console.submit("unbind KeyG", &mut ui);
+        assert_eq!(console.mods.get_bind("KeyG"), None);
+
+        console.submit("res 1.5", &mut ui);
+        assert!((console.mods.config.resolution_scale - 1.5).abs() < 1e-4);
+
+        console.submit("shadows off", &mut ui);
+        assert!(!console.mods.config.shadows_enabled);
+
+        console.submit("fps off", &mut ui);
+        assert!(!console.mods.config.show_fps);
+
+        console.submit("cycle", &mut ui);
+        console.submit("reconnect", &mut ui);
+        console.submit("map sandstorm", &mut ui);
+        assert!(console.pending_mod_actions.contains(&ModCommand::CycleMap));
+        assert!(console.pending_mod_actions.contains(&ModCommand::Reconnect));
+        assert!(console
+            .pending_mod_actions
+            .contains(&ModCommand::ChangeMap("sandstorm".to_string())));
+
+        // /cmd chat-command interception
+        assert!(console.handle_chat_command("/bhop auto", &mut ui));
+        assert_eq!(console.mods.config.bhop_mode, BhopMode::AutoSlide);
+        assert!(!console.handle_chat_command("/ping", &mut ui));
+        assert!(!console.handle_chat_command("hello world", &mut ui));
     }
 }

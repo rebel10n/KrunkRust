@@ -1184,6 +1184,14 @@ checksum = "e2db585e1d738fc771bf08a151420d3ed193d9d895a36df7f6f8a9456b911ddc"
 [[package]]
 name = "kr-ac"
 version = "0.1.0"
+dependencies = [
+ "base64",
+ "js-sys",
+ "libc",
+ "serde",
+ "serde_json",
+ "wasm-bindgen",
+]
 
 [[package]]
 name = "kr-airig"
@@ -1339,6 +1347,12 @@ dependencies = [
 [[package]]
 name = "kr-patch"
 version = "0.1.0"
+dependencies = [
+ "js-sys",
+ "serde",
+ "serde_json",
+ "wasm-bindgen",
+]
 
 [[package]]
 name = "kr-platform"

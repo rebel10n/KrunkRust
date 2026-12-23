@@ -23727,12 +23727,10 @@ pub fn sub_136b9d0(mut a1: i64, mut a2: i64, mut a3: i64, mut a4: i64) -> i64 {
 }
 
 // evidence=ida-playable | addr=0x136c830 | size=10B | source=crates/kr-uijs/src/dom.rs:?
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code, unreachable_patterns)]
+#[allow(unused_variables, unused_assignments, unused_mut, unused_parens, dead_code)]
 pub fn sub_136c830(mut a1: i64) -> i8 {
-    #[allow(non_snake_case)] let sub_136c840 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    let _ = sub_136c840(&[a1]);
-    return (1_i64 as i8);
-    0_i8
+    let _ = sub_136c840(a1);
+    1_i8
 }
 
 // evidence=ida-playable | addr=0x136c840 | size=330B | source=crates/kr-uijs/src/dom.rs:?
@@ -26025,54 +26023,74 @@ pub fn sub_1386f08(a1: i64, a2: i64, a3: i64, a4: u32) -> i64 {
     sub_1386f10(a1, a2, a3, a4)
 }
 
+unsafe extern "C" {
+    fn free(ptr: *mut core::ffi::c_void);
+}
+
 // evidence=ida-playable | addr=0x1387390 | size=108B | source=crates/kr-uijs/src/dom.rs:?
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code, unreachable_patterns)]
+#[allow(unused_variables, unused_assignments, unused_mut, unused_parens, dead_code)]
 pub fn sub_1387390(mut a1: i64) {
-    let mut v2: i64 = 0_i64;
-    let mut v3: i64 = 0_i64;
-    let mut v4: i64 = 0_i64;
-    #[allow(non_snake_case)] let free = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    let mut _pc: usize = 0;
-    let mut _steps: u32 = 0;
-    'cfg: loop {
-        _steps = _steps.wrapping_add(1);
-        if _steps > 100_000 { break 'cfg; }
-        match _pc {
-            0 => {
-                v2 = (a1.wrapping_add(1_i64));
-                v3 = (a1.wrapping_add(2_i64));
-                _pc = if (v3 != 0_i64) { 1 } else { 6 };
+    unsafe {
+        let vec_hdr = a1 as *const u64;
+        let v2: *mut *mut core::ffi::c_void = (*vec_hdr.add(1)) as *mut *mut core::ffi::c_void;
+        let mut v3: i64 = (*vec_hdr.add(2)) as i64;
+        if v3 != 0 {
+            let mut v4: *mut *mut core::ffi::c_void = v2.add(1);
+            loop {
+                if !(*v4.sub(1)).is_null() {
+                    free(*v4);
+                }
+                v4 = v4.add(3);
+                v3 -= 1;
+                if v3 == 0 {
+                    break;
+                }
             }
-            1 => {
-                v4 = (v2.wrapping_add(1_i64));
-                _pc = 2;
-            }
-            2 => {
-                _pc = if ((v4.wrapping_sub(1_i64)) != 0_i64) { 3 } else { 4 };
-            }
-            3 => {
-                _pc = 4;
-            }
-            4 => {
-                v4 = (v4 as i64).wrapping_add(3_i64);
-                v3 = (v3 as i64).wrapping_sub(1_i64) as i64;
-                _pc = if (v3 != 0_i64) { 2 } else { 5 };
-            }
-            5 => {
-                _pc = 6;
-            }
-            6 => {
-                _pc = if (a1 != 0_i64) { 7 } else { 8 };
-            }
-            7 => {
-                let _ = free(&[v2]);
-                _pc = 8;
-            }
-            8 => {
-                break 'cfg;
-            }
-            _ => break 'cfg,
         }
+        if *vec_hdr != 0 {
+            free(v2 as *mut core::ffi::c_void);
+        }
+    }
+}
+
+#[cfg(test)]
+mod lifted_dom_tests {
+    use super::{sub_136c830, sub_1387390};
+
+    unsafe extern "C" {
+        fn malloc(size: usize) -> *mut core::ffi::c_void;
+    }
+
+    #[test]
+    fn test_1387390_frees_inner_and_outer_buffers() {
+        unsafe {
+            let elem_buf = malloc(2 * 3 * core::mem::size_of::<usize>()) as *mut usize;
+            assert!(!elem_buf.is_null());
+            let inner0 = malloc(16) as usize;
+            assert_ne!(inner0, 0);
+            // Element 0: non-zero capacity -> inner0 freed
+            *elem_buf.add(0) = 16;
+            *elem_buf.add(1) = inner0;
+            *elem_buf.add(2) = 5;
+            // Element 1: zero capacity -> inner ptr untouched/not freed
+            *elem_buf.add(3) = 0;
+            *elem_buf.add(4) = 0;
+            *elem_buf.add(5) = 0;
+
+            let hdr: [u64; 3] = [2, elem_buf as u64, 2];
+            sub_1387390(hdr.as_ptr() as i64);
+        }
+    }
+
+    #[test]
+    fn test_1387390_empty_zero_cap_noop() {
+        let hdr: [u64; 3] = [0, 0, 0];
+        sub_1387390(hdr.as_ptr() as i64);
+    }
+
+    #[test]
+    fn test_136c830_returns_one() {
+        assert_eq!(sub_136c830(0), 1);
     }
 }
 

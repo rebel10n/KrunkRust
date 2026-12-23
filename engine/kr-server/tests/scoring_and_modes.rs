@@ -484,9 +484,15 @@ fn sync_player_encodes_velocity_in_units_per_ms_and_throttles_to_1hz() {
         .expect("first input emits SYNC_PLAYER");
     let st = l1[0].as_array().unwrap();
     let vel_z = st[7].as_f64().unwrap();
+    let expected_vel_z_u_per_ms = -(kr_server::sim::GROUND_ACCEL
+        * kr_server::sim::class_speed_mlt(1)
+        * 0.95 // Sniper Rifle spdMlt
+        * 0.05
+        * kr_server::sim::GROUND_DECEL.powf(50.0))
+        / 1000.0;
     assert!(
-        (vel_z - (-0.065)).abs() < 1e-6,
-        "SYNC_PLAYER velZ must be in units/ms (-0.065), got {vel_z}"
+        (vel_z - expected_vel_z_u_per_ms).abs() < 1e-6,
+        "SYNC_PLAYER velZ must be in units/ms ({expected_vel_z_u_per_ms}), got {vel_z}"
     );
 
     // Immediate subsequent inputs within <1s must NOT flood SYNC_PLAYER

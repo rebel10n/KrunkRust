@@ -4,361 +4,310 @@
 
 // --- GENERATED STUBS (from _meta/FUNCTION-MANIFEST.json) ---
 
-// split-locals | addr=0xb70a60 | source=crates/kr-platform/src/storage.rs:9 | blocks=65 | chunks=2
-#[allow(dead_code)]
-struct LocalsB70A60 {
-    a1: i64,
-    a2: i64,
-    a3: u64,
-    result: i64,
-    v10: i64,
-    v11: u64,
-    v12: i64,
-    v13: i32,
-    v14: i8,
-    v15: u64,
-    v16: i64,
-    v17: i64,
-    v18: i8,
-    v19: i64,
-    v21: i64,
-    v22: u64,
-    v23: i8,
-    v24: i64,
-    v26: i64,
-    v27: i64,
-    v28: i64,
-    v29: i8,
-    v5: i8,
-    v6: i64,
-    v7: i64,
-    v8: i64,
-    v9: i64,
-    _ret: i64,
+use std::sync::atomic::{AtomicI32, AtomicI64, AtomicU64, AtomicU8, Ordering};
+
+// Global storage BTreeMap statics mirroring crates/kr-platform/src/storage.rs.
+static STORAGE_ONCE_32858A8: AtomicI64 = AtomicI64::new(0);
+static STORAGE_MUTEX_32858B8: AtomicI32 = AtomicI32::new(0);
+static STORAGE_POISON_32858BC: AtomicU8 = AtomicU8::new(0);
+static STORAGE_ROOT_32858C0: AtomicU64 = AtomicU64::new(0);
+static STORAGE_HEIGHT_32858C8: AtomicU64 = AtomicU64::new(0);
+static STORAGE_PANICS_328CF00: AtomicI64 = AtomicI64::new(0);
+
+#[cfg(not(target_arch = "wasm32"))]
+extern "C" {
+    fn malloc(size: usize) -> *mut core::ffi::c_void;
 }
 
-// split-helper 1/2 | addr=0xb70a60 | source=crates/kr-platform/src/storage.rs:9 | blocks=0..40
-#[inline(never)]
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
-fn sub_b70a60_part0(l: &mut LocalsB70A60, pc: usize) -> Option<usize> {
-    #[allow(non_snake_case)] let _InterlockedCompareExchange = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let memcmp = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let sub_172770 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let sub_1aa6b0 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let sub_220540 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let sub_220730 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    match pc {
-        0 => {
-            return Some(if (0_i64 == 2_i64) { 1 } else { 5 });
+#[inline]
+unsafe fn storage_c_malloc(size: usize) -> *mut u8 {
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        malloc(size) as *mut u8
+    }
+    #[cfg(target_arch = "wasm32")]
+    {
+        if size == 0 {
+            return core::ptr::null_mut();
         }
-        1 => {
-            return Some(if (_InterlockedCompareExchange(&[0_i64, 1_i64, 0_i64]) == 0_i64) { 2 } else { 4 });
-        }
-        2 => {
-            return Some(7);
-        }
-        3 => {
-            return Some(4);
-        }
-        4 => {
-            return Some(13);
-        }
-        5 => {
-            let _ = sub_1aa6b0(&[]);
-            return Some(if (_InterlockedCompareExchange(&[0_i64, 1_i64, 0_i64]) == 0_i64) { 6 } else { 12 });
-        }
-        6 => {
-            return Some(7);
-        }
-        7 => {
-            return Some(if ((2_i64.wrapping_mul(0_i64)) == 0_i64) { 8 } else { 10 });
-        }
-        8 => {
-            return Some(15);
-        }
-        9 => {
-            return Some(10);
-        }
-        10 => {
-            return Some(21);
-        }
-        11 => {
-            return Some(12);
-        }
-        12 => {
-            return Some(13);
-        }
-        13 => {
-            let _ = sub_220730(&[0_i64]);
-            return Some(if ((2_i64.wrapping_mul(0_i64)) == 0_i64) { 14 } else { 20 });
-        }
-        14 => {
-            return Some(15);
-        }
-        15 => {
-            l.v5 = (0_i64 as i8);
-            return Some(if (0_i64 == 0_i64) { 16 } else { 18 });
-        }
-        16 => {
-            return Some(25);
-        }
-        17 => {
-            return Some(18);
-        }
-        18 => {
-            return Some(19);
-        }
-        19 => {
-            l.v28 = 0_i64;
-            l.v29 = ((l.v5 as i64) as i8);
-            let _ = sub_172770(&[0_i64, 43_i64, l.v28, 0_i64, 0_i64]);
-            return Some(20);
-        }
-        20 => {
-            return Some(21);
-        }
-        21 => {
-            l.v5 = ((sub_220540(&[l.a1]) ^ 1_i64) as i8);
-            return Some(if (0_i64 != 0_i64) { 22 } else { 24 });
-        }
-        22 => {
-            return Some(19);
-        }
-        23 => {
-            return Some(24);
-        }
-        24 => {
-            return Some(25);
-        }
-        25 => {
-            l.v23 = ((l.v5 as i64) as i8);
-            l.v6 = 0_i64;
-            return Some(if (0_i64 != 0_i64) { 26 } else { 53 });
-        }
-        26 => {
-            l.v26 = 0_i64;
-            return Some(27);
-        }
-        27 => {
-            l.v7 = (l.v6.wrapping_add(8_i64));
-            l.v24 = l.v6;
-            l.v27 = (l.v6.wrapping_add(538_i64));
-            l.v8 = (3_i64.wrapping_mul((8_i64.wrapping_mul(l.v27))));
-            l.v9 = -1_i64;
-            return Some(28);
-        }
-        28 => {
-            return Some(if (l.v8 == 0_i64) { 29 } else { 35 });
-        }
-        29 => {
-            l.v9 = l.v27;
-            return Some(30);
-        }
-        30 => {
-            return Some(if (l.v26 == 0_i64) { 31 } else { 33 });
-        }
-        31 => {
-            return Some(54);
-        }
-        32 => {
-            return Some(33);
-        }
-        33 => {
-            l.v26 = (l.v26 as i64).wrapping_sub(1_i64) as i64;
-            l.v6 = (l.v24.wrapping_add(((8_i64.wrapping_mul(l.v9)).wrapping_add(544_i64))));
-            return Some(27);
-        }
-        34 => {
-            return Some(35);
-        }
-        35 => {
-            l.v10 = (l.v7.wrapping_add(24_i64));
-            l.v11 = ((l.v7.wrapping_add(16_i64)) as u64);
-            l.v12 = ((l.a3 as i64).wrapping_sub((l.v11 as i64)));
-            return Some(if ((l.a3 as i64) < (l.v11 as i64)) { 36 } else { 37 });
-        }
-        36 => {
-            l.v11 = ((l.a3 as i64) as u64);
-            return Some(37);
-        }
-        37 => {
-            l.v13 = (memcmp(&[l.a2, (l.v7.wrapping_add(8_i64)), (l.v11 as i64)]) as i32);
-            return Some(if ((l.v13 as i64) != 0_i64) { 38 } else { 39 });
-        }
-        38 => {
-            l.v12 = (l.v13 as i64);
-            return Some(39);
-        }
-        39 => {
-            l.v14 = (((if (l.v12 > 0_i64) { 1_i64 } else { 0_i64 }).wrapping_sub((if (l.v12 < 0_i64) { 1_i64 } else { 0_i64 }))) as i8);
-            l.v9 = (l.v9 as i64).wrapping_add(1_i64) as i64;
-            l.v8 = (l.v8 as i64).wrapping_sub(24_i64);
-            l.v7 = l.v10;
-            return Some(if ((l.v14 as i64) == 1_i64) { 28 } else { 40 });
-        }
-        _ => None,
+        let layout = std::alloc::Layout::from_size_align_unchecked(size, 1);
+        std::alloc::alloc(layout)
     }
 }
 
-// split-helper 2/2 | addr=0xb70a60 | source=crates/kr-platform/src/storage.rs:9 | blocks=40..65
-#[inline(never)]
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
-fn sub_b70a60_part1(l: &mut LocalsB70A60, pc: usize) -> Option<usize> {
-    #[allow(non_snake_case)] let _InterlockedExchange = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let malloc = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let memcpy = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let sub_16c973 = |_a: &[i64]| -> i64 { panic!("allocation failed") };
-    #[allow(non_snake_case)] let sub_220540 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let sub_b70d20 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let syscall = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    match pc {
-        40 => {
-            return Some(if ((l.v14 as i64) != 0_i64) { 41 } else { 43 });
-        }
-        41 => {
-            return Some(30);
-        }
-        42 => {
-            return Some(43);
-        }
-        43 => {
-            l.v15 = ((l.v24.wrapping_add(((24_i64.wrapping_mul(l.v9)).wrapping_add(288_i64)))) as u64);
-            return Some(if ((l.v15 as i64) != 0_i64) { 44 } else { 48 });
-        }
-        44 => {
-            l.v16 = (l.v24.wrapping_add(((24_i64.wrapping_mul(l.v9)).wrapping_add(280_i64))));
-            l.v17 = malloc(&[(l.v24.wrapping_add(((24_i64.wrapping_mul(l.v9)).wrapping_add(288_i64))))]);
-            l.v18 = ((l.v23 as i64) as i8);
-            return Some(if (l.v17 == 0_i64) { 45 } else { 47 });
-        }
-        45 => {
-            let _ = sub_16c973(&[1_i64, (l.v15 as i64)]);
-            l._ret = sub_b70d20(&[l.v21, (l.v22 as i64)]);
-            return None;
-        }
-        46 => {
-            return Some(47);
-        }
-        47 => {
-            l.v19 = l.v17;
-            let _ = memcpy(&[l.v17, l.v16, (l.v15 as i64)]);
-            return Some(49);
-        }
-        48 => {
-            l.v19 = 1_i64;
-            l.v18 = ((l.v23 as i64) as i8);
-            return Some(49);
-        }
-        49 => {
-            let _ = (l.a1, (l.v15 as i64));
-            let _ = ((l.a1.wrapping_add(1_i64)), l.v19);
-            let _ = ((l.a1.wrapping_add(2_i64)), (l.v15 as i64));
-            return Some(if ((l.v18 as i64) == 0_i64) { 50 } else { 52 });
-        }
-        50 => {
-            return Some(56);
-        }
-        51 => {
-            return Some(52);
-        }
-        52 => {
-            return Some(60);
-        }
-        53 => {
-            return Some(54);
-        }
-        54 => {
-            let _ = (l.a1, -1_i64);
-            return Some(if ((l.v23 as i64) == 0_i64) { 55 } else { 59 });
-        }
-        55 => {
-            return Some(56);
-        }
-        56 => {
-            return Some(if (((0_i64 & 9223372036854775807_i64) != 0_i64) && (sub_220540(&[l.a1]) == 0_i64)) { 57 } else { 58 });
-        }
-        57 => {
-            let _ = (0_i64, 1_i64);
-            return Some(58);
-        }
-        58 => {
-            return Some(59);
-        }
-        59 => {
-            return Some(60);
-        }
-        60 => {
-            l.result = _InterlockedExchange(&[0_i64, 0_i64]);
-            return Some(if (l.result == 2_i64) { 61 } else { 63 });
-        }
-        61 => {
-            l._ret = syscall(&[202_i64, 0_i64, 129_i64, 1_i64]);
-            return None;
-        }
-        62 => {
-            return Some(63);
-        }
-        63 => {
-            l._ret = l.result;
-            return None;
-        }
-        64 => {
-            return None;
-        }
-        _ => None,
+#[inline]
+unsafe fn storage_c_memcpy(dst: *mut u8, src: *const u8, n: usize) {
+    if n != 0 {
+        core::ptr::copy_nonoverlapping(src, dst, n);
     }
+}
+
+#[inline]
+unsafe fn storage_c_memcmp(a: *const u8, b: *const u8, n: usize) -> i32 {
+    for i in 0..n {
+        let ba = *a.add(i);
+        let bb = *b.add(i);
+        if ba != bb {
+            return (ba as i32) - (bb as i32);
+        }
+    }
+    0
+}
+
+fn storage_init_once_1aa6b0() {
+    STORAGE_ONCE_32858A8.store(2, Ordering::Release);
+}
+
+#[inline]
+fn storage_cmpxchg_i32(atom: &AtomicI32, new_val: i32, expected: i32) -> i32 {
+    match atom.compare_exchange(expected, new_val, Ordering::Acquire, Ordering::Relaxed) {
+        Ok(prev) | Err(prev) => prev,
+    }
+}
+
+#[inline]
+fn storage_xchg_i32(atom: &AtomicI32, new_val: i32) -> i32 {
+    atom.swap(new_val, Ordering::Release)
+}
+
+fn storage_lock_slow_220730(atom: &AtomicI32) {
+    while atom
+        .compare_exchange(0, 1, Ordering::Acquire, Ordering::Relaxed)
+        .is_err()
+    {
+        std::thread::yield_now();
+    }
+}
+
+fn storage_thread_panicking_220540(_arg: i64) -> u8 {
+    u8::from(std::thread::panicking())
+}
+
+#[cold]
+#[inline(never)]
+fn storage_unwrap_failed_172770(msg: &str, _len: usize, _err: &AtomicI32, _vtable: usize, _loc: usize) -> ! {
+    panic!("{msg}");
+}
+
+#[cold]
+#[inline(never)]
+fn storage_alloc_error_16c973(align: usize, size: usize) -> ! {
+    panic!("storage allocation of {size} bytes (align {align}) failed");
+}
+
+fn storage_futex_wake_syscall(_sysno: i64, _addr: &AtomicI32, _op: i32, _val: i32) -> i64 {
+    0
 }
 
 // evidence=ida-playable | addr=0xb70a60 | size=690B | source=crates/kr-platform/src/storage.rs:9
 // attributed_module=kr_platform::storage | attr_crate=kr-platform | attr_source=crates/kr-platform/src/storage.rs:9 | confidence=high
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
+#[allow(unused_variables, unused_assignments, unused_mut, unused_parens, dead_code)]
 pub fn sub_b70a60(mut a1: i64, mut a2: i64, mut a3: u64) -> i64 {
-    let mut l = LocalsB70A60 {
-        a1,
-        a2,
-        a3,
-        result: 0_i64,
-        v10: 0_i64,
-        v11: 0_u64,
-        v12: 0_i64,
-        v13: 0_i32,
-        v14: 0_i8,
-        v15: 0_u64,
-        v16: 0_i64,
-        v17: 0_i64,
-        v18: 0_i8,
-        v19: 0_i64,
-        v21: 0_i64,
-        v22: 0_u64,
-        v23: 0_i8,
-        v24: 0_i64,
-        v26: 0_i64,
-        v27: 0_i64,
-        v28: 0_i64,
-        v29: 0_i8,
-        v5: 0_i8,
-        v6: 0_i64,
-        v7: 0_i64,
-        v8: 0_i64,
-        v9: 0_i64,
-        _ret: 0_i64,
+    use self::storage_alloc_error_16c973 as sub_16c973;
+    use self::storage_c_malloc as malloc;
+    use self::storage_c_memcmp as memcmp;
+    use self::storage_c_memcpy as memcpy;
+    use self::storage_cmpxchg_i32 as _InterlockedCompareExchange;
+    use self::storage_futex_wake_syscall as syscall;
+    use self::storage_init_once_1aa6b0 as sub_1aa6b0;
+    use self::storage_lock_slow_220730 as sub_220730;
+    use self::storage_thread_panicking_220540 as sub_220540;
+    use self::storage_unwrap_failed_172770 as sub_172770;
+    use self::storage_xchg_i32 as _InterlockedExchange;
+
+    let locked_fast = if STORAGE_ONCE_32858A8.load(Ordering::Acquire) == 2 {
+        _InterlockedCompareExchange(&STORAGE_MUTEX_32858B8, 1, 0) == 0
+    } else {
+        sub_1aa6b0();
+        _InterlockedCompareExchange(&STORAGE_MUTEX_32858B8, 1, 0) == 0
     };
-    let mut _pc: usize = 0;
-    let mut _steps: u32 = 0;
-    'cfg: loop {
-        _steps = _steps.wrapping_add(1);
-        if _steps > 100_000 { break 'cfg; }
-        let next = match _pc / 40 {
-            0 => sub_b70a60_part0(&mut l, _pc),
-            1 => sub_b70a60_part1(&mut l, _pc),
-            _ => None,
-        };
-        match next {
-            Some(n) => _pc = n,
-            None => break 'cfg,
+
+    let v5: u8;
+    if locked_fast {
+        if STORAGE_PANICS_328CF00.load(Ordering::Relaxed).wrapping_mul(2) == 0 {
+            v5 = 0;
+        } else {
+            v5 = sub_220540(a1) ^ 1;
+        }
+    } else {
+        sub_220730(&STORAGE_MUTEX_32858B8);
+        if STORAGE_PANICS_328CF00.load(Ordering::Relaxed).wrapping_mul(2) == 0 {
+            v5 = 0;
+        } else {
+            v5 = sub_220540(a1) ^ 1;
         }
     }
-    l._ret
+
+    if STORAGE_POISON_32858BC.load(Ordering::Relaxed) != 0 {
+        sub_172770("called `Result::unwrap()` on an `Err` value", 43, &STORAGE_MUTEX_32858B8, 0, 0);
+    }
+
+    let v23 = v5;
+    let out = a1 as *mut u64;
+    let key_ptr = a2 as *const u8;
+    let mut v6 = STORAGE_ROOT_32858C0.load(Ordering::Acquire) as *const u8;
+    let mut found = false;
+    let mut v18 = v23;
+
+    unsafe {
+        if !v6.is_null() {
+            let mut v26 = STORAGE_HEIGHT_32858C8.load(Ordering::Acquire);
+            'descend: loop {
+                let mut v7 = v6.add(8);
+                let v24 = v6;
+                let v27 = (v6.add(538) as *const u16).read_unaligned() as i64;
+                let mut v8: i64 = 3 * ((8 * (v27 as u32)) as i64);
+                let mut v9: i64 = -1;
+                let mut v14: i8;
+                loop {
+                    if v8 == 0 {
+                        v9 = v27;
+                        if v26 == 0 {
+                            break 'descend;
+                        }
+                        v26 -= 1;
+                        v6 = (v24.add((8 * v9 + 544) as usize) as *const *const u8).read_unaligned();
+                        continue 'descend;
+                    }
+                    let v10 = v7.add(24);
+                    let mut v11 = (v7.add(16) as *const u64).read_unaligned();
+                    let mut v12 = (a3 as i64).wrapping_sub(v11 as i64);
+                    if a3 < v11 {
+                        v11 = a3;
+                    }
+                    let key_entry_ptr = (v7.add(8) as *const *const u8).read_unaligned();
+                    let v13 = memcmp(key_ptr, key_entry_ptr, v11 as usize);
+                    if v13 != 0 {
+                        v12 = v13 as i64;
+                    }
+                    v14 = i8::from(v12 > 0) - i8::from(v12 < 0);
+                    v9 += 1;
+                    v8 -= 24;
+                    v7 = v10;
+                    if v14 != 1 {
+                        break;
+                    }
+                }
+                if v14 != 0 {
+                    if v26 == 0 {
+                        break 'descend;
+                    }
+                    v26 -= 1;
+                    v6 = (v24.add((8 * v9 + 544) as usize) as *const *const u8).read_unaligned();
+                    continue 'descend;
+                }
+                let v15 = (v24.add((24 * v9 + 288) as usize) as *const u64).read_unaligned();
+                let v19: u64 = if v15 != 0 {
+                    let v16 = (v24.add((24 * v9 + 280) as usize) as *const *const u8).read_unaligned();
+                    let v17 = malloc(
+                        (v24.add((24 * v9 + 288) as usize) as *const u64).read_unaligned() as usize,
+                    );
+                    v18 = v23;
+                    if v17.is_null() {
+                        sub_16c973(1, v15 as usize);
+                        #[allow(unreachable_code)]
+                        {
+                            return sub_b70d20(0, 0);
+                        }
+                    }
+                    memcpy(v17, v16, v15 as usize);
+                    v17 as u64
+                } else {
+                    v18 = v23;
+                    1
+                };
+                *out = v15;
+                *out.add(1) = v19;
+                *out.add(2) = v15;
+                found = true;
+                break 'descend;
+            }
+        }
+
+        if !found {
+            *out = (-1_i64) as u64;
+            v18 = v23;
+        }
+    }
+
+    if v18 == 0
+        && (STORAGE_PANICS_328CF00.load(Ordering::Relaxed) & 0x7FFF_FFFF_FFFF_FFFF_i64) != 0
+        && sub_220540(a1) == 0
+    {
+        STORAGE_POISON_32858BC.store(1, Ordering::Relaxed);
+    }
+
+    let result = _InterlockedExchange(&STORAGE_MUTEX_32858B8, 0) as u32 as i64;
+    if (result as i32) == 2 {
+        return syscall(202, &STORAGE_MUTEX_32858B8, 129, 1);
+    }
+    result
+}
+
+#[cfg(test)]
+mod lifted_storage_tests {
+    use super::{
+        sub_b70a60, STORAGE_HEIGHT_32858C8, STORAGE_ONCE_32858A8, STORAGE_ROOT_32858C0,
+    };
+    use std::sync::atomic::Ordering;
+
+    #[cfg(not(target_arch = "wasm32"))]
+    extern "C" {
+        fn free(ptr: *mut core::ffi::c_void);
+    }
+
+    #[test]
+    fn test_b70a60_btree_lookup_hit_and_miss() {
+        // Build a valid 2-key BTree LeafNode matching Rust 1.99 B=6 layout:
+        // +8: keys[0..11] (24B each: cap, ptr, len)
+        // +272: vals[0..11] (24B each: cap, ptr, len)
+        // +538: len (u16)
+        let mut leaf = vec![0u8; 640];
+        let k0 = b"alpha";
+        let v0 = b"one";
+        let k1 = b"region";
+        let v1 = b"us-east";
+
+        let write_str = |buf: &mut [u8], off: usize, s: &[u8]| {
+            buf[off..off + 8].copy_from_slice(&(s.len() as u64).to_le_bytes());
+            buf[off + 8..off + 16].copy_from_slice(&(s.as_ptr() as u64).to_le_bytes());
+            buf[off + 16..off + 24].copy_from_slice(&(s.len() as u64).to_le_bytes());
+        };
+        write_str(&mut leaf, 8, k0);
+        write_str(&mut leaf, 8 + 24, k1);
+        write_str(&mut leaf, 272, v0);
+        write_str(&mut leaf, 272 + 24, v1);
+        leaf[538..540].copy_from_slice(&2u16.to_le_bytes());
+
+        STORAGE_ONCE_32858A8.store(2, Ordering::Release);
+        STORAGE_ROOT_32858C0.store(leaf.as_ptr() as u64, Ordering::Release);
+        STORAGE_HEIGHT_32858C8.store(0, Ordering::Release);
+
+        // Hit on "region"
+        let mut out = [0u64; 3];
+        sub_b70a60(out.as_mut_ptr() as i64, k1.as_ptr() as i64, k1.len() as u64);
+        assert_eq!(out[0], v1.len() as u64);
+        assert_eq!(out[2], v1.len() as u64);
+        unsafe {
+            let got = core::slice::from_raw_parts(out[1] as *const u8, out[2] as usize);
+            assert_eq!(got, v1);
+            #[cfg(not(target_arch = "wasm32"))]
+            free(out[1] as *mut core::ffi::c_void);
+        }
+
+        // Miss on "missing"
+        let miss = b"missing";
+        let mut out_miss = [0u64; 3];
+        sub_b70a60(
+            out_miss.as_mut_ptr() as i64,
+            miss.as_ptr() as i64,
+            miss.len() as u64,
+        );
+        assert_eq!(out_miss[0], (-1_i64) as u64);
+
+        // Reset global root pointer before leaf drops.
+        STORAGE_ROOT_32858C0.store(0, Ordering::Release);
+    }
 }
 
 // split-locals | addr=0x106aaf0 | source=crates/kr-platform/src/storage.rs:14 | blocks=187 | chunks=5

@@ -7,70 +7,71 @@
 
 // evidence=retdec-exact | addr=0xbe1ec0 | size=269B | source=crates/kr-render/src/graph.rs:119
 // attributed_module=kr_render::graph | attr_crate=kr-render | attr_source=crates/kr-render/src/graph.rs:119 | confidence=high
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens)]
-pub fn sub_be1ec0(a1: i64) -> i64 {
-    let mut result: i64 = 0_i64;
-    let mut v1: i64 = 0_i64;
-    let mut v10: i64 = 0_i64;
-    let mut v11: i64 = 0_i64;
-    let mut v13: u32 = 0_u32;
-    let mut v2: i64 = 0_i64;
-    let mut v3: i64 = 0_i64;
-    let mut v4: i64 = 0_i64;
-    let mut v6: i64 = 0_i64;
-    let mut v7: i64 = 0_i64;
-    let mut v8: i64 = 0_i64;
-    let mut v9: u64 = 0_u64;
-    v1 = a1;
-    // field: SceneSlot::nodes (Vec<SceneNode> @ +24)
-    if (v1 != 0_i64) {
-        return 0_i64;
+#[inline(never)]
+fn panic_utf8_boundary_graph(
+    _s: *const u8,
+    _len: usize,
+    _start: usize,
+    _end: usize,
+    _loc: usize,
+    _a6: f64,
+) -> ! {
+    panic!("byte index 1 is not a char boundary");
+}
+
+#[allow(unused_variables, unused_assignments, unused_mut)]
+pub unsafe fn sub_be1ec0(a1: *const u8, a2: f64) -> u8 {
+    use self::panic_utf8_boundary_graph as sub_1726a0;
+
+    if *a1 != 3 {
+        return 0;
     }
-    // field: Material::emissive ([f32; 4] @ +16)
-    v2 = 0_i64;
-    if (0_i64 != 35_i64) {
-        return 0_i64;
+    if *(a1.add(24) as *const u64) != 7 {
+        return 0;
     }
-    if (0_i64 < -64_i64) {
-        return 0_i64;
+    let v2 = *(a1.add(16) as *const *const u8);
+    if *v2 != 35 {
+        return 0;
     }
-    v3 = 1_i64;
-    result = 1_i64;
-    while (v3 != 7_i64) {
-        v4 = (v3.wrapping_add(v2));
-        // unsigned char v5 = *(char *)v4;
-        v6 = 0_i64;
-        if (0_i64 >= 0_i64) {
-            v7 = (v3.wrapping_add(1_i64));
-            v8 = v6;
+    if (*v2.add(1) as i8) < -64 {
+        sub_1726a0(v2, 7, 1, 7, 0x31BD640, a2);
+    }
+    let mut v3: usize = 1;
+    while v3 != 7 {
+        let mut v6 = *v2.add(v3) as u32;
+        if (v6 & 0x80) == 0 {
+            v3 += 1;
         } else {
-            v9 = (({ let _d = 32_i64; if _d == 0 { 0_i64 } else { v6.wrapping_rem(_d) } }) as u64);
-            v10 = 0_i64;
-            if (0_i64 < 224_i64) {
-                v7 = (v3.wrapping_add(2_i64));
-                v8 = 0_i64;
+            let v7 = (v6 & 0x1F) as i32;
+            let v8 = (*v2.add(v3 + 1) & 0x3F) as i32;
+            if (v6 as u8) <= 0xDF {
+                v3 += 2;
+                v6 = (v8 | (v7 << 6)) as u32;
             } else {
-                v11 = 0_i64;
-                if (0_i64 < 240_i64) {
-                    v7 = (v3.wrapping_add(3_i64));
-                    v8 = 0_i64;
+                let v9 = (v8 << 6) | ((*v2.add(v3 + 2) & 0x3F) as i32);
+                if (v6 as u8) < 0xF0 {
+                    v3 += 3;
+                    v6 = ((v7 << 12) | v9) as u32;
                 } else {
-                    // unsigned char v12 = *(char *)(v4 + 3);
-                    v7 = (v3.wrapping_add(4_i64));
-                    v8 = 0_i64;
+                    let v10 = *v2.add(v3 + 3);
+                    v3 += 4;
+                    v6 = (((v7 & 7) << 18) | (v9 << 6) | ((v10 & 0x3F) as i32)) as u32;
                 }
             }
         }
-        v13 = (v8 as u32);
-        result = 0_i64;
-        if (0_i64 >= 0_i64) {
-            break;
+        let mut v4 = v6 >= 0x67;
+        let mut v5 = v6.wrapping_sub(58) < 0xFFFFFFF6;
+        if v6 >= 0x41 {
+            v5 = v6 >= 0x47;
         }
-        v3 = v7;
-        result = 1_i64;
+        if v6 < 0x61 {
+            v4 = v5;
+        }
+        if v4 {
+            return 0;
+        }
     }
-    return result;
-    0_i64
+    1
 }
 
 // split-locals | addr=0xbe1fd0 | source=crates/kr-render/src/graph.rs:235 | blocks=3083 | chunks=78
@@ -27957,7 +27958,95 @@ pub fn sub_be8b20() {
     todo!()
 }
 
+#[inline]
+unsafe fn cmp_bytes_graph(a: *const u8, b: *const u8, len: usize) -> i32 {
+    let sa = core::slice::from_raw_parts(a, len);
+    let sb = core::slice::from_raw_parts(b, len);
+    if sa == sb { 0 } else { 1 }
+}
+
 // evidence=native-neighbor | addr=0xbf66f0 | size=124B | source=crates/kr-render/src/graph.rs:? | panic_locs=0
-pub fn sub_bf66f0() {
-    todo!()
+#[allow(unused_variables, unused_assignments, unused_mut)]
+pub unsafe fn sub_bf66f0(a1: *mut usize, a2: *const u8, a3: usize) -> usize {
+    use self::cmp_bytes_graph as bcmp;
+
+    let mut v3 = *a1;
+    let v4 = *a1.add(1);
+    if v3 == v4 {
+        return 0;
+    }
+    let mut v8: usize;
+    let v9: usize;
+    loop {
+        v8 = v3;
+        if *((v3 + 16) as *const usize) == a3 && bcmp(*((v3 + 8) as *const *const u8), a2, a3) == 0 {
+            v9 = v8 + 56;
+            break;
+        }
+        v3 = v8 + 56;
+        if v8 + 56 == v4 {
+            v9 = v8 + 56;
+            v8 = 0;
+            break;
+        }
+    }
+    *a1 = v9;
+    v8
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_bf66f0_find_render_graph_node_by_name() {
+        #[repr(C)]
+        struct Entry {
+            cap: usize,
+            ptr: *const u8,
+            len: usize,
+            rest: [u64; 4],
+        }
+        assert_eq!(core::mem::size_of::<Entry>(), 56);
+        let n0 = b"shadow";
+        let n1 = b"bloom";
+        let entries = [
+            Entry { cap: 6, ptr: n0.as_ptr(), len: n0.len(), rest: [0; 4] },
+            Entry { cap: 5, ptr: n1.as_ptr(), len: n1.len(), rest: [0; 4] },
+        ];
+        let mut iter = [
+            entries.as_ptr() as usize,
+            unsafe { entries.as_ptr().add(2) as usize },
+        ];
+        unsafe {
+            let found = sub_bf66f0(iter.as_mut_ptr(), b"bloom".as_ptr(), 5);
+            assert_eq!(found, entries.as_ptr().add(1) as usize);
+            assert_eq!(iter[0], iter[1]);
+
+            let missing = sub_bf66f0(iter.as_mut_ptr(), b"bloom".as_ptr(), 5);
+            assert_eq!(missing, 0);
+        }
+    }
+
+    #[test]
+    fn test_be1ec0_hex_color_validator() {
+        #[repr(C)]
+        struct TaggedStr {
+            tag: u8,
+            _pad: [u8; 15],
+            ptr: *const u8,
+            len: u64,
+        }
+        let good = b"#1a2B3c";
+        let bad_char = b"#1a2G3c";
+        let bad_prefix = b"01a2B3c";
+        let t_good = TaggedStr { tag: 3, _pad: [0; 15], ptr: good.as_ptr(), len: 7 };
+        let t_bad_c = TaggedStr { tag: 3, _pad: [0; 15], ptr: bad_char.as_ptr(), len: 7 };
+        let t_bad_p = TaggedStr { tag: 3, _pad: [0; 15], ptr: bad_prefix.as_ptr(), len: 7 };
+        unsafe {
+            assert_eq!(sub_be1ec0(&t_good as *const TaggedStr as *const u8, 0.0), 1);
+            assert_eq!(sub_be1ec0(&t_bad_c as *const TaggedStr as *const u8, 0.0), 0);
+            assert_eq!(sub_be1ec0(&t_bad_p as *const TaggedStr as *const u8, 0.0), 0);
+        }
+    }
 }

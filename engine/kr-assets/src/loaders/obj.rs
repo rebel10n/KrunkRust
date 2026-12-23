@@ -8446,292 +8446,129 @@ pub fn sub_917c20(mut a1: i64, mut a2: i64, mut a3: i64, mut a4: i64) {
     }
 }
 
-// split-locals | addr=0x988900 | source=crates/kr-assets/src/loaders/obj.rs:319 | blocks=62 | chunks=2
-#[allow(dead_code)]
-struct Locals988900 {
-    a1: i64,
-    a2: i64,
-    v10: bool,
-    v11: i64,
-    v12: i64,
-    v13: f64,
-    v2: i64,
-    v3: i64,
-    v4: f64,
-    v5: i64,
-    v6: i32,
-    v7: i64,
-    v8: i8,
-    v9: i32,
-    _ret: i128,
-}
-
-// split-helper 1/2 | addr=0x988900 | source=crates/kr-assets/src/loaders/obj.rs:319 | blocks=0..40
-#[inline(never)]
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
-fn sub_988900_part0(l: &mut Locals988900, pc: usize) -> Option<usize> {
-    #[allow(non_snake_case)] let sub_a05910 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    match pc {
-        0 => {
-            l.v2 = sub_a05910(&[l.a1, l.a2]);
-            l.v5 = l.v2;
-            return Some(if (l.v3 == 0_i64) { 1 } else { 6 });
-        }
-        1 => {
-            return Some(if (l.v2 == 0_i64) { 2 } else { 4 });
-        }
-        2 => {
-            l.v7 = 0_i64;
-            return Some(47);
-        }
-        3 => {
-            return Some(4);
-        }
-        4 => {
-            l._ret = (2143289344_i64 as i128);
-            return None;
-        }
-        5 => {
-            return Some(6);
-        }
-        6 => {
-            l.v6 = (l.v2 as i32);
-            return Some(if (((l.v6 as i64) != 46_i64) && ((((l.v6 as i64).wrapping_sub(48_i64)) >= 10_i64) && (((l.v6 as i64) != 45_i64) && ((l.v6 as i64) != 43_i64)))) { 7 } else { 9 });
-        }
-        7 => {
-            l._ret = (2143289344_i64 as i128);
-            return None;
-        }
-        8 => {
-            return Some(9);
-        }
-        9 => {
-            l.v7 = 1_i64;
-            return Some(if (l.v3 == 1_i64) { 10 } else { 12 });
-        }
-        10 => {
-            return Some(49);
-        }
-        11 => {
-            return Some(12);
-        }
-        12 => {
-            l.v8 = (0_i64 as i8);
-            return Some(13);
-        }
-        13 => {
-            return Some(if true { 14 } else { 45 });
-        }
-        14 => {
-            l.v9 = ((l.v5.wrapping_add(l.v7)) as i32);
-            return Some(if (((l.v9 as i64) == 46_i64) || (((l.v9 as i64).wrapping_sub(48_i64)) < 10_i64)) { 15 } else { 17 });
-        }
-        15 => {
-            return Some(41);
-        }
-        16 => {
-            return Some(17);
-        }
-        17 => {
-            return Some(match (l.v9 as i64) {
-                0_i64 => 19, /* serde enum PrefabGen::CustomAsset */
-                _ => 32, /* unrecovered default arm at 0x988900 */
-            });
-        }
-        18 => {
-            return Some(19);
-        }
-        19 => {
-            return Some(27);
-        }
-        20 => {
-            return Some(21);
-        }
-        21 => {
-            l.v10 = ((if (((l.v8 as i64) & 1_i64) == 0_i64) { 1_i64 } else { 0_i64 }) != 0_i64);
-            l.v8 = (1_i64 as i8);
-            return Some(if (!((l.v10 as i64) != 0_i64)) { 22 } else { 24 });
-        }
-        22 => {
-            return Some(49);
-        }
-        23 => {
-            return Some(24);
-        }
-        24 => {
-            return Some(41);
-        }
-        25 => {
-            return Some(26);
-        }
-        26 => {
-            return Some(27);
-        }
-        27 => {
-            return Some(if (((l.v5.wrapping_add((l.v7.wrapping_sub(1_i64)))) | 32_i64) != 101_i64) { 28 } else { 30 });
-        }
-        28 => {
-            return Some(49);
-        }
-        29 => {
-            return Some(30);
-        }
-        30 => {
-            return Some(41);
-        }
-        31 => {
-            return Some(32);
-        }
-        32 => {
-            return Some(34);
-        }
-        33 => {
-            return Some(34);
-        }
-        34 => {
-            return Some(if ((l.v9 as i64) != 69_i64) { 35 } else { 37 });
-        }
-        35 => {
-            return Some(45);
-        }
-        36 => {
-            return Some(37);
-        }
-        37 => {
-            l.v10 = ((if (((l.v8 as i64) & 1_i64) == 0_i64) { 1_i64 } else { 0_i64 }) != 0_i64);
-            l.v8 = (1_i64 as i8);
-            return Some(if (!((l.v10 as i64) != 0_i64)) { 38 } else { 40 });
-        }
-        38 => {
-            return Some(45);
-        }
-        39 => {
-            return Some(40);
-        }
-        _ => None,
-    }
-}
-
-// split-helper 2/2 | addr=0x988900 | source=crates/kr-assets/src/loaders/obj.rs:319 | blocks=40..62
-#[inline(never)]
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
-fn sub_988900_part1(l: &mut Locals988900, pc: usize) -> Option<usize> {
-    #[allow(non_snake_case)] let _mm_cvtsi32_si128 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let sub_1726a0 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let sub_359530 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    match pc {
-        40 => {
-            return Some(41);
-        }
-        41 => {
-            return Some(if (l.v3 == 0_i64) { 42 } else { 44 });
-        }
-        42 => {
-            l.v7 = l.v3;
-            return Some(49);
-        }
-        43 => {
-            return Some(44);
-        }
-        44 => {
-            return Some(13);
-        }
-        45 => {
-            return Some(if ((l.v9 as i64) < -64_i64) { 46 } else { 48 });
-        }
-        46 => {
-            return Some(47);
-        }
-        47 => {
-            let _ = sub_1726a0(&[l.v5, l.v3, 0_i64, l.v7, 0_i64, (l.v4 as i64)]);
-            return Some(48);
-        }
-        48 => {
-            return Some(49);
-        }
-        49 => {
-            return Some(50);
-        }
-        50 => {
-            return Some(if true { 51 } else { 60 });
-        }
-        51 => {
-            l.v11 = l.v7;
-            l.v12 = sub_359530(&[l.v5, l.v7]);
-            return Some(if ((l.v12 & 1_i64) == 0_i64) { 52 } else { 54 });
-        }
-        52 => {
-            return Some(60);
-        }
-        53 => {
-            return Some(54);
-        }
-        54 => {
-            return Some(if (l.v11 == 1_i64) { 55 } else { 57 });
-        }
-        55 => {
-            l._ret = (2143289344_i64 as i128);
-            return None;
-        }
-        56 => {
-            return Some(57);
-        }
-        57 => {
-            l.v7 = (l.v11.wrapping_sub(1_i64));
-            return Some(if ((l.v5.wrapping_add((l.v11.wrapping_sub(1_i64)))) <= -65_i64) { 58 } else { 59 });
-        }
-        58 => {
-            let _ = sub_1726a0(&[l.v5, l.v11, 0_i64, l.v7, 0_i64, (l.v13 as i64)]);
-            return Some(59);
-        }
-        59 => {
-            return Some(50);
-        }
-        60 => {
-            l._ret = (_mm_cvtsi32_si128(&[(((l.v12 as u64) >> 32) as i64)]) as i128);
-            return None;
-        }
-        61 => {
-            return None;
-        }
-        _ => None,
-    }
-}
-
 // evidence=ida-playable | addr=0x988900 | size=304B | source=crates/kr-assets/src/loaders/obj.rs:319
 #[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
-pub fn sub_988900(mut a1: i64, mut a2: i64) -> i128 {
-    let mut l = Locals988900 {
-        a1,
-        a2,
-        v10: false,
-        v11: 0_i64,
-        v12: 0_i64,
-        v13: 0.0_f64,
-        v2: 0_i64,
-        v3: 0_i64,
-        v4: 0.0_f64,
-        v5: 0_i64,
-        v6: 0_i32,
-        v7: 0_i64,
-        v8: 0_i8,
-        v9: 0_i32,
-        _ret: 0_i128,
+pub unsafe fn sub_988900(a1: *const u8, a2: usize) -> f32 {
+    let sub_a05910 = |ptr: *const u8, len: usize| -> (*const u8, usize) {
+        if ptr.is_null() {
+            return (ptr, 0);
+        }
+        let s = core::str::from_utf8_unchecked(core::slice::from_raw_parts(ptr, len));
+        let trimmed = s.trim_start();
+        (trimmed.as_ptr(), trimmed.len())
     };
-    let mut _pc: usize = 0;
-    let mut _steps: u32 = 0;
-    'cfg: loop {
-        _steps = _steps.wrapping_add(1);
-        if _steps > 100_000 { break 'cfg; }
-        let next = match _pc / 40 {
-            0 => sub_988900_part0(&mut l, _pc),
-            1 => sub_988900_part1(&mut l, _pc),
-            _ => None,
-        };
-        match next {
-            Some(n) => _pc = n,
-            None => break 'cfg,
+    let sub_1726a0 = |_ptr: *const u8, len: usize, start: usize, end: usize| -> ! {
+        panic!("byte index {end} is not a char boundary (slice {start}..{end} of len {len})")
+    };
+    let sub_359530 = |ptr: *const u8, len: usize| -> u64 {
+        let s = core::str::from_utf8_unchecked(core::slice::from_raw_parts(ptr, len));
+        match s.parse::<f32>() {
+            Ok(v) => (v.to_bits() as u64) << 32,
+            Err(_) => 1_u64,
+        }
+    };
+    let _mm_cvtsi32_si128 = |bits: u32| -> f32 { f32::from_bits(bits) };
+
+    let (v2, v3) = sub_a05910(a1, a2);
+    let v5: *const u8 = v2;
+    let mut v7: usize;
+    if v3 == 0 {
+        if v2.is_null() {
+            v7 = 0;
+            sub_1726a0(v5, v3, 0, v7);
+        }
+        return f32::from_bits(0x7FC00000_u32);
+    }
+
+    let v6: i32 = *v2 as i32;
+    if v6 != 46 && ((v6 - 48) as u8) >= 0xA_u8 && v6 != 45 && v6 != 43 {
+        return f32::from_bits(0x7FC00000_u32);
+    }
+
+    v7 = 1;
+    if v3 != 1 {
+        let mut v8: u8;
+        v8 = 0;
+        loop {
+            let v9: i32 = *v5.add(v7) as i32;
+            let mut advance = false;
+            if v9 == 46 || ((v9 - 48) as u8) < 0xA_u8 {
+                advance = true;
+            } else if v9 == 43 || v9 == 45 {
+                if (*v5.add(v7 - 1) | 0x20) != 0x65 {
+                    break;
+                }
+                advance = true;
+            } else if v9 == 101 {
+                let v10 = (v8 & 1) == 0;
+                v8 = 1;
+                if !v10 {
+                    break;
+                }
+                advance = true;
+            } else {
+                if v9 != 69 {
+                    if (v9 as i8) < -64 {
+                        sub_1726a0(v5, v3, 0, v7);
+                    }
+                    break;
+                }
+                let v10 = (v8 & 1) == 0;
+                v8 = 1;
+                if !v10 {
+                    if (v9 as i8) < -64 {
+                        sub_1726a0(v5, v3, 0, v7);
+                    }
+                    break;
+                }
+                advance = true;
+            }
+            if advance {
+                v7 += 1;
+                if v3 == v7 {
+                    v7 = v3;
+                    break;
+                }
+            }
         }
     }
-    l._ret
+
+    loop {
+        let v11: usize = v7;
+        let v12: u64 = sub_359530(v5, v7);
+        if (v12 & 1) == 0 {
+            return _mm_cvtsi32_si128((v12 >> 32) as u32);
+        }
+        if v11 == 1 {
+            return f32::from_bits(0x7FC00000_u32);
+        }
+        v7 = v11 - 1;
+        if (*v5.add(v11 - 1) as i8) <= -65 {
+            sub_1726a0(v5, v11, 0, v7);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests_obj {
+    use super::sub_988900;
+
+    #[test]
+    fn test_988900_parse_leading_float() {
+        let cases: &[(&str, f32)] = &[
+            ("  3.25", 3.25),
+            ("-1.5e2foo", -150.0),
+            ("+0.5E-1", 0.05),
+            ("42xyz", 42.0),
+            ("1.5e", 1.5),
+        ];
+        for &(input, expected) in cases {
+            let got = unsafe { sub_988900(input.as_ptr(), input.len()) };
+            assert!((got - expected).abs() < 1e-4, "input={input:?} got={got} expected={expected}");
+        }
+        for invalid in ["", "   ", "abc", "+"] {
+            let got = unsafe { sub_988900(invalid.as_ptr(), invalid.len()) };
+            assert!(got.is_nan(), "expected NaN for {invalid:?}, got {got}");
+        }
+    }
 }

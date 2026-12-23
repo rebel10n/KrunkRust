@@ -1569,12 +1569,79 @@ pub fn sub_11009b0() {
     todo!()
 }
 
-// evidence=native-neighbor | addr=0x11152f0 | size=106B | source=crates/kr-ui/src/draw.rs:? | panic_locs=0
-pub fn sub_11152f0() {
-    todo!()
+// evidence=ida-hexrays | addr=0x11152f0 | size=106B | source=crates/kr-ui/src/draw.rs:?
+pub unsafe fn sub_11152f0(a1: *const u64, a2: i32, a3: i32) -> bool {
+    let result = true;
+    if a2 == 4 {
+        let mut v4: u64 = *a1.add(251);
+        let v5: *const u64 = if v4 < 3 {
+            a1.add(243)
+        } else {
+            v4 = *a1.add(244);
+            *a1.add(243) as usize as *const u64
+        };
+        let mut v6: *const u64 = v5.wrapping_sub(4);
+        let mut v7: i64 = 32_i64.wrapping_mul(v4 as i64);
+        while v7 != 0 {
+            let v8: *const u64 = v6.wrapping_add(4);
+            v7 = v7.wrapping_sub(32);
+            let v9: bool = *(v6 as *const i32).wrapping_add(8) == a3;
+            v6 = v6.wrapping_add(4);
+            if v9 {
+                return *(v8 as *const u8).add(31) < 0xD8_u8 || *v8.add(1) != 0;
+            }
+        }
+        return false;
+    }
+    result
 }
 
 // evidence=native-neighbor | addr=0x113db80 | size=297B | source=crates/kr-ui/src/draw.rs:? | panic_locs=0
 pub fn sub_113db80() {
     todo!()
+}
+
+#[cfg(test)]
+mod draw_lifted_tests {
+    use super::*;
+
+    #[test]
+    fn test_11152f0_non_mode4_returns_true() {
+        let buf = [0_u64; 256];
+        unsafe {
+            assert!(sub_11152f0(buf.as_ptr(), 0, 42));
+            assert!(sub_11152f0(buf.as_ptr(), 3, 42));
+        }
+    }
+
+    #[test]
+    fn test_11152f0_inline_and_heap_entries() {
+        // Inline storage (v4 < 3): entries at a1[243..] (4 u64s = 32 bytes each)
+        let mut buf = [0_u64; 260];
+        buf[251] = 2; // 2 inline entries
+        // Entry 0: id = 7, byte[31] = 0xE0 (>= 0xD8), v8[1] = 0 -> false
+        buf[243] = 7;
+        buf[243 + 3] = 0xE0_u64 << 56;
+        // Entry 1: id = 9, byte[31] = 0x10 (< 0xD8) -> true
+        buf[247] = 9;
+        buf[247 + 3] = 0x10_u64 << 56;
+        unsafe {
+            assert!(!sub_11152f0(buf.as_ptr(), 4, 7));
+            assert!(sub_11152f0(buf.as_ptr(), 4, 9));
+            assert!(!sub_11152f0(buf.as_ptr(), 4, 99));
+        }
+
+        // Heap storage (v4 >= 3): a1[243] = ptr, a1[244] = len
+        let mut heap = [0_u64; 12]; // 3 entries of 4 u64s
+        heap[8] = 55; // Entry 2: id = 55, byte[31] = 0xFF, v8[1] = 1 -> true
+        heap[9] = 1;
+        heap[11] = 0xFF_u64 << 56;
+        buf[251] = 3;
+        buf[243] = heap.as_ptr() as usize as u64;
+        buf[244] = 3;
+        unsafe {
+            assert!(sub_11152f0(buf.as_ptr(), 4, 55));
+            assert!(!sub_11152f0(buf.as_ptr(), 4, 7));
+        }
+    }
 }

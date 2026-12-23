@@ -1497,12 +1497,44 @@ pub fn sub_10e2610(mut a1: i64) {
 }
 
 // evidence=ida-hexrays | addr=0x10e28a0 | size=40B | source=crates/kr-ui/src/atlas.rs:?
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens)]
-pub fn sub_10e28a0(mut a1: i64) {
-    if (0_i64 != 0_i64) {
-        // free(*(void **)(a1 + 8));
+pub fn sub_10e28a0(a1: i64) {
+    extern "C" {
+        fn free(ptr: *mut core::ffi::c_void);
     }
-    if (0_i64 != 0_i64) {
-        // free(*(void **)(a1 + 32));
+    let p = a1 as usize as *const u8;
+    unsafe {
+        if *(p as *const u64) != 0 {
+            free(*(p.add(8) as *const *mut core::ffi::c_void));
+        }
+        if *(p.add(24) as *const u64) != 0 {
+            free(*(p.add(32) as *const *mut core::ffi::c_void));
+        }
+    }
+}
+
+#[cfg(test)]
+mod atlas_lifted_tests {
+    use super::*;
+
+    #[test]
+    fn test_10e28a0_frees_allocated_buffers() {
+        extern "C" {
+            fn malloc(size: usize) -> *mut core::ffi::c_void;
+        }
+        unsafe {
+            let p1 = malloc(32);
+            let p2 = malloc(64);
+            assert!(!p1.is_null() && !p2.is_null());
+            let mut state = [0_u64; 5];
+            state[0] = 32;
+            state[1] = p1 as usize as u64;
+            state[3] = 64;
+            state[4] = p2 as usize as u64;
+            sub_10e28a0(state.as_ptr() as usize as i64);
+
+            // Zero capacities must not touch pointers
+            let zero_state = [0_u64, 0xDEAD_BEEF, 0, 0, 0xCAFE_BABE];
+            sub_10e28a0(zero_state.as_ptr() as usize as i64);
+        }
     }
 }

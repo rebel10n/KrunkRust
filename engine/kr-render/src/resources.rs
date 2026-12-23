@@ -20860,9 +20860,109 @@ pub fn sub_c63a40() {
     todo!()
 }
 
+extern "C" {
+    fn free(ptr: *mut core::ffi::c_void);
+}
+
+#[inline]
+unsafe fn heap_free_res(ptr: *mut u8) {
+    if !ptr.is_null() {
+        free(ptr as *mut core::ffi::c_void);
+    }
+}
+
+#[inline(never)]
+fn panic_oob_res(idx: u64, len: u64, _loc: usize) -> ! {
+    panic!("resource index out of bounds: the len is {} but the index is {}", len, idx);
+}
+
+#[inline]
+unsafe fn simd_loadu_si128_res(ptr: *const u8) -> [u8; 16] {
+    (ptr as *const [u8; 16]).read_unaligned()
+}
+
+#[inline]
+fn simd_cmpeq_epi8_res(a: [u8; 16], b: [u8; 16]) -> [u8; 16] {
+    let mut out = [0u8; 16];
+    let mut i = 0;
+    while i < 16 {
+        out[i] = if a[i] == b[i] { 0xFF } else { 0 };
+        i += 1;
+    }
+    out
+}
+
+#[inline]
+fn simd_movemask_epi8_res(v: [u8; 16]) -> i32 {
+    let mut mask = 0i32;
+    let mut i = 0;
+    while i < 16 {
+        if (v[i] & 0x80) != 0 {
+            mask |= 1 << i;
+        }
+        i += 1;
+    }
+    mask
+}
+
+#[inline]
+fn simd_cmpeq_ss_res(a: u32, b: u32) -> i32 {
+    if f32::from_bits(a) == f32::from_bits(b) {
+        -1
+    } else {
+        0
+    }
+}
+
+#[inline]
+fn simd_cvtsi128_si32_res(v: i32) -> i32 {
+    v
+}
+
 // evidence=native-exact | addr=0xc7d570 | size=197B | source=crates/kr-render/src/resources.rs:60 | panic_locs=1
-pub fn sub_c7d570() {
-    todo!()
+#[allow(unused_variables, unused_assignments, unused_mut)]
+pub unsafe fn sub_c7d570(a1: *const u8, a2: *const i32) -> bool {
+    use self::panic_oob_res as sub_172658;
+
+    let mut result = false;
+    if *a2 == 1 {
+        let mut v3 = *a2.add(1) as u32 as u64;
+        if *(a1.add(208) as *const u64) > v3
+            && *((*(a1.add(200) as *const *const u8)).add((4 * v3) as usize) as *const i32)
+                == *a2.add(2)
+        {
+            let mut v4 = *(a1.add(184) as *const u64);
+            if v4 <= v3 {
+                sub_172658(v3, v4, 0x31BFD98);
+            }
+            let v5 = *(a1.add(176) as *const *const u8);
+            let v6 = 9 * v3;
+            if *(v5.add((8 * v6) as usize) as *const i64) == -1 {
+                return result;
+            }
+            let v7 = v5.add((8 * v6) as usize);
+            v3 = *(v7.add(24) as *const u32) as u64;
+            if *(a1.add(136) as *const u64) <= v3
+                || *((*(a1.add(128) as *const *const u8)).add((4 * v3) as usize) as *const i32)
+                    != *(v7.add(28) as *const i32)
+            {
+                return result;
+            }
+            v4 = *(a1.add(112) as *const u64);
+            if v4 <= v3 {
+                sub_172658(v3, v4, 0x31BFD98);
+            }
+            let v8 = *(a1.add(104) as *const *const u8);
+            if *(v8.add((224 * v3) as usize) as *const i64) != -1 {
+                let v9 = v8.add((224 * v3) as usize);
+                result = true;
+                if *v9.add(212) == 1 && *(v9.add(156) as *const i32) != -1 {
+                    return ((v3 as u32).wrapping_add(1)) < *(a1.add(712) as *const u32);
+                }
+            }
+        }
+    }
+    result
 }
 
 // evidence=native-exact | addr=0xc7d640 | size=499B | source=crates/kr-render/src/resources.rs:60 | panic_locs=1
@@ -20876,13 +20976,83 @@ pub fn sub_c7d8c0() {
 }
 
 // evidence=native-exact | addr=0xc7da00 | size=265B | source=crates/kr-render/src/resources.rs:60 | panic_locs=1
-pub fn sub_c7da00() {
-    todo!()
+#[allow(unused_variables, unused_assignments, unused_mut)]
+pub unsafe fn sub_c7da00(a1: *const u64, a2: u32, a3: i32) -> bool {
+    use self::panic_oob_res as sub_172658;
+
+    let v4 = a2 as u64;
+    if *a1.add(35) <= a2 as u64
+        || *(((*a1.add(34) as *const u8).add((4 * (a2 as u64)) as usize)) as *const i32) != a3
+    {
+        return false;
+    }
+    let v5 = *a1.add(32);
+    if v5 <= v4 {
+        sub_172658(v4, v5, 0x31BFD98);
+    }
+    let v6 = *a1.add(31) as *const u8;
+    if *(v6.add((880 * v4 + 288) as usize) as *const i32) == 2 {
+        return false;
+    }
+    let v8 = v6.add((880 * v4) as usize);
+    *v8.add(591) == 2
+        && *(v8.add(496) as *const i32) == 0
+        && *v8.add(592) != 6
+        && *(v8.add(352) as *const i32) == 0
+        && *(v8.add(364) as *const i32) == 0
+        && *(v8.add(376) as *const i32) == 0
+        && *(v8.add(388) as *const i32) == 0
+        && *(v8.add(400) as *const i32) == 0
+        && *(v8.add(412) as *const i32) == 0
+        && *(v8.add(424) as *const i32) == 0
+        && *(v8.add(436) as *const i32) == 0
+        && *(v8.add(448) as *const i32) == 0
+        && *(v8.add(460) as *const i32) == 0
+        && *(v8.add(472) as *const i32) == 0
 }
 
 // evidence=native-exact | addr=0xc7ef10 | size=192B | source=crates/kr-render/src/resources.rs:60 | panic_locs=1
-pub fn sub_c7ef10() {
-    todo!()
+#[allow(unused_variables, unused_assignments, unused_mut)]
+pub unsafe fn sub_c7ef10(a1: *const u64, a2: *const i32) -> u64 {
+    use self::panic_oob_res as sub_172658;
+
+    if *a2 != 1 {
+        return 0;
+    }
+    let mut v2 = *a2.add(1) as u32 as u64;
+    if *a1.add(26) <= v2
+        || *(((*a1.add(25) as *const u8).add((4 * v2) as usize)) as *const i32) != *a2.add(2)
+    {
+        return 0;
+    }
+    let mut v3 = *a1.add(23);
+    if v3 > v2 {
+        let v4 = *a1.add(22) as *const u8;
+        let v5 = 9 * v2;
+        if *(v4.add((8 * v5) as usize) as *const i64) == -1 {
+            return 0;
+        }
+        let v6 = v4.add((8 * v5) as usize);
+        v2 = *(v6.add(24) as *const u32) as u64;
+        if *a1.add(17) <= v2
+            || *(((*a1.add(16) as *const u8).add((4 * v2) as usize)) as *const i32)
+                != *(v6.add(28) as *const i32)
+        {
+            return 0;
+        }
+        v3 = *a1.add(14);
+        if v3 > v2 {
+            let v7 = *a1.add(13) as *const u8;
+            if *(v7.add((224 * v2) as usize) as *const i64) != -1 {
+                let v8 = v7.add((224 * v2) as usize);
+                if *v8.add(212) == 1 && *(v8.add(156) as *const i32) != -1 {
+                    return ((*(v8.add(208) as *const u32) as u64) << 33) + 2 * v2 + 1;
+                }
+            }
+            return 0;
+        }
+    }
+    sub_172658(v2, v3, 0x31BFD98);
 }
 
 // evidence=native-exact | addr=0xc7efd0 | size=5429B | source=crates/kr-render/src/resources.rs:60 | panic_locs=1
@@ -20891,18 +21061,77 @@ pub fn sub_c7efd0() {
 }
 
 // evidence=native-exact | addr=0xc80f90 | size=78B | source=crates/kr-render/src/resources.rs:60 | panic_locs=1
-pub fn sub_c80f90() {
-    todo!()
+#[allow(unused_variables, unused_assignments, unused_mut)]
+pub unsafe fn sub_c80f90(a1: *const u64, a2: u32, a3: i32) -> u64 {
+    use self::panic_oob_res as sub_172658;
+
+    let v4 = a2 as u64;
+    if *a1.add(17) <= a2 as u64
+        || *(((*a1.add(16) as *const u8).add((4 * (a2 as u64)) as usize)) as *const i32) != a3
+    {
+        return 0;
+    }
+    let v5 = *a1.add(14);
+    if v5 <= v4 {
+        sub_172658(v4, v5, 0x31BFD98);
+    }
+    let v6 = *a1.add(13);
+    let result: u64 = 0;
+    if *((v6 as *const u8).add((224 * v4) as usize) as *const i64) != -1 {
+        return v6 + 224 * v4;
+    }
+    result
 }
 
 // evidence=native-exact | addr=0xc80fe0 | size=81B | source=crates/kr-render/src/resources.rs:60 | panic_locs=1
-pub fn sub_c80fe0() {
-    todo!()
+#[allow(unused_variables, unused_assignments, unused_mut)]
+pub unsafe fn sub_c80fe0(a1: *const u64, a2: u32, a3: i32) -> u64 {
+    use self::panic_oob_res as sub_172658;
+
+    let v4 = a2 as u64;
+    if *a1.add(26) <= a2 as u64
+        || *(((*a1.add(25) as *const u8).add((4 * (a2 as u64)) as usize)) as *const i32) != a3
+    {
+        return 0;
+    }
+    let v5 = *a1.add(23);
+    if v5 <= v4 {
+        sub_172658(v4, v5, 0x31BFD98);
+    }
+    let v6 = *a1.add(22);
+    let result: u64 = 0;
+    if *((v6 as *const u8).add((72 * v4) as usize) as *const i64) != -1 {
+        return v6 + 72 * v4;
+    }
+    result
 }
 
 // evidence=native-exact | addr=0xc81040 | size=115B | source=crates/kr-render/src/resources.rs:60 | panic_locs=1
-pub fn sub_c81040() {
-    todo!()
+#[allow(unused_variables, unused_assignments, unused_mut)]
+pub unsafe fn sub_c81040(a1: *const u64, a2: u32, a3: i32) -> u64 {
+    use self::panic_oob_res as sub_172658;
+
+    let v4 = a2 as u64;
+    if *a1.add(35) <= a2 as u64
+        || *(((*a1.add(34) as *const u8).add((4 * (a2 as u64)) as usize)) as *const i32) != a3
+    {
+        return 0;
+    }
+    let v5 = *a1.add(32);
+    if v5 <= v4 {
+        sub_172658(v4, v5, 0x31BFD98);
+    }
+    let v6 = *a1.add(31);
+    let mut v7: u64;
+    v7 = 0;
+    if *((v6 as *const u8).add((880 * v4 + 288) as usize) as *const i32) != 2 {
+        v7 = v6 + 880 * v4;
+    }
+    let result = v7 + 288;
+    if v7 == 0 {
+        return 0;
+    }
+    result
 }
 
 // evidence=native-exact | addr=0xc9efe0 | size=1848B | source=crates/kr-render/src/resources.rs:60 | panic_locs=1
@@ -21036,65 +21265,36 @@ pub fn sub_cbed10(a1: i64, a2: i64, a3: i64, a4: i64, a5: i64) -> i64 {
 }
 
 // evidence=retdec-exact | addr=0xcc11c0 | size=127B | source=crates/kr-render/src/resources.rs:60
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens)]
-pub fn sub_cc11c0(a1: i64, a2: i64) -> i64 {
-    let mut v1: i64 = 0_i64;
-    let mut v10: i64 = 0_i64;
-    let mut v11: i64 = 0_i64;
-    let mut v2: i64 = 0_i64;
-    let mut v3: i64 = 0_i64;
-    let mut v4: i64 = 0_i64;
-    let mut v5: u64 = 0_u64;
-    let mut v6: i64 = 0_i64;
-    let mut v7: i64 = 0_i64;
-    let mut v8: i64 = 0_i64;
-    let mut v9: i64 = 0_i64;
-    v1 = a1;
-    v2 = 0_i64;
-    // field: Frame::fog_color ([f32; 4] @ +272)
-    v3 = 0_i64;
-    v4 = 0_i64;
-    // field: Frame::cam_pos ([f32; 4] @ +256)
-    v5 = (0_i64 as u64);
-    if (v2 == v1) {
-        return 0_i64;
+#[allow(unused_variables, unused_assignments, unused_mut)]
+pub unsafe fn sub_cc11c0(a1: *mut *const u32, a2: *const u64) -> bool {
+    use self::panic_oob_res as sub_172658;
+
+    let mut v2 = *a1;
+    let v3 = *a1.add(1);
+    let v4 = *a2.add(35);
+    let v5 = *a2.add(34) as *const u8;
+    let v6 = *a2.add(31) as *const u8;
+    let v7 = *a2.add(32);
+    let mut v8: *const u32;
+    loop {
+        v8 = v2;
+        if v2 == v3 {
+            break;
+        }
+        v2 = v2.add(2);
+        *a1 = v8.add(2);
+        let v9 = *v8 as u64;
+        if v4 <= v9 || *(v5.add((4 * v9) as usize) as *const i32) != (*v8.add(1) as i32) {
+            break;
+        }
+        if v7 <= v9 {
+            sub_172658(*v8 as u64, v7, 0x31BFD98);
+        }
+        if *(v6.add((880 * v9 + 288) as usize) as *const i32) != 0 {
+            break;
+        }
     }
-    v7 = v1;
-    v8 = (v7.wrapping_add(8_i64));
-    // *(int64_t *)a1 = v8;
-    v9 = 0_i64;
-    v10 = 1_i64;
-    v6 = v9;
-    while (0_i64 > v9) {
-        v10 = 1_i64;
-        v6 = v9;
-        if (0_i64 != 0_i64) {
-            break;
-        }
-        if ((v5 as i64) <= v9) {
-            panic!("index out of bounds");
-        }
-        v11 = 0_i64;
-        v10 = 1_i64;
-        v6 = v11;
-        // field: Frame::fog ([f32; 4] @ +288)
-        if (0_i64 != 0_i64) {
-            break;
-        }
-        v10 = 0_i64;
-        v6 = v11;
-        if (v8 == v2) {
-            break;
-        }
-        v7 = v8;
-        v8 = (v7.wrapping_add(8_i64));
-        // *(int64_t *)a1 = v8;
-        v9 = 0_i64;
-        v10 = 1_i64;
-        v6 = v9;
-    }
-    return 0_i64;
-    0_i64
+    v8 != v3
 }
 
 // evidence=retdec-exact | addr=0xcc12e0 | size=186B | source=crates/kr-render/src/resources.rs:60
@@ -40135,37 +40335,28 @@ pub fn sub_c19530(a1: i64, a2: i64, a3: i64) -> i64 {
 }
 
 // evidence=retdec-exact | addr=0xc4b760 | size=99B | source=crates/kr-render/src/resources.rs:66
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens)]
-pub fn sub_c4b760(a1: i64, a2: i64, a3: i64) -> i64 {
-    let mut result: i64 = 0_i64;
-    let mut v1: u64 = 0_u64;
-    let mut v2: i64 = 0_i64;
-    let mut v3: u64 = 0_u64;
-    let mut v4: i64 = 0_i64;
-    let mut v5: i64 = 0_i64;
-    let mut v6: i64 = 0_i64;
-    v1 = (0_i64 as u64);
-    if (0_i64 <= (v1 as i64)) {
-        return 0_i64;
+#[allow(unused_variables, unused_assignments, unused_mut)]
+pub unsafe fn sub_c4b760(a1: *const u64, a2: u32, a3: i32) -> u64 {
+    use self::panic_oob_res as sub_172658;
+
+    let v4 = a2 as u64;
+    if *a1.add(851) <= a2 as u64
+        || *(((*a1.add(850) as *const u8).add((4 * (a2 as u64)) as usize)) as *const i32) != a3
+    {
+        return 0;
     }
-    v2 = 0_i64;
-    if (0_i64 != a3) {
-        return 0_i64;
+    let v5 = *a1.add(848);
+    if v5 <= v4 {
+        sub_172658(v4, v5, 0x31BFDF8);
     }
-    v3 = (0_i64 as u64);
-    if ((v3 as i64) <= (v1 as i64)) {
-        panic!("index out of bounds");
+    let v6 = *a1.add(847);
+    let v7 = 880 * v4;
+    if *((v6 as *const u8).add((880 * v4 + 288) as usize) as *const i32) == 2 {
+        return 0;
     }
-    v5 = 0_i64;
-    v6 = 0_i64;
-    // field: Frame::fog ([f32; 4] @ +288)
-    result = (v6.wrapping_add(288_i64));
-    if (0_i64 == 2_i64) {
-        return 0_i64;
-    }
-    // *(char *)(v6 + 284) = 1;
-    return result;
-    0_i64
+    let v9 = (v7 + v6) as *mut u8;
+    *v9.add(284) = 1;
+    v7 + v6 + 288
 }
 
 // evidence=retdec-exact | addr=0xc517f0 | size=1333B | source=crates/kr-render/src/resources.rs:66
@@ -40778,8 +40969,26 @@ pub fn sub_c7b8e0() {
 }
 
 // evidence=native-exact | addr=0xc7d860 | size=81B | source=crates/kr-render/src/resources.rs:66 | panic_locs=1
-pub fn sub_c7d860() {
-    todo!()
+#[allow(unused_variables, unused_assignments, unused_mut)]
+pub unsafe fn sub_c7d860(a1: *const u64, a2: u32, a3: i32) -> u64 {
+    use self::panic_oob_res as sub_172658;
+
+    let v4 = a2 as u64;
+    if *a1.add(26) <= a2 as u64
+        || *(((*a1.add(25) as *const u8).add((4 * (a2 as u64)) as usize)) as *const i32) != a3
+    {
+        return 0;
+    }
+    let v5 = *a1.add(23);
+    if v5 <= v4 {
+        sub_172658(v4, v5, 0x31BFDF8);
+    }
+    let v6 = *a1.add(22);
+    let result: u64 = 0;
+    if *((v6 as *const u8).add((72 * v4) as usize) as *const i64) != -1 {
+        return v6 + 72 * v4;
+    }
+    result
 }
 
 // evidence=retdec-exact | addr=0xc4fd20 | size=650B | source=crates/kr-render/src/resources.rs:72
@@ -45646,8 +45855,22 @@ pub fn sub_bc7c60() {
 }
 
 // evidence=native-neighbor | addr=0xbc75f0 | size=111B | source=crates/kr-render/src/resources.rs:? | panic_locs=0
-pub fn sub_bc75f0() {
-    todo!()
+#[allow(unused_variables, unused_assignments, unused_mut)]
+pub unsafe fn sub_bc75f0(a1: *const u32, a2: i64) -> i64 {
+    let result: i64 = -1;
+    if a2 == 4 {
+        match *a1 {
+            0x6B73616D => return 11,
+            0x72616577 => return 6,
+            0x31786574 => return 8,
+            0x32786574 => return 9,
+            0x33786574 => return 10,
+            _ => {}
+        }
+    } else if a2 == 8 && *(a1 as *const u64) == 0x6576697373696D65_u64 {
+        return 1;
+    }
+    result
 }
 
 // evidence=ida-playable | addr=0xc04960 | size=524B | source=crates/kr-render/src/resources.rs:?
@@ -45963,8 +46186,42 @@ pub fn sub_c06520() {
 }
 
 // evidence=native-neighbor | addr=0xc06a30 | size=152B | source=crates/kr-render/src/resources.rs:? | panic_locs=0
-pub fn sub_c06a30() {
-    todo!()
+#[allow(unused_variables, unused_assignments, unused_mut)]
+pub unsafe fn sub_c06a30(mut a1: *mut u8) {
+    use self::heap_free_res as free;
+
+    let mut v1: u64 = 2;
+    if *(a1 as *const i64) < 0 {
+        v1 = (*(a1 as *const u64)) ^ 0x8000000000000000_u64;
+    }
+    if v1 == 2 {
+        if *(a1 as *const u64) != 0 {
+            let v3 = a1;
+            free(*(a1.add(8) as *const *mut u8));
+            a1 = v3;
+        }
+        let v2: usize = 32;
+        if *(a1.add(24) as *const u64) != 0 {
+            free(*(a1.add(v2) as *const *mut u8));
+        }
+    } else if v1 == 3 {
+        if *(a1.add(8) as *const u64) != 0 {
+            let v4 = a1;
+            free(*(a1.add(16) as *const *mut u8));
+            a1 = v4;
+        }
+        let v2: usize = 40;
+        if *(a1.add(32) as *const u64) != 0 {
+            free(*(a1.add(v2) as *const *mut u8));
+        }
+    } else if v1 == 4 {
+        return;
+    } else {
+        let v2: usize = 16;
+        if *(a1.add(8) as *const u64) != 0 {
+            free(*(a1.add(v2) as *const *mut u8));
+        }
+    }
 }
 
 // evidence=native-neighbor | addr=0xc06fb0 | size=665B | source=crates/kr-render/src/resources.rs:? | panic_locs=0
@@ -45988,23 +46245,336 @@ pub fn sub_c50270() {
 }
 
 // evidence=native-neighbor | addr=0xc7d834 | size=3B | source=crates/kr-render/src/resources.rs:? | panic_locs=0
-pub fn sub_c7d834() {
-    todo!()
+pub fn sub_c7d834() -> i64 {
+    0
 }
 
 // evidence=native-neighbor | addr=0xc7d840 | size=27B | source=crates/kr-render/src/resources.rs:? | panic_locs=0
-pub fn sub_c7d840() {
-    todo!()
+pub unsafe fn sub_c7d840(a1: *mut u64) -> *mut u64 {
+    *a1 = 0;
+    *a1.add(1) = 1;
+    *a1.add(2) = 0;
+    a1
 }
 
 // evidence=native-neighbor | addr=0xc80510 | size=1011B | source=crates/kr-render/src/resources.rs:? | panic_locs=0
-pub fn sub_c80510() {
-    todo!()
+#[allow(unused_variables, unused_assignments, unused_mut)]
+pub unsafe fn sub_c80510(a1: *const u8, a2: *const u8) -> i64 {
+    use self::simd_cmpeq_epi8_res as _mm_cmpeq_epi8;
+    use self::simd_cmpeq_ss_res as _mm_cmpeq_ss;
+    use self::simd_cvtsi128_si32_res as _mm_cvtsi128_si32;
+    use self::simd_loadu_si128_res as _mm_loadu_si128;
+    use self::simd_movemask_epi8_res as _mm_movemask_epi8;
+
+    if *(a1 as *const f32) != *(a2 as *const f32)
+        || *(a1.add(4) as *const f32) != *(a2.add(4) as *const f32)
+        || *(a1.add(8) as *const f32) != *(a2.add(8) as *const f32)
+        || *(a1.add(12) as *const f32) != *(a2.add(12) as *const f32)
+        || *(a1.add(16) as *const f32) != *(a2.add(16) as *const f32)
+        || *(a1.add(20) as *const f32) != *(a2.add(20) as *const f32)
+        || *(a1.add(24) as *const f32) != *(a2.add(24) as *const f32)
+        || *(a1.add(28) as *const f32) != *(a2.add(28) as *const f32)
+        || *(a1.add(32) as *const f32) != *(a2.add(32) as *const f32)
+        || *(a1.add(36) as *const f32) != *(a2.add(36) as *const f32)
+        || *(a1.add(40) as *const f32) != *(a2.add(40) as *const f32)
+        || *(a1.add(44) as *const f32) != *(a2.add(44) as *const f32)
+        || *(a1.add(48) as *const f32) != *(a2.add(48) as *const f32)
+        || *(a1.add(52) as *const f32) != *(a2.add(52) as *const f32)
+        || *(a1.add(56) as *const f32) != *(a2.add(56) as *const f32)
+        || *(a1.add(60) as *const f32) != *(a2.add(60) as *const f32)
+        || *(a1.add(64) as *const f32) != *(a2.add(64) as *const f32)
+        || *(a1.add(68) as *const f32) != *(a2.add(68) as *const f32)
+        || *(a1.add(72) as *const f32) != *(a2.add(72) as *const f32)
+        || *(a1.add(76) as *const f32) != *(a2.add(76) as *const f32)
+        || *(a1.add(80) as *const f32) != *(a2.add(80) as *const f32)
+        || *(a1.add(84) as *const f32) != *(a2.add(84) as *const f32)
+        || *(a1.add(88) as *const f32) != *(a2.add(88) as *const f32)
+        || *(a1.add(92) as *const f32) != *(a2.add(92) as *const f32)
+        || *(a1.add(96) as *const f32) != *(a2.add(96) as *const f32)
+        || *(a1.add(100) as *const f32) != *(a2.add(100) as *const f32)
+        || *(a1.add(104) as *const f32) != *(a2.add(104) as *const f32)
+        || *(a1.add(108) as *const f32) != *(a2.add(108) as *const f32)
+        || *(a1.add(112) as *const f32) != *(a2.add(112) as *const f32)
+        || *(a1.add(116) as *const f32) != *(a2.add(116) as *const f32)
+        || *(a1.add(120) as *const f32) != *(a2.add(120) as *const f32)
+        || *(a1.add(124) as *const f32) != *(a2.add(124) as *const f32)
+        || *(a1.add(128) as *const f32) != *(a2.add(128) as *const f32)
+        || *(a1.add(132) as *const f32) != *(a2.add(132) as *const f32)
+        || *(a1.add(136) as *const f32) != *(a2.add(136) as *const f32)
+        || *(a1.add(140) as *const f32) != *(a2.add(140) as *const f32)
+        || *(a1.add(144) as *const f32) != *(a2.add(144) as *const f32)
+        || *(a1.add(148) as *const f32) != *(a2.add(148) as *const f32)
+        || *(a1.add(152) as *const f32) != *(a2.add(152) as *const f32)
+        || *(a1.add(156) as *const f32) != *(a2.add(156) as *const f32)
+        || *(a1.add(160) as *const f32) != *(a2.add(160) as *const f32)
+        || *(a1.add(164) as *const f32) != *(a2.add(164) as *const f32)
+        || *(a1.add(168) as *const f32) != *(a2.add(168) as *const f32)
+        || *(a1.add(172) as *const f32) != *(a2.add(172) as *const f32)
+        || _mm_movemask_epi8(_mm_cmpeq_epi8(
+            _mm_loadu_si128(a2.add(176)),
+            _mm_loadu_si128(a1.add(176)),
+        )) != 0xFFFF
+    {
+        return 0;
+    }
+    let v2 = a1.add(192);
+    let v3 = a2.add(192);
+    if *(v2 as *const f32) != *(v3 as *const f32)
+        || *(v2.add(4) as *const f32) != *(v3.add(4) as *const f32)
+        || *(v2.add(8) as *const f32) != *(v3.add(8) as *const f32)
+        || *(v2.add(12) as *const f32) != *(v3.add(12) as *const f32)
+        || *(v2.add(16) as *const f32) != *(v3.add(16) as *const f32)
+        || *(v2.add(20) as *const f32) != *(v3.add(20) as *const f32)
+        || *(v2.add(24) as *const f32) != *(v3.add(24) as *const f32)
+        || *(v2.add(28) as *const f32) != *(v3.add(28) as *const f32)
+        || *(v2.add(32) as *const f32) != *(v3.add(32) as *const f32)
+        || *(v2.add(36) as *const f32) != *(v3.add(36) as *const f32)
+        || *(v2.add(40) as *const f32) != *(v3.add(40) as *const f32)
+        || *(v2.add(44) as *const f32) != *(v3.add(44) as *const f32)
+        || *(v2.add(48) as *const f32) != *(v3.add(48) as *const f32)
+        || *(v2.add(52) as *const f32) != *(v3.add(52) as *const f32)
+        || *(v2.add(56) as *const f32) != *(v3.add(56) as *const f32)
+    {
+        return 0;
+    }
+    let mut v5 = [0u32; 4];
+    v5[0] = *(v2.add(60) as *const u32);
+    (_mm_cvtsi128_si32(_mm_cmpeq_ss(*(v3.add(60) as *const u32), v5[0])) & 1) as i64
 }
 
 // evidence=native-neighbor | addr=0xc80910 | size=255B | source=crates/kr-render/src/resources.rs:? | panic_locs=0
-pub fn sub_c80910() {
-    todo!()
+// Note: IDA decompiles the enclosing 0xc80510-0xc80a0f function body for tail chunk 0xc80910.
+#[allow(unused_variables, unused_assignments, unused_mut)]
+pub unsafe fn sub_c80910(a1: *const u8, a2: *const u8) -> i64 {
+    use self::simd_cmpeq_epi8_res as _mm_cmpeq_epi8;
+    use self::simd_cmpeq_ss_res as _mm_cmpeq_ss;
+    use self::simd_cvtsi128_si32_res as _mm_cvtsi128_si32;
+    use self::simd_loadu_si128_res as _mm_loadu_si128;
+    use self::simd_movemask_epi8_res as _mm_movemask_epi8;
+
+    if *(a1 as *const f32) != *(a2 as *const f32)
+        || *(a1.add(4) as *const f32) != *(a2.add(4) as *const f32)
+        || *(a1.add(8) as *const f32) != *(a2.add(8) as *const f32)
+        || *(a1.add(12) as *const f32) != *(a2.add(12) as *const f32)
+        || *(a1.add(16) as *const f32) != *(a2.add(16) as *const f32)
+        || *(a1.add(20) as *const f32) != *(a2.add(20) as *const f32)
+        || *(a1.add(24) as *const f32) != *(a2.add(24) as *const f32)
+        || *(a1.add(28) as *const f32) != *(a2.add(28) as *const f32)
+        || *(a1.add(32) as *const f32) != *(a2.add(32) as *const f32)
+        || *(a1.add(36) as *const f32) != *(a2.add(36) as *const f32)
+        || *(a1.add(40) as *const f32) != *(a2.add(40) as *const f32)
+        || *(a1.add(44) as *const f32) != *(a2.add(44) as *const f32)
+        || *(a1.add(48) as *const f32) != *(a2.add(48) as *const f32)
+        || *(a1.add(52) as *const f32) != *(a2.add(52) as *const f32)
+        || *(a1.add(56) as *const f32) != *(a2.add(56) as *const f32)
+        || *(a1.add(60) as *const f32) != *(a2.add(60) as *const f32)
+        || *(a1.add(64) as *const f32) != *(a2.add(64) as *const f32)
+        || *(a1.add(68) as *const f32) != *(a2.add(68) as *const f32)
+        || *(a1.add(72) as *const f32) != *(a2.add(72) as *const f32)
+        || *(a1.add(76) as *const f32) != *(a2.add(76) as *const f32)
+        || *(a1.add(80) as *const f32) != *(a2.add(80) as *const f32)
+        || *(a1.add(84) as *const f32) != *(a2.add(84) as *const f32)
+        || *(a1.add(88) as *const f32) != *(a2.add(88) as *const f32)
+        || *(a1.add(92) as *const f32) != *(a2.add(92) as *const f32)
+        || *(a1.add(96) as *const f32) != *(a2.add(96) as *const f32)
+        || *(a1.add(100) as *const f32) != *(a2.add(100) as *const f32)
+        || *(a1.add(104) as *const f32) != *(a2.add(104) as *const f32)
+        || *(a1.add(108) as *const f32) != *(a2.add(108) as *const f32)
+        || *(a1.add(112) as *const f32) != *(a2.add(112) as *const f32)
+        || *(a1.add(116) as *const f32) != *(a2.add(116) as *const f32)
+        || *(a1.add(120) as *const f32) != *(a2.add(120) as *const f32)
+        || *(a1.add(124) as *const f32) != *(a2.add(124) as *const f32)
+        || *(a1.add(128) as *const f32) != *(a2.add(128) as *const f32)
+        || *(a1.add(132) as *const f32) != *(a2.add(132) as *const f32)
+        || *(a1.add(136) as *const f32) != *(a2.add(136) as *const f32)
+        || *(a1.add(140) as *const f32) != *(a2.add(140) as *const f32)
+        || *(a1.add(144) as *const f32) != *(a2.add(144) as *const f32)
+        || *(a1.add(148) as *const f32) != *(a2.add(148) as *const f32)
+        || *(a1.add(152) as *const f32) != *(a2.add(152) as *const f32)
+        || *(a1.add(156) as *const f32) != *(a2.add(156) as *const f32)
+        || *(a1.add(160) as *const f32) != *(a2.add(160) as *const f32)
+        || *(a1.add(164) as *const f32) != *(a2.add(164) as *const f32)
+        || *(a1.add(168) as *const f32) != *(a2.add(168) as *const f32)
+        || *(a1.add(172) as *const f32) != *(a2.add(172) as *const f32)
+        || _mm_movemask_epi8(_mm_cmpeq_epi8(
+            _mm_loadu_si128(a2.add(176)),
+            _mm_loadu_si128(a1.add(176)),
+        )) != 0xFFFF
+    {
+        return 0;
+    }
+    let v2 = a1.add(192);
+    let v3 = a2.add(192);
+    if *(v2 as *const f32) != *(v3 as *const f32)
+        || *(v2.add(4) as *const f32) != *(v3.add(4) as *const f32)
+        || *(v2.add(8) as *const f32) != *(v3.add(8) as *const f32)
+        || *(v2.add(12) as *const f32) != *(v3.add(12) as *const f32)
+        || *(v2.add(16) as *const f32) != *(v3.add(16) as *const f32)
+        || *(v2.add(20) as *const f32) != *(v3.add(20) as *const f32)
+        || *(v2.add(24) as *const f32) != *(v3.add(24) as *const f32)
+        || *(v2.add(28) as *const f32) != *(v3.add(28) as *const f32)
+        || *(v2.add(32) as *const f32) != *(v3.add(32) as *const f32)
+        || *(v2.add(36) as *const f32) != *(v3.add(36) as *const f32)
+        || *(v2.add(40) as *const f32) != *(v3.add(40) as *const f32)
+        || *(v2.add(44) as *const f32) != *(v3.add(44) as *const f32)
+        || *(v2.add(48) as *const f32) != *(v3.add(48) as *const f32)
+        || *(v2.add(52) as *const f32) != *(v3.add(52) as *const f32)
+        || *(v2.add(56) as *const f32) != *(v3.add(56) as *const f32)
+    {
+        return 0;
+    }
+    let mut v5 = [0u32; 4];
+    v5[0] = *(v2.add(60) as *const u32);
+    (_mm_cvtsi128_si32(_mm_cmpeq_ss(*(v3.add(60) as *const u32), v5[0])) & 1) as i64
+}
+
+#[cfg(test)]
+mod resource_arena_tests {
+    use super::*;
+
+    extern "C" {
+        fn malloc(size: usize) -> *mut core::ffi::c_void;
+    }
+
+    #[test]
+    fn test_bc75f0_texture_slot_name_match() {
+        unsafe {
+            assert_eq!(sub_bc75f0(b"mask".as_ptr() as *const u32, 4), 11);
+            assert_eq!(sub_bc75f0(b"wear".as_ptr() as *const u32, 4), 6);
+            assert_eq!(sub_bc75f0(b"tex1".as_ptr() as *const u32, 4), 8);
+            assert_eq!(sub_bc75f0(b"tex2".as_ptr() as *const u32, 4), 9);
+            assert_eq!(sub_bc75f0(b"tex3".as_ptr() as *const u32, 4), 10);
+            assert_eq!(sub_bc75f0(b"emissive".as_ptr() as *const u32, 8), 1);
+            assert_eq!(sub_bc75f0(b"nope".as_ptr() as *const u32, 4), -1);
+        }
+    }
+
+    #[test]
+    fn test_c7d834_c7d840_and_c06a30_drop() {
+        assert_eq!(sub_c7d834(), 0);
+        let mut hdr = [99u64; 3];
+        unsafe {
+            let p = sub_c7d840(hdr.as_mut_ptr());
+            assert_eq!(p, hdr.as_mut_ptr());
+            assert_eq!(hdr, [0, 1, 0]);
+
+            // Variant 2 (non-negative cap) with two heap buffers
+            let mut payload = [0u64; 6];
+            payload[0] = 4;
+            payload[1] = malloc(16) as u64;
+            payload[3] = 4;
+            payload[4] = malloc(16) as u64;
+            sub_c06a30(payload.as_mut_ptr() as *mut u8);
+
+            // Variant 3 (tagged 0x8000...0003) with two heap buffers
+            let mut payload3 = [0u64; 6];
+            payload3[0] = 0x8000000000000003_u64;
+            payload3[1] = 8;
+            payload3[2] = malloc(16) as u64;
+            payload3[4] = 8;
+            payload3[5] = malloc(16) as u64;
+            sub_c06a30(payload3.as_mut_ptr() as *mut u8);
+
+            // Variant 4 (no-op)
+            let mut payload4 = [0u64; 6];
+            payload4[0] = 0x8000000000000004_u64;
+            sub_c06a30(payload4.as_mut_ptr() as *mut u8);
+        }
+    }
+
+    #[test]
+    fn test_c80510_and_c80910_material_block_eq() {
+        let mut a = [0u8; 256];
+        let mut b = [0u8; 256];
+        unsafe {
+            for i in 0..44 {
+                *(a.as_mut_ptr().add(i * 4) as *mut f32) = i as f32 * 0.5;
+                *(b.as_mut_ptr().add(i * 4) as *mut f32) = i as f32 * 0.5;
+            }
+            for i in 176..192 {
+                a[i] = i as u8;
+                b[i] = i as u8;
+            }
+            for i in 0..16 {
+                *(a.as_mut_ptr().add(192 + i * 4) as *mut f32) = (i as f32) + 1.0;
+                *(b.as_mut_ptr().add(192 + i * 4) as *mut f32) = (i as f32) + 1.0;
+            }
+            assert_eq!(sub_c80510(a.as_ptr(), b.as_ptr()), 1);
+            assert_eq!(sub_c80910(a.as_ptr(), b.as_ptr()), 1);
+
+            *(b.as_mut_ptr().add(252) as *mut f32) = 999.0;
+            assert_eq!(sub_c80510(a.as_ptr(), b.as_ptr()), 0);
+            assert_eq!(sub_c80910(a.as_ptr(), b.as_ptr()), 0);
+        }
+    }
+
+    #[test]
+    fn test_c7d570_c7da00_c7ef10_c80f90_c80fe0_c81040_c7d860_c4b760_arenas() {
+        let mut geo_buf = vec![0u8; 224 * 2];
+        let geo_gens: [i32; 2] = [3, 4];
+        let mut mesh_buf = vec![0u8; 72 * 2];
+        let mesh_gens: [i32; 2] = [5, 6];
+        let mut mat_buf = vec![0u8; 880 * 2];
+        let mat_gens: [i32; 2] = [7, 8];
+
+        // Setup geo slot 1: alive, +212 = 1, +156 = 99 (!= -1), +208 = 42
+        geo_buf[224 + 212] = 1;
+        unsafe {
+            *(geo_buf.as_mut_ptr().add(224 + 156) as *mut i32) = 99;
+            *(geo_buf.as_mut_ptr().add(224 + 208) as *mut u32) = 42;
+            // Setup mesh slot 0: alive, references geo idx=1 gen=4
+            *(mesh_buf.as_mut_ptr().add(24) as *mut u32) = 1;
+            *(mesh_buf.as_mut_ptr().add(28) as *mut i32) = 4;
+            // Setup mat slot 0: +288 = 1 (!= 2), +591 = 2, +592 = 0 (!= 6), all texture flags 0
+            *(mat_buf.as_mut_ptr().add(288) as *mut i32) = 1;
+            mat_buf[591] = 2;
+
+            let mut arena = vec![0u64; 900];
+            arena[13] = geo_buf.as_ptr() as u64;
+            arena[14] = 2;
+            arena[16] = geo_gens.as_ptr() as u64;
+            arena[17] = 2;
+
+            arena[22] = mesh_buf.as_ptr() as u64;
+            arena[23] = 2;
+            arena[25] = mesh_gens.as_ptr() as u64;
+            arena[26] = 2;
+
+            arena[31] = mat_buf.as_ptr() as u64;
+            arena[32] = 2;
+            arena[34] = mat_gens.as_ptr() as u64;
+            arena[35] = 2;
+
+            // Limit at byte offset 712 (u32) = 10
+            *((arena.as_mut_ptr() as *mut u8).add(712) as *mut u32) = 10;
+
+            // Also populate 847..851 for sub_c4b760
+            arena[847] = mat_buf.as_mut_ptr() as u64;
+            arena[848] = 2;
+            arena[850] = mat_gens.as_ptr() as u64;
+            arena[851] = 2;
+
+            assert_eq!(sub_c80f90(arena.as_ptr(), 1, 4), geo_buf.as_ptr() as u64 + 224);
+            assert_eq!(sub_c80fe0(arena.as_ptr(), 0, 5), mesh_buf.as_ptr() as u64);
+            assert_eq!(sub_c7d860(arena.as_ptr(), 0, 5), mesh_buf.as_ptr() as u64);
+            assert_eq!(sub_c81040(arena.as_ptr(), 0, 7), mat_buf.as_ptr() as u64 + 288);
+            assert!(sub_c7da00(arena.as_ptr(), 0, 7));
+
+            let handle: [i32; 3] = [1, 0, 5];
+            assert!(sub_c7d570(arena.as_ptr() as *const u8, handle.as_ptr()));
+            assert_eq!(sub_c7ef10(arena.as_ptr(), handle.as_ptr()), (42u64 << 33) + 2 + 1);
+
+            let mat_ptr = sub_c4b760(arena.as_ptr(), 0, 7);
+            assert_eq!(mat_ptr, mat_buf.as_ptr() as u64 + 288);
+            assert_eq!(mat_buf[284], 1);
+
+            // sub_cc11c0 scans material handles until one is non-opaque (+288 != 0)
+            let handles: [u32; 4] = [1, 8, 0, 7]; // slot 1 has +288 == 0, slot 0 has +288 == 1
+            let mut slice_iter = [handles.as_ptr(), handles.as_ptr().add(4)];
+            assert!(sub_cc11c0(slice_iter.as_mut_ptr(), arena.as_ptr()));
+            assert_eq!(slice_iter[0], handles.as_ptr().add(4));
+        }
+    }
 }
 
 // evidence=native-neighbor | addr=0xc80a10 | size=383B | source=crates/kr-render/src/resources.rs:? | panic_locs=0

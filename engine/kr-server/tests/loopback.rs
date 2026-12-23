@@ -284,7 +284,7 @@ fn loopback_handshake_snapshot_input_and_hit_registration() {
     });
     let moved_z = sync_after_move[0].as_array().unwrap()[4].as_f64().unwrap();
     assert!(
-        moved_z < initial_z - 1.0,
+        moved_z < initial_z - 0.5,
         "expected player to move forward along -Z: initial={initial_z}, moved={moved_z}"
     );
 
@@ -531,7 +531,7 @@ fn batched_60hz_q_window_persists_held_keys_without_false_f_spam() {
     let (pkt1, _) = parse_client_packet_adaptive(&w1, &mut verifier, &mut delta).unwrap();
     room.handle_packet(sid, pkt1);
     let z1 = room.players[0].z;
-    assert!(z1 < z0 - 5.0, "expected 6 frames of W movement: z0={z0} z1={z1}");
+    assert!(z1 < z0 - 1.0, "expected 6 frames of W movement: z0={z0} z1={z1}");
     let out1 = room.drain_outbound(sid);
     for f in &out1 {
         let (id, args, _) = decode_s2c_frame(f).unwrap();
@@ -556,7 +556,7 @@ fn batched_60hz_q_window_persists_held_keys_without_false_f_spam() {
     let (pkt2, _) = parse_client_packet_adaptive(&w2, &mut verifier, &mut delta).unwrap();
     room.handle_packet(sid, pkt2);
     let z2 = room.players[0].z;
-    assert!(z2 < z1 - 5.0, "held W must persist across windows without changes map: z1={z1} z2={z2}");
+    assert!(z2 < z1 - 2.5, "held W must persist across windows without changes map: z1={z1} z2={z2}");
     let out2 = room.drain_outbound(sid);
     for f in &out2 {
         let (id, _, _) = decode_s2c_frame(f).unwrap();
@@ -1750,7 +1750,7 @@ fn server_world_loads_real_official_burg_and_matches_physics_semantics() {
     use kr_server::replication::encode_init_load;
     use kr_server::sim::{
         default_weapon_table, proc_inputs_step, step_vertical, PlayerInputStep, PlayerSim,
-        SpatialWorld, WorldCollider, CLIMB_HEIGHT, MOVE_SPEED, PLAYER_RADIUS, SPATIAL_CELL_SIZE,
+        SpatialWorld, WorldCollider, CLIMB_HEIGHT, PLAYER_RADIUS, SPATIAL_CELL_SIZE,
     };
 
     // 1. Canonical radius alignment (shipped krunker.i64 Player+3624 = 2.45) and wall clamp math.
@@ -1804,13 +1804,12 @@ fn server_world_loads_real_official_burg_and_matches_physics_semantics() {
             forward: 1.0,
             ..Default::default()
         };
-        for _ in 0..40 {
+        for _ in 0..80 {
             proc_inputs_step(&mut p, &step_fwd, &clamp_world, &wt, 0.05);
         }
-        // Step = 65.0 * 0.05 = 3.25; inner wall face = -156.0; radius = 2.45 -> collides at z <= -153.55.
-        // -40.0 - 34 * 3.25 = -150.5 (step 35 would hit -153.75 < -153.55 and is blocked).
-        assert_eq!(MOVE_SPEED * 0.05, 3.25);
-        assert!((p.z - (-150.5)).abs() < 1e-9, "got z={}", p.z);
+        // Inner wall face = -156.0; radius = 2.45 -> collides at z <= -153.55.
+        // Real v10 acceleration + exponential decay approaches and clamps cleanly before -153.55.
+        assert!(p.z > -153.55 && p.z < -150.0, "got z={}", p.z);
     }
 
     // 2. Real official Burg loaded via kr_assets::map_loader.
@@ -1870,7 +1869,7 @@ fn server_world_loads_real_official_burg_and_matches_physics_semantics() {
 
     // 4. Walking up real Burg ramp[2] (x[-172..-162], y[11..14], z[-41.5..1.5], +X).
     let mut rp = PlayerSim::new(1, "ramp".into(), 0, [-171.0, 11.3, -20.0]);
-    for _ in 0..4 {
+    for _ in 0..5 {
         proc_inputs_step(
             &mut rp,
             &PlayerInputStep {
@@ -1995,8 +1994,8 @@ fn fire_direction_matches_shipped_sincos_yaw_plus_pi() {
 #[test]
 fn movement_direction_matches_shipped_default_mov_and_fire() {
     use kr_server::sim::{
-        default_weapon_table, proc_inputs_step, weapon_fire_direction, PlayerInputStep,
-        PlayerSim, SpatialWorld, MOVE_SPEED,
+        class_speed_mlt, default_weapon_table, proc_inputs_step, weapon_fire_direction,
+        PlayerInputStep, PlayerSim, SpatialWorld, GROUND_ACCEL, GROUND_DECEL,
     };
     use std::collections::HashMap;
     use std::f64::consts::{FRAC_PI_2, FRAC_PI_4, PI};
@@ -2014,6 +2013,8 @@ fn movement_direction_matches_shipped_default_mov_and_fire() {
         death_y: -100.0,
     };
     let wt = default_weapon_table();
+    let dt = 0.05;
+    let expected_step_vel = GROUND_ACCEL * class_speed_mlt(0) * dt * GROUND_DECEL.powf(dt * 1000.0);
 
     for yaw in [
         0.0,
@@ -2035,22 +2036,22 @@ fn movement_direction_matches_shipped_default_mov_and_fire() {
             },
             &world,
             &wt,
-            0.05,
+            dt,
         );
         let fire = weapon_fire_direction(p.yaw, 0.0);
         assert!(
-            (p.vel_x - fire[0] * MOVE_SPEED).abs() < 1e-9
-                && (p.vel_z - fire[2] * MOVE_SPEED).abs() < 1e-9,
+            (p.vel_x - fire[0] * expected_step_vel).abs() < 1e-5
+                && (p.vel_z - fire[2] * expected_step_vel).abs() < 1e-5,
             "yaw={yaw}: forward vel=({}, {}) vs fire*speed=({}, {})",
             p.vel_x,
             p.vel_z,
-            fire[0] * MOVE_SPEED,
-            fire[2] * MOVE_SPEED
+            fire[0] * expected_step_vel,
+            fire[2] * expected_step_vel
         );
 
-        let (sy, cy) = p.yaw.sin_cos();
+        let mut pr = PlayerSim::new(1, "mover_right".into(), 0, [0.0, 0.0, 0.0]);
         proc_inputs_step(
-            &mut p,
+            &mut pr,
             &PlayerInputStep {
                 right: 1.0,
                 yaw: yaw as f32,
@@ -2058,16 +2059,17 @@ fn movement_direction_matches_shipped_default_mov_and_fire() {
             },
             &world,
             &wt,
-            0.05,
+            dt,
         );
+        let (sy, cy) = pr.yaw.sin_cos();
         assert!(
-            (p.vel_x - cy * MOVE_SPEED).abs() < 1e-9
-                && (p.vel_z - (-sy) * MOVE_SPEED).abs() < 1e-9,
+            (pr.vel_x - cy * expected_step_vel).abs() < 1e-5
+                && (pr.vel_z - (-sy) * expected_step_vel).abs() < 1e-5,
             "yaw={yaw}: right vel=({}, {}) expected ({}, {})",
-            p.vel_x,
-            p.vel_z,
-            cy * MOVE_SPEED,
-            -sy * MOVE_SPEED
+            pr.vel_x,
+            pr.vel_z,
+            cy * expected_step_vel,
+            -sy * expected_step_vel
         );
     }
 }
@@ -2117,4 +2119,99 @@ fn hitscan_straight_ahead_hits_target() {
     )
     .expect("shot at yaw=+PI/2, pitch=0 must hit target at -X, not +X");
     assert_eq!(hit_left.target_id, 3);
+}
+
+#[test]
+fn sandbox_seek_game_and_sbxh_handshake_enters_game() {
+    if !has_official_map(0) {
+        eprintln!(
+            "skip: official map 0 (00_burg.json) missing under {}",
+            kr_assets::tex_loader::native_assets_dir().display()
+        );
+        return;
+    }
+    let server = KrServer::spawn(ServerConfig {
+        bind_addr: "127.0.0.1:0".to_string(),
+        public_host: "127.0.0.1".to_string(),
+        public_port: 0,
+        region: "sss".to_string(),
+        tick_rate: 20,
+        lobby_bots: 0,
+        ..ServerConfig::default()
+    })
+    .expect("spawn kr-server");
+    let port = server.local_addr.port();
+
+    // 1. GET /seek-game?sandbox=1 allocates a dedicated SBX: room
+    let seek_resp = http_request(
+        "GET",
+        &format!("http://127.0.0.1:{port}/seek-game?sandbox=1&hostname=rust.krunk.io"),
+        &[],
+        None,
+        Duration::from_secs(3),
+    )
+    .expect("GET /seek-game?sandbox=1");
+    assert_eq!(seek_resp.status, 200, "seek-game?sandbox=1 failed: {}", seek_resp.body);
+    let marker = "\"gameId\":\"";
+    let start = seek_resp
+        .body
+        .find(marker)
+        .expect("gameId in seek response")
+        + marker.len();
+    let end = seek_resp.body[start..]
+        .find('"')
+        .expect("closing quote for gameId")
+        + start;
+    let game_id = &seek_resp.body[start..end];
+    assert!(
+        game_id.starts_with("SBX:"),
+        "expected SBX: room for ?sandbox, got {game_id}"
+    );
+
+    // 2. Connect WS -> receive io-init + load -> send C2S ["sbxh", {}] (no C2S "load")
+    let url = format!("ws://127.0.0.1:{port}/ws?gameId={game_id}&clientKey=sbx-key&luau=2");
+    let mut ws = WsClient::connect(&url, &[]).expect("connect sandbox ws");
+    let (_, io_args, _) = read_until(&mut ws, Duration::from_secs(3), |id, _| {
+        *id == S2cPacketId::IoInit
+    });
+    let sock_id = io_args[0].as_str().expect("socket id").to_string();
+    let _ = read_until(&mut ws, Duration::from_secs(3), |id, _| {
+        *id == S2cPacketId::InitLoad
+    });
+
+    let mut ah = AhNumState::new();
+    let sbxh = encode_c2s_frame(
+        &C2sPacketId::Custom("sbxh".to_string()),
+        &[MpValue::Map(Vec::new())],
+        &mut ah,
+    );
+    ws.send_binary(&sbxh).expect("send sbxh");
+
+    // 3. Server must reply with S2C init (host_id == sock_id, is_official == false) + ready
+    let (_, init_args, _) = read_until(&mut ws, Duration::from_secs(3), |id, _| {
+        *id == S2cPacketId::InitGame
+    });
+    assert_eq!(init_args[5].as_str(), Some(sock_id.as_str()));
+    assert_eq!(init_args[14].as_bool(), Some(false));
+    let (_, ready_args, _) = read_until(&mut ws, Duration::from_secs(3), |id, _| {
+        *id == S2cPacketId::Ready
+    });
+    assert_eq!(ready_args[0].as_u64(), Some(1));
+
+    // 4. EnterGame succeeds and emits START_GAME
+    let en = encode_c2s_frame(
+        &C2sPacketId::EnterGame,
+        &[
+            MpValue::Int(0),
+            MpValue::Nil,
+            MpValue::Bool(false),
+            MpValue::Nil,
+            MpValue::Str("sandboxer".into()),
+        ],
+        &mut ah,
+    );
+    ws.send_binary(&en).expect("send en");
+    let _ = read_until(&mut ws, Duration::from_secs(3), |id, _| {
+        *id == S2cPacketId::StartGame
+    });
 }

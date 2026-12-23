@@ -5205,9 +5205,65 @@ pub fn sub_10b7960(a1: i64, a2: i64, a3: i64, a4: i64, a5: i64) -> i64 {
     l._ret
 }
 
-// evidence=native-neighbor | addr=0x10b9680 | size=198B | source=crates/kr-ui/src/css/table.rs:? | panic_locs=0
-pub fn sub_10b9680() {
-    todo!()
+// evidence=ida-hexrays | addr=0x10b9680 | size=198B | source=crates/kr-ui/src/css/table.rs:?
+pub unsafe fn sub_10b9680(a1: *mut i64, a2: i64, a3: usize, a4: u64) -> i64 {
+    extern "C" {
+        fn malloc(size: usize) -> *mut core::ffi::c_void;
+        fn posix_memalign(
+            memptr: *mut *mut core::ffi::c_void,
+            alignment: usize,
+            size: usize,
+        ) -> i32;
+    }
+    let mut v15: *mut core::ffi::c_void = core::ptr::null_mut();
+    let v6: usize = (a2 as u64).wrapping_mul(a4) as usize;
+    let wide: u128 = (a2 as u64 as u128) * (a4 as u128);
+    let result: i64;
+    if (wide >> 64) == 0 && (v6 as u64) <= 0x8000_0000_0000_0000_u64.wrapping_sub(a3 as u64) {
+        if v6 != 0 {
+            let v9 = a1;
+            let v13: *mut core::ffi::c_void;
+            let mut failed = false;
+            let v12: i64;
+            if a3 <= v6 {
+                let v14: i64 = (a2 as u64).wrapping_mul(a4) as i64;
+                v13 = malloc(v6);
+                v12 = v14;
+                if v13.is_null() {
+                    failed = true;
+                }
+            } else {
+                v15 = core::ptr::null_mut();
+                let v10: i64 = (a2 as u64).wrapping_mul(a4) as i64;
+                let v11: i32 = posix_memalign(&mut v15, 8_u32 as usize, v6);
+                v12 = v10;
+                if v11 != 0 || v15.is_null() {
+                    v13 = core::ptr::null_mut();
+                    failed = true;
+                } else {
+                    v13 = v15;
+                }
+            }
+            if failed {
+                *v9.add(1) = a3 as i64;
+                *v9.add(2) = v12;
+                result = 1;
+            } else {
+                *v9.add(1) = a2;
+                *v9.add(2) = v13 as usize as i64;
+                result = 0;
+            }
+        } else {
+            *a1.add(1) = 0;
+            *a1.add(2) = a3 as i64;
+            result = 0;
+        }
+    } else {
+        *a1.add(1) = 0;
+        result = 1;
+    }
+    *a1 = result;
+    result
 }
 
 // evidence=ida-hexrays | addr=0x10b9750 | size=98B | source=crates/kr-ui/src/css/table.rs:?
@@ -5309,60 +5365,52 @@ pub fn sub_10b97c0(mut a1: i64, mut a2: i64, mut a3: i64, mut a4: i64, mut a5: i
 }
 
 // evidence=ida-hexrays | addr=0x10b9820 | size=225B | source=crates/kr-ui/src/css/table.rs:?
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens)]
-pub fn sub_10b9820(mut a1: i64) -> i64 {
-    let mut v1: u64 = 0_u64;
-    let mut v2: u64 = 0_u64;
-    let mut v4: i64 = 0_i64;
-    let mut v5: i8 = 0_i8;
-    let mut v6: i8 = 0_i8;
-    let mut v7: i8 = 0_i8;
-    let mut v8: i8 = 0_i8;
-    let mut v9: i8 = 0_i8;
-    // _BOOL8 result;
-    v1 = (0_i64 as u64);
-    v2 = (0_i64 as u64);
-    // result = false;
-    if ((v2 as i64) < (v1 as i64)) {
-        v4 = 0_i64;
-        v5 = (0_i64 as i8);
-        // a1[8] = v2 + 1;
-        if ((v5 as i64) < 0_i64) {
-            if ((v1 as i64) != ((v2 as i64).wrapping_add(1_i64))) {
-                v6 = (0_i64 as i8);
-                // a1[8] = v2 + 2;
-                if ((v6 as i64) < 0_i64) {
-                    if ((v1 as i64) != ((v2 as i64).wrapping_add(2_i64))) {
-                        v7 = (0_i64 as i8);
-                        // a1[8] = v2 + 3;
-                        if ((v7 as i64) < 0_i64) {
-                            if ((v1 as i64) != ((v2 as i64).wrapping_add(3_i64))) {
-                                v8 = (0_i64 as i8);
-                                // a1[8] = v2 + 4;
-                                if ((v8 as i64) < 0_i64) {
-                                    if ((v1 as i64) != ((v2 as i64).wrapping_add(4_i64))) {
-                                        v9 = (0_i64 as i8);
-                                        // a1[8] = v2 + 5;
-                                        return 0_i64;
+pub fn sub_10b9820(a1: i64) -> i64 {
+    let p = a1 as usize as *mut u64;
+    unsafe {
+        let v1: u64 = *p.add(7);
+        let v2: u64 = *p.add(8);
+        let result: i64 = 0;
+        if v2 < v1 {
+            let v4: *const i8 = *p.add(6) as usize as *const i8;
+            let v5: i8 = *v4.add(v2 as usize);
+            *p.add(8) = v2 + 1;
+            if v5 < 0 {
+                if v1 != v2 + 1 {
+                    let v6: i8 = *v4.add((v2 + 1) as usize);
+                    *p.add(8) = v2 + 2;
+                    if v6 < 0 {
+                        if v1 != v2 + 2 {
+                            let v7: i8 = *v4.add((v2 + 2) as usize);
+                            *p.add(8) = v2 + 3;
+                            if v7 < 0 {
+                                if v1 != v2 + 3 {
+                                    let v8: i8 = *v4.add((v2 + 3) as usize);
+                                    *p.add(8) = v2 + 4;
+                                    if v8 < 0 {
+                                        if v1 != v2 + 4 {
+                                            let v9: i8 = *v4.add((v2 + 4) as usize);
+                                            *p.add(8) = v2 + 5;
+                                            return (v9 >= 0) as i64;
+                                        }
+                                    } else {
+                                        return 1;
                                     }
-                                } else {
-                                    return 1_i64;
                                 }
+                            } else {
+                                return 1;
                             }
-                        } else {
-                            return 1_i64;
                         }
+                    } else {
+                        return 1;
                     }
-                } else {
-                    return 1_i64;
                 }
+            } else {
+                return 1;
             }
-        } else {
-            return 1_i64;
         }
+        result
     }
-    return 0_i64;
-    0_i64
 }
 
 // evidence=ida-hexrays | addr=0x10b9910 | size=385B | source=crates/kr-ui/src/css/table.rs:?
@@ -5752,4 +5800,67 @@ pub fn sub_10bb520(mut a1: i64) -> i8 {
     }
     return (1_i64 as i8);
     0_i8
+}
+
+#[cfg(test)]
+mod css_table_lifted_tests {
+    use super::*;
+
+    #[test]
+    fn test_10b9820_varint_skip_cases() {
+        // 1-byte varint (< 0x80)
+        let bytes = [0x42_u8, 0x81, 0x02, 0x81, 0x82, 0x83, 0x84, 0x05, 0x81, 0x82, 0x83, 0x84, 0x85];
+        let mut cursor = [0_u64; 9];
+        cursor[6] = bytes.as_ptr() as usize as u64;
+        cursor[7] = bytes.len() as u64;
+        cursor[8] = 0;
+        let ptr = cursor.as_mut_ptr() as usize as i64;
+        assert_eq!(sub_10b9820(ptr), 1);
+        assert_eq!(cursor[8], 1);
+        // 2-byte varint
+        assert_eq!(sub_10b9820(ptr), 1);
+        assert_eq!(cursor[8], 3);
+        // 5-byte varint ending with positive byte
+        assert_eq!(sub_10b9820(ptr), 1);
+        assert_eq!(cursor[8], 8);
+        // 5-byte varint ending with negative byte -> fails (returns 0)
+        assert_eq!(sub_10b9820(ptr), 0);
+        assert_eq!(cursor[8], 13);
+        // EOF -> returns 0
+        assert_eq!(sub_10b9820(ptr), 0);
+    }
+
+    #[test]
+    fn test_10b9680_alloc_and_overflow() {
+        extern "C" {
+            fn free(ptr: *mut core::ffi::c_void);
+        }
+        let mut out = [0_i64; 3];
+        unsafe {
+            // Zero size returns 0 with out[1] = 0, out[2] = align
+            assert_eq!(sub_10b9680(out.as_mut_ptr(), 0, 16, 8), 0);
+            assert_eq!(out[0], 0);
+            assert_eq!(out[1], 0);
+            assert_eq!(out[2], 16);
+
+            // Normal malloc path (a3 <= v6)
+            assert_eq!(sub_10b9680(out.as_mut_ptr(), 4, 8, 8), 0);
+            assert_eq!(out[0], 0);
+            assert_eq!(out[1], 4);
+            assert_ne!(out[2], 0);
+            free(out[2] as usize as *mut core::ffi::c_void);
+
+            // Aligned path (a3 > v6)
+            assert_eq!(sub_10b9680(out.as_mut_ptr(), 1, 64, 8), 0);
+            assert_eq!(out[0], 0);
+            assert_eq!(out[1], 1);
+            assert_ne!(out[2], 0);
+            free(out[2] as usize as *mut core::ffi::c_void);
+
+            // Overflow returns 1
+            assert_eq!(sub_10b9680(out.as_mut_ptr(), i64::MAX, 8, 8), 1);
+            assert_eq!(out[0], 1);
+            assert_eq!(out[1], 0);
+        }
+    }
 }

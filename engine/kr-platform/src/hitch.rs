@@ -4,314 +4,260 @@
 
 // --- GENERATED STUBS (from _meta/FUNCTION-MANIFEST.json) ---
 
-// split-locals | addr=0xb6adf0 | source=crates/kr-platform/src/hitch.rs:92 | blocks=61 | chunks=2
-#[allow(dead_code)]
-struct LocalsB6ADF0 {
-    ptr: i64,
-    si128: i128,
-    v0: u64,
-    v1: bool,
-    v10: i64,
-    v11: i64,
-    v13: i64,
-    v2: i64,
-    v3: i64,
-    v4: i128,
-    v5: i128,
-    v7: i128,
-    v8: i64,
-    v9: i64,
+#[repr(C)]
+struct HitchThreadArc {
+    refcount: std::sync::atomic::AtomicI64,
+    _pad: i64,
+    tid: i64,
 }
 
-// split-helper 1/2 | addr=0xb6adf0 | source=crates/kr-platform/src/hitch.rs:92 | blocks=0..40
-#[inline(never)]
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
-fn sub_b6adf0_part0(l: &mut LocalsB6ADF0, pc: usize) -> Option<usize> {
-    #[allow(non_snake_case)] let BUG = |_a: &[i64]| -> i64 { panic!("BUG()") };
-    #[allow(non_snake_case)] let _InterlockedDecrement64 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let _InterlockedIncrement64 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let __OFSUB__ = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let __readfsqword = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let _mm_andnot_si128 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let _mm_cmpeq_epi8 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let _mm_load_si128 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let _mm_loadl_epi64 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let _mm_movemask_epi8 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let _mm_or_si128 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let _mm_packs_epi16 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let _mm_unpacklo_epi8 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let free = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let strcpy = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let sub_182f320 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let sub_1ab061 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let sub_224f20 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    match pc {
-        0 => {
-            // struct timespec tp;
-            return Some(if (0_i64 == 1_i64) { 1 } else { 3 });
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+struct HitchTimespec {
+    tv_sec: i64,
+    tv_nsec: i64,
+}
+
+static DWORD_3283DA8: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(1);
+static DWORD_3283EF8: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(1);
+static QWORD_3283EE8: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(0);
+static DWORD_3283EE0: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(0);
+static HITCH_MAIN_TID: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(0);
+static NEXT_THREAD_ID: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(1);
+
+std::thread_local! {
+    static TLS_THREAD_ARC: std::cell::Cell<*mut HitchThreadArc> = const { std::cell::Cell::new(core::ptr::null_mut()) };
+}
+
+fn read_tls_thread_ptr(_offset: u64) -> u64 {
+    TLS_THREAD_ARC.with(|c| {
+        let p = c.get();
+        if p.is_null() {
+            0
+        } else {
+            (p as u64).wrapping_add(16)
         }
-        1 => {
-            return None;
+    })
+}
+
+fn init_tls_thread_arc_224f20() -> *mut HitchThreadArc {
+    TLS_THREAD_ARC.with(|c| {
+        let p = c.get();
+        if !p.is_null() {
+            unsafe { (*p).refcount.fetch_add(1, std::sync::atomic::Ordering::Relaxed) };
+            return p;
         }
-        2 => {
-            return Some(3);
-        }
-        3 => {
-            return Some(if (0_i64 != 2_i64) { 4 } else { 26 });
-        }
-        4 => {
-            let _ = strcpy(&[0_i64, ("KR_HITCH".as_ptr() as i64)]);
-            l.v4 = (_mm_loadl_epi64(&[(0_i64.wrapping_add(1_i64))]) as i128);
-            l.v5 = (_mm_cmpeq_epi8(&[0_i64, _mm_unpacklo_epi8(&[(l.v4 as i64), (l.v4 as i64)])]) as i128);
-            l.si128 = (_mm_load_si128(&[0_i64]) as i128);
-            l.v7 = (_mm_or_si128(&[_mm_andnot_si128(&[(l.v5 as i64), (l.si128 as i64)]), _mm_andnot_si128(&[(l.si128 as i64), (l.v5 as i64)])]) as i128);
-            return Some(if (_mm_movemask_epi8(&[_mm_packs_epi16(&[(l.v7 as i64), (l.v7 as i64)])]) == 255_i64) { 5 } else { 21 });
-        }
-        5 => {
-            let _ = sub_182f320(&[l.v11, 0_i64]);
-            l.v8 = l.ptr;
-            return Some(if (l.v11 != -2_i64) { 6 } else { 20 });
-        }
-        6 => {
-            return Some(if (l.v11 != -1_i64) { 7 } else { 17 });
-        }
-        7 => {
-            l.v9 = l.v13;
-            return Some(if (l.v11 != 0_i64) { 8 } else { 9 });
-        }
-        8 => {
-            let _ = free(&[l.ptr]);
-            return Some(9);
-        }
-        9 => {
-            return Some(if (l.v9 != 0_i64) { 10 } else { 16 });
-        }
-        10 => {
-            let _ = (0_i64, 2_i64);
-            l.v0 = (__readfsqword(&[4294967216_i64]) as u64);
-            l.v1 = (__OFSUB__(&[(l.v0 as i64), 2_i64]) != 0_i64);
-            return Some(if ((l.v0 as i64) > 2_i64) { 11 } else { 13 });
-        }
-        11 => {
-            return Some(30);
-        }
-        12 => {
-            return Some(13);
-        }
-        13 => {
-            return Some(14);
-        }
-        14 => {
-            l.v3 = sub_224f20(&[]);
-            return Some(33);
-        }
-        15 => {
-            return Some(16);
-        }
-        16 => {
-            return Some(17);
-        }
-        17 => {
-            return Some(18);
-        }
-        18 => {
-            let _ = (0_i64, 1_i64);
-            return None;
-        }
-        19 => {
-            return Some(20);
-        }
-        20 => {
-            return Some(22);
-        }
-        21 => {
-            l.v8 = 0_i64;
-            return Some(22);
-        }
-        22 => {
-            return Some(if ((((l.v8 & 3_i64).wrapping_sub(2_i64)) >= 2_i64) && ((l.v8 & 3_i64) != 0_i64)) { 23 } else { 24 });
-        }
-        23 => {
-            let _ = (l.v8.wrapping_sub(1_i64));
-            return Some(24);
-        }
-        24 => {
-            return Some(18);
-        }
-        25 => {
-            return Some(26);
-        }
-        26 => {
-            l.v0 = (__readfsqword(&[4294967216_i64]) as u64);
-            l.v1 = (__OFSUB__(&[(l.v0 as i64), 2_i64]) != 0_i64);
-            return Some(if ((l.v0 as i64) <= 2_i64) { 27 } else { 29 });
-        }
-        27 => {
-            return Some(14);
-        }
-        28 => {
-            return Some(29);
-        }
-        29 => {
-            return Some(30);
-        }
-        30 => {
-            l.v2 = _InterlockedIncrement64(&[((l.v0 as i64).wrapping_sub(16_i64))]);
-            return Some(if ((((if (l.v2 < 0_i64) { 1_i64 } else { 0_i64 }) ^ (l.v1 as i64)) | (if (l.v2 == 0_i64) { 1_i64 } else { 0_i64 })) != 0_i64) { 31 } else { 32 });
-        }
-        31 => {
-            let _ = BUG(&[]);
-            return Some(32);
-        }
-        32 => {
-            l.v3 = ((l.v0 as i64).wrapping_sub(16_i64));
-            return Some(33);
-        }
-        33 => {
-            let _ = (0_i64, (l.v3.wrapping_add(16_i64)));
-            return Some(if (0_i64 != 0_i64) { 34 } else { 46 });
-        }
-        34 => {
-            l.v10 = l.v3;
-            let _ = sub_1ab061(&[0_i64]);
-            l.v3 = l.v10;
-            return Some(if (_InterlockedDecrement64(&[l.v10]) != 0_i64) { 35 } else { 45 });
-        }
-        35 => {
-            return Some(36);
-        }
-        36 => {
-            return Some(if (0_i64 == 0_i64) { 37 } else { 39 });
-        }
-        37 => {
-            return Some(54);
-        }
-        38 => {
-            return Some(39);
-        }
-        39 => {
-            return Some(40);
-        }
-        _ => None,
+        let tid = NEXT_THREAD_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let boxed = Box::new(HitchThreadArc {
+            refcount: std::sync::atomic::AtomicI64::new(2),
+            _pad: 0,
+            tid,
+        });
+        let raw = Box::into_raw(boxed);
+        c.set(raw);
+        raw
+    })
+}
+
+unsafe fn drop_thread_arc_182f2d0(ptr: *mut HitchThreadArc) {
+    if !ptr.is_null() {
+        let _ = Box::from_raw(ptr);
     }
 }
 
-// split-helper 2/2 | addr=0xb6adf0 | source=crates/kr-platform/src/hitch.rs:92 | blocks=40..61
+fn init_main_tid_once_1ab061(tp: &HitchTimespec) {
+    HITCH_MAIN_TID.store(tp.tv_sec, std::sync::atomic::Ordering::Release);
+    DWORD_3283DA8.store(0, std::sync::atomic::Ordering::Release);
+}
+
+fn init_hitch_log_once_1ab010() {
+    DWORD_3283EF8.store(0, std::sync::atomic::Ordering::Release);
+}
+
+fn report_cputime_err_225270(
+    flag: &std::sync::atomic::AtomicI32,
+    _level: i32,
+    _tp: &HitchTimespec,
+    _fmt: usize,
+    _loc: usize,
+) {
+    flag.store(0, std::sync::atomic::Ordering::Relaxed);
+}
+
+#[inline]
+fn ofsub_u64(a: u64, b: u64) -> bool {
+    (a as i64).overflowing_sub(b as i64).1
+}
+
+#[inline]
+unsafe fn interlocked_inc64(ptr: *const std::sync::atomic::AtomicI64) -> i64 {
+    (*ptr).fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1
+}
+
+#[inline]
+unsafe fn interlocked_dec64(ptr: *const std::sync::atomic::AtomicI64) -> i64 {
+    (*ptr).fetch_sub(1, std::sync::atomic::Ordering::AcqRel) - 1
+}
+
+#[cold]
 #[inline(never)]
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
-fn sub_b6adf0_part1(l: &mut LocalsB6ADF0, pc: usize) -> Option<usize> {
-    #[allow(non_snake_case)] let _InterlockedDecrement64 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let clock_gettime = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let sub_182f2d0 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let sub_1ab010 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let sub_225270 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    match pc {
-        40 => {
-            let _ = sub_1ab010(&[]);
-            return Some(if (0_i64 == 0_i64) { 41 } else { 43 });
-        }
-        41 => {
-            return None;
-        }
-        42 => {
-            return Some(43);
-        }
-        43 => {
-            return Some(58);
-        }
-        44 => {
-            return Some(45);
-        }
-        45 => {
-            return Some(50);
-        }
-        46 => {
-            return Some(if (_InterlockedDecrement64(&[l.v3]) != 0_i64) { 47 } else { 49 });
-        }
-        47 => {
-            return Some(36);
-        }
-        48 => {
-            return Some(49);
-        }
-        49 => {
-            return Some(50);
-        }
-        50 => {
-            let _ = sub_182f2d0(&[l.v3]);
-            return Some(if (0_i64 != 0_i64) { 51 } else { 53 });
-        }
-        51 => {
-            return Some(40);
-        }
-        52 => {
-            return Some(53);
-        }
-        53 => {
-            return Some(54);
-        }
-        54 => {
-            return Some(if (0_i64 == 0_i64) { 55 } else { 57 });
-        }
-        55 => {
-            return None;
-        }
-        56 => {
-            return Some(57);
-        }
-        57 => {
-            return Some(58);
-        }
-        58 => {
-            let _ = (0_i64, 0_i64);
-            return Some(if ((clock_gettime(&[3_i64, 0_i64]) != 0_i64) && (0_i64 != 0_i64)) { 59 } else { 60 });
-        }
-        59 => {
-            l.v11 = (((((l.v11 as i64) >> 8) << 8) | ((1_i64 as u8) as i64)));
-            let _ = (0_i64, 0_i64);
-            let _ = sub_225270(&[0_i64, 0_i64, 0_i64, 0_i64, 0_i64]);
-            return Some(60);
-        }
-        60 => {
-            return None;
-        }
-        _ => None,
+fn hitch_bug_trap() -> ! {
+    panic!("hitch thread Arc refcount overflow");
+}
+
+#[cfg(target_os = "linux")]
+extern "C" {
+    fn clock_gettime(clk_id: i32, tp: *mut HitchTimespec) -> i32;
+}
+
+unsafe fn hitch_clock_gettime(clk_id: i32, tp: *mut HitchTimespec) -> i32 {
+    #[cfg(target_os = "linux")]
+    {
+        clock_gettime(clk_id, tp)
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = clk_id;
+        (*tp).tv_sec = 0;
+        (*tp).tv_nsec = 0;
+        0
     }
 }
 
 // evidence=ida-playable | addr=0xb6adf0 | size=536B | source=crates/kr-platform/src/hitch.rs:92
 // attributed_module=kr_platform::hitch | attr_crate=kr-platform | attr_source=crates/kr-platform/src/hitch.rs:92 | confidence=high
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
+#[allow(unused_variables, unused_assignments, unused_mut, unused_parens, dead_code)]
 pub fn sub_b6adf0() {
-    let mut l = LocalsB6ADF0 {
-        ptr: 0_i64,
-        si128: 0_i128,
-        v0: 0_u64,
-        v1: false,
-        v10: 0_i64,
-        v11: 0_i64,
-        v13: 0_i64,
-        v2: 0_i64,
-        v3: 0_i64,
-        v4: 0_i128,
-        v5: 0_i128,
-        v7: 0_i128,
-        v8: 0_i64,
-        v9: 0_i64,
-    };
-    let mut _pc: usize = 0;
-    let mut _steps: u32 = 0;
-    'cfg: loop {
-        _steps = _steps.wrapping_add(1);
-        if _steps > 100_000 { break 'cfg; }
-        let next = match _pc / 40 {
-            0 => sub_b6adf0_part0(&mut l, _pc),
-            1 => sub_b6adf0_part1(&mut l, _pc),
-            _ => None,
+    use self::drop_thread_arc_182f2d0 as sub_182f2d0;
+    use self::env_var_os_182f320 as sub_182f320;
+    use self::hitch_bug_trap as BUG;
+    use self::hitch_c_free as free;
+    use self::hitch_clock_gettime as clock_gettime;
+    use self::hitch_strcpy as strcpy;
+    use self::init_hitch_log_once_1ab010 as sub_1ab010;
+    use self::init_main_tid_once_1ab061 as sub_1ab061;
+    use self::init_tls_thread_arc_224f20 as sub_224f20;
+    use self::interlocked_dec64 as _InterlockedDecrement64;
+    use self::interlocked_inc64 as _InterlockedIncrement64;
+    use self::ofsub_u64 as __OFSUB__;
+    use self::read_tls_thread_ptr as __readfsqword;
+    use self::report_cputime_err_225270 as sub_225270;
+    use self::sse_andnot_si128 as _mm_andnot_si128;
+    use self::sse_cmpeq_epi8 as _mm_cmpeq_epi8;
+    use self::sse_load_si128 as _mm_load_si128;
+    use self::sse_loadl_epi64 as _mm_loadl_epi64;
+    use self::sse_movemask_epi8 as _mm_movemask_epi8;
+    use self::sse_or_si128 as _mm_or_si128;
+    use self::sse_packs_epi16 as _mm_packs_epi16;
+    use self::sse_unpacklo_epi8 as _mm_unpacklo_epi8;
+    use std::sync::atomic::Ordering;
+
+    let cached = HITCH_ENABLED_CACHE.load(Ordering::Relaxed);
+    if cached == 1 {
+        return;
+    }
+
+    unsafe {
+        let mut tp_buf = [0u8; 392];
+        let mut env_res = [0i64; 3];
+        let v0: u64;
+        let v1: bool;
+
+        if cached != 2 {
+            strcpy(tp_buf.as_mut_ptr(), "KR_HITCH");
+            let v4 = _mm_loadl_epi64(tp_buf.as_ptr().add(1));
+            let v5 = _mm_cmpeq_epi8([0u8; 16], _mm_unpacklo_epi8(v4, v4));
+            let si128 = _mm_load_si128(&XMMWORD_1FA43E0);
+            let v7 = _mm_or_si128(_mm_andnot_si128(v5, si128), _mm_andnot_si128(si128, v5));
+            let v8: *mut u8;
+            let mut goto_err = false;
+            if (_mm_movemask_epi8(_mm_packs_epi16(v7, v7)) as u8) == 0xFF {
+                sub_182f320(&mut env_res, tp_buf.as_ptr());
+                v8 = env_res[1] as *mut u8;
+                if env_res[0] != -2 {
+                    if env_res[0] != -1 {
+                        let v9 = env_res[2];
+                        if env_res[0] != 0 {
+                            free(env_res[1] as *mut u8);
+                        }
+                        if v9 != 0 {
+                            HITCH_ENABLED_CACHE.store(2, Ordering::Relaxed);
+                            v0 = __readfsqword(0xFFFF_FFB0_u64);
+                            v1 = __OFSUB__(v0, 2);
+                        } else {
+                            HITCH_ENABLED_CACHE.store(1, Ordering::Relaxed);
+                            return;
+                        }
+                    } else {
+                        HITCH_ENABLED_CACHE.store(1, Ordering::Relaxed);
+                        return;
+                    }
+                } else {
+                    goto_err = true;
+                    v0 = 0;
+                    v1 = false;
+                }
+            } else {
+                v8 = core::ptr::null_mut();
+                goto_err = true;
+                v0 = 0;
+                v1 = false;
+            }
+            if goto_err {
+                let tag = (v8 as usize as u8) & 3;
+                if tag.wrapping_sub(2) >= 2 && tag != 0 && !v8.is_null() {
+                    let drop_fn: unsafe extern "C" fn(*mut u8) =
+                        core::mem::transmute((v8.add(23) as *const usize).read_unaligned());
+                    drop_fn(v8.sub(1));
+                }
+                HITCH_ENABLED_CACHE.store(1, Ordering::Relaxed);
+                return;
+            }
+        } else {
+            v0 = __readfsqword(0xFFFF_FFB0_u64);
+            v1 = __OFSUB__(v0, 2);
+        }
+
+        let v3: *mut HitchThreadArc = if v0 <= 2 {
+            sub_224f20()
+        } else {
+            let arc_ptr = (v0.wrapping_sub(16)) as *mut HitchThreadArc;
+            let v2 = _InterlockedIncrement64(&(*arc_ptr).refcount);
+            if ((v2 < 0) ^ v1) | (v2 == 0) {
+                BUG();
+            }
+            arc_ptr
         };
-        match next {
-            Some(n) => _pc = n,
-            None => break 'cfg,
+
+        let mut tp = HitchTimespec {
+            tv_sec: *((v3 as *const u8).add(16) as *const i64),
+            tv_nsec: 0,
+        };
+
+        let need_drop = if DWORD_3283DA8.load(Ordering::Acquire) != 0 {
+            let v10 = v3;
+            sub_1ab061(&tp);
+            _InterlockedDecrement64(&(*v10).refcount) == 0
+        } else {
+            _InterlockedDecrement64(&(*v3).refcount) == 0
+        };
+
+        if need_drop {
+            sub_182f2d0(v3);
+        }
+
+        if DWORD_3283EF8.load(Ordering::Acquire) != 0 {
+            sub_1ab010();
+        }
+        if QWORD_3283EE8.load(Ordering::Relaxed) == 0 {
+            return;
+        }
+
+        tp = HitchTimespec::default();
+        if clock_gettime(3, &mut tp) != 0 && DWORD_3283EE0.load(Ordering::Relaxed) != 0 {
+            env_res[0] = (env_res[0] & !0xFF) | 1;
+            tp.tv_sec = env_res.as_ptr() as i64;
+            sub_225270(&DWORD_3283EE0, 0, &tp, 0, 0);
         }
     }
 }
@@ -4460,126 +4406,287 @@ pub fn sub_b69900(mut a1: i64, mut a2: u64, mut a3: i128) {
     }
 }
 
-// evidence=ida-playable | addr=0xb6ad00 | size=240B | source=crates/kr-platform/src/hitch.rs:?
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
-pub fn sub_b6ad00() -> i8 {
-    let mut ptr: i64 = 0_i64;
-    let mut si128: i128 = 0_i128;
-    let mut v1: i128 = 0_i128;
-    let mut v10: i64 = 0_i64;
-    let mut v2: i128 = 0_i128;
-    let mut v4: i128 = 0_i128;
-    let mut v5: i64 = 0_i64;
-    let mut v6: i64 = 0_i64;
-    let mut v7: i64 = 0_i64;
-    let mut v9: i64 = 0_i64;
-    #[allow(non_snake_case)] let _mm_andnot_si128 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let _mm_cmpeq_epi8 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let _mm_load_si128 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let _mm_loadl_epi64 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let _mm_movemask_epi8 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let _mm_or_si128 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let _mm_packs_epi16 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let _mm_unpacklo_epi8 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let free = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let strcpy = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let sub_182f320 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    let mut _pc: usize = 0;
-    let mut _steps: u32 = 0;
-    'cfg: loop {
-        _steps = _steps.wrapping_add(1);
-        if _steps > 100_000 { break 'cfg; }
-        match _pc {
-            0 => {
-                _pc = if (0_i64 == 1_i64) { 1 } else { 3 };
-            }
-            1 => {
-                return (0_i64 as i8);
-            }
-            2 => {
-                _pc = 3;
-            }
-            3 => {
-                _pc = if (0_i64 == 2_i64) { 4 } else { 6 };
-            }
-            4 => {
-                return (1_i64 as i8);
-            }
-            5 => {
-                _pc = 6;
-            }
-            6 => {
-                let _ = strcpy(&[v10, ("KR_HITCH".as_ptr() as i64)]);
-                v1 = (_mm_loadl_epi64(&[(v10.wrapping_add(1_i64))]) as i128);
-                v2 = (_mm_cmpeq_epi8(&[0_i64, _mm_unpacklo_epi8(&[(v1 as i64), (v1 as i64)])]) as i128);
-                si128 = (_mm_load_si128(&[0_i64]) as i128);
-                v4 = (_mm_or_si128(&[_mm_andnot_si128(&[(v2 as i64), (si128 as i64)]), _mm_andnot_si128(&[(si128 as i64), (v2 as i64)])]) as i128);
-                _pc = if (_mm_movemask_epi8(&[_mm_packs_epi16(&[(v4 as i64), (v4 as i64)])]) != 255_i64) { 7 } else { 9 };
-            }
-            7 => {
-                v5 = 0_i64;
-                _pc = 11;
-            }
-            8 => {
-                _pc = 9;
-            }
-            9 => {
-                let _ = sub_182f320(&[v7, v10]);
-                v5 = ptr;
-                _pc = if (v7 == -2_i64) { 10 } else { 15 };
-            }
-            10 => {
-                _pc = 11;
-            }
-            11 => {
-                _pc = if ((((v5 & 3_i64).wrapping_sub(2_i64)) >= 2_i64) && ((v5 & 3_i64) != 0_i64)) { 12 } else { 13 };
-            }
-            12 => {
-                let _ = (v5.wrapping_sub(1_i64));
-                _pc = 13;
-            }
-            13 => {
-                _pc = 23;
-            }
-            14 => {
-                _pc = 15;
-            }
-            15 => {
-                _pc = if (v7 != -1_i64) { 16 } else { 22 };
-            }
-            16 => {
-                v6 = v9;
-                _pc = if (v7 != 0_i64) { 17 } else { 18 };
-            }
-            17 => {
-                let _ = free(&[ptr]);
-                _pc = 18;
-            }
-            18 => {
-                _pc = if (v6 != 0_i64) { 19 } else { 21 };
-            }
-            19 => {
-                let _ = (0_i64, 2_i64);
-                return (1_i64 as i8);
-            }
-            20 => {
-                _pc = 21;
-            }
-            21 => {
-                _pc = 22;
-            }
-            22 => {
-                _pc = 23;
-            }
-            23 => {
-                let _ = (0_i64, 1_i64);
-                return (0_i64 as i8);
-            }
-            24 => {
-                break 'cfg;
-            }
-            _ => break 'cfg,
+static HITCH_ENABLED_CACHE: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+
+#[cfg(not(target_arch = "wasm32"))]
+extern "C" {
+    fn malloc(size: usize) -> *mut core::ffi::c_void;
+    fn free(ptr: *mut core::ffi::c_void);
+}
+
+#[inline]
+unsafe fn hitch_c_malloc(size: usize) -> *mut u8 {
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        malloc(size) as *mut u8
+    }
+    #[cfg(target_arch = "wasm32")]
+    {
+        if size == 0 {
+            return core::ptr::null_mut();
+        }
+        let layout = std::alloc::Layout::from_size_align_unchecked(size, 1);
+        std::alloc::alloc(layout)
+    }
+}
+
+#[inline]
+unsafe fn hitch_c_free(ptr: *mut u8) {
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        free(ptr as *mut core::ffi::c_void);
+    }
+    #[cfg(target_arch = "wasm32")]
+    {
+        let _ = ptr;
+    }
+}
+
+#[inline]
+unsafe fn hitch_strcpy(dst: *mut u8, src: &str) {
+    let bytes = src.as_bytes();
+    core::ptr::copy_nonoverlapping(bytes.as_ptr(), dst, bytes.len());
+    *dst.add(bytes.len()) = 0;
+}
+
+#[inline]
+unsafe fn sse_loadl_epi64(ptr: *const u8) -> [u8; 16] {
+    let mut out = [0u8; 16];
+    core::ptr::copy_nonoverlapping(ptr, out.as_mut_ptr(), 8);
+    out
+}
+
+#[inline]
+fn sse_unpacklo_epi8(a: [u8; 16], b: [u8; 16]) -> [u8; 16] {
+    let mut out = [0u8; 16];
+    for i in 0..8 {
+        out[2 * i] = a[i];
+        out[2 * i + 1] = b[i];
+    }
+    out
+}
+
+#[inline]
+fn sse_cmpeq_epi8(a: [u8; 16], b: [u8; 16]) -> [u8; 16] {
+    let mut out = [0u8; 16];
+    for i in 0..16 {
+        out[i] = if a[i] == b[i] { 0xFF } else { 0x00 };
+    }
+    out
+}
+
+#[inline]
+fn sse_load_si128(v: &[u8; 16]) -> [u8; 16] {
+    *v
+}
+
+#[inline]
+fn sse_andnot_si128(a: [u8; 16], b: [u8; 16]) -> [u8; 16] {
+    let mut out = [0u8; 16];
+    for i in 0..16 {
+        out[i] = (!a[i]) & b[i];
+    }
+    out
+}
+
+#[inline]
+fn sse_or_si128(a: [u8; 16], b: [u8; 16]) -> [u8; 16] {
+    let mut out = [0u8; 16];
+    for i in 0..16 {
+        out[i] = a[i] | b[i];
+    }
+    out
+}
+
+#[inline]
+fn sse_packs_epi16(a: [u8; 16], b: [u8; 16]) -> [u8; 16] {
+    let mut out = [0u8; 16];
+    for i in 0..8 {
+        let va = i16::from_le_bytes([a[2 * i], a[2 * i + 1]]);
+        let vb = i16::from_le_bytes([b[2 * i], b[2 * i + 1]]);
+        out[i] = va.clamp(i8::MIN as i16, i8::MAX as i16) as i8 as u8;
+        out[8 + i] = vb.clamp(i8::MIN as i16, i8::MAX as i16) as i8 as u8;
+    }
+    out
+}
+
+#[inline]
+fn sse_movemask_epi8(a: [u8; 16]) -> u32 {
+    let mut mask = 0u32;
+    for i in 0..16 {
+        if (a[i] & 0x80) != 0 {
+            mask |= 1u32 << i;
         }
     }
-    0_i8
+    mask
+}
+
+unsafe fn env_var_os_182f320(out: *mut [i64; 3], key_cstr: *const u8) {
+    let mut len = 0usize;
+    while *key_cstr.add(len) != 0 {
+        len += 1;
+    }
+    let key = match core::str::from_utf8(core::slice::from_raw_parts(key_cstr, len)) {
+        Ok(s) => s,
+        Err(_) => {
+            *out = [-2, 0, 0];
+            return;
+        }
+    };
+    match std::env::var_os(key) {
+        None => {
+            *out = [-1, 0, 0];
+        }
+        Some(val) => match val.into_string() {
+            Err(_) => {
+                *out = [-2, 0, 0];
+            }
+            Ok(s) => {
+                let bytes = s.as_bytes();
+                if bytes.is_empty() {
+                    *out = [0, 1, 0];
+                } else {
+                    let p = hitch_c_malloc(bytes.len());
+                    if p.is_null() {
+                        *out = [-2, 0, 0];
+                        return;
+                    }
+                    core::ptr::copy_nonoverlapping(bytes.as_ptr(), p, bytes.len());
+                    *out = [bytes.len() as i64, p as i64, bytes.len() as i64];
+                }
+            }
+        },
+    }
+}
+
+// Expected NUL-mask for "R_HITCH\0": 7 non-NUL bytes (14 bytes of 0xFF) followed by 1 NUL byte (2 bytes of 0x00).
+const XMMWORD_1FA43E0: [u8; 16] = [
+    0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
+    0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x00, 0x00,
+];
+
+// evidence=ida-playable | addr=0xb6ad00 | size=240B | source=crates/kr-platform/src/hitch.rs:?
+#[allow(unused_variables, unused_assignments, unused_mut, unused_parens, dead_code)]
+pub fn sub_b6ad00() -> i8 {
+    use self::env_var_os_182f320 as sub_182f320;
+    use self::hitch_c_free as free;
+    use self::hitch_strcpy as strcpy;
+    use self::sse_andnot_si128 as _mm_andnot_si128;
+    use self::sse_cmpeq_epi8 as _mm_cmpeq_epi8;
+    use self::sse_load_si128 as _mm_load_si128;
+    use self::sse_loadl_epi64 as _mm_loadl_epi64;
+    use self::sse_movemask_epi8 as _mm_movemask_epi8;
+    use self::sse_or_si128 as _mm_or_si128;
+    use self::sse_packs_epi16 as _mm_packs_epi16;
+    use self::sse_unpacklo_epi8 as _mm_unpacklo_epi8;
+    use std::sync::atomic::Ordering;
+
+    let cached = HITCH_ENABLED_CACHE.load(Ordering::Relaxed);
+    if cached == 1 {
+        return 0;
+    }
+    if cached == 2 {
+        return 1;
+    }
+
+    unsafe {
+        let mut v10 = [0u8; 392];
+        let mut env_res = [0i64; 3]; // [v7 (cap/tag), ptr, v9 (len)]
+        strcpy(v10.as_mut_ptr(), "KR_HITCH");
+        let v1 = _mm_loadl_epi64(v10.as_ptr().add(1));
+        let v2 = _mm_cmpeq_epi8([0u8; 16], _mm_unpacklo_epi8(v1, v1));
+        let si128 = _mm_load_si128(&XMMWORD_1FA43E0);
+        let v4 = _mm_or_si128(_mm_andnot_si128(v2, si128), _mm_andnot_si128(si128, v2));
+        let v5: *mut u8;
+        let mut goto_err = false;
+        if (_mm_movemask_epi8(_mm_packs_epi16(v4, v4)) as u8) != 0xFF {
+            v5 = core::ptr::null_mut();
+            goto_err = true;
+        } else {
+            sub_182f320(&mut env_res, v10.as_ptr());
+            v5 = env_res[1] as *mut u8;
+            if env_res[0] == -2 {
+                goto_err = true;
+            }
+        }
+
+        if goto_err {
+            let tag = (v5 as usize as u8) & 3;
+            if tag.wrapping_sub(2) >= 2 && tag != 0 && !v5.is_null() {
+                let drop_fn: unsafe extern "C" fn(*mut u8) =
+                    core::mem::transmute((v5.add(23) as *const usize).read_unaligned());
+                drop_fn(v5.sub(1));
+            }
+            HITCH_ENABLED_CACHE.store(1, Ordering::Relaxed);
+            return 0;
+        }
+
+        let v7 = env_res[0];
+        if v7 != -1 {
+            let v6 = env_res[2];
+            if v7 != 0 {
+                free(env_res[1] as *mut u8);
+            }
+            if v6 != 0 {
+                HITCH_ENABLED_CACHE.store(2, Ordering::Relaxed);
+                return 1;
+            }
+        }
+        HITCH_ENABLED_CACHE.store(1, Ordering::Relaxed);
+        0
+    }
+}
+
+#[cfg(test)]
+mod lifted_hitch_tests {
+    use super::{
+        sub_b6ad00, sub_b6adf0, DWORD_3283DA8, DWORD_3283EF8, HITCH_ENABLED_CACHE, HITCH_MAIN_TID,
+        QWORD_3283EE8,
+    };
+    use std::sync::atomic::Ordering;
+
+    #[test]
+    fn test_b6ad00_respects_cache_and_env() {
+        HITCH_ENABLED_CACHE.store(1, Ordering::Relaxed);
+        assert_eq!(sub_b6ad00(), 0);
+        HITCH_ENABLED_CACHE.store(2, Ordering::Relaxed);
+        assert_eq!(sub_b6ad00(), 1);
+
+        HITCH_ENABLED_CACHE.store(0, Ordering::Relaxed);
+        let prev = std::env::var_os("KR_HITCH");
+        std::env::remove_var("KR_HITCH");
+        assert_eq!(sub_b6ad00(), 0);
+        assert_eq!(HITCH_ENABLED_CACHE.load(Ordering::Relaxed), 1);
+
+        HITCH_ENABLED_CACHE.store(0, Ordering::Relaxed);
+        std::env::set_var("KR_HITCH", "1");
+        assert_eq!(sub_b6ad00(), 1);
+        assert_eq!(HITCH_ENABLED_CACHE.load(Ordering::Relaxed), 2);
+
+        match prev {
+            Some(v) => std::env::set_var("KR_HITCH", v),
+            None => std::env::remove_var("KR_HITCH"),
+        }
+        HITCH_ENABLED_CACHE.store(0, Ordering::Relaxed);
+    }
+
+    #[test]
+    fn test_b6adf0_records_main_tid_and_probes_cputime() {
+        // Disabled fast path.
+        HITCH_ENABLED_CACHE.store(1, Ordering::Relaxed);
+        sub_b6adf0();
+
+        // Enabled path: initializes TLS thread Arc, main tid OnceLock, and calls clock_gettime(3).
+        HITCH_ENABLED_CACHE.store(2, Ordering::Relaxed);
+        DWORD_3283DA8.store(1, Ordering::Release);
+        DWORD_3283EF8.store(1, Ordering::Release);
+        QWORD_3283EE8.store(1, Ordering::Release);
+        sub_b6adf0();
+        assert_eq!(DWORD_3283DA8.load(Ordering::Acquire), 0);
+        assert_eq!(DWORD_3283EF8.load(Ordering::Acquire), 0);
+        assert!(HITCH_MAIN_TID.load(Ordering::Acquire) > 0);
+        // Second call hits the fast TLS refcount increment/decrement path.
+        sub_b6adf0();
+        HITCH_ENABLED_CACHE.store(0, Ordering::Relaxed);
+    }
 }

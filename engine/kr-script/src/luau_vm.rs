@@ -16554,48 +16554,26 @@ pub fn sub_e98f50(mut a1: i64, mut a2: u64, mut a3: u64, mut a4: u64, mut a5: i6
 }
 
 // evidence=ida-playable | addr=0xe8b030 | size=87B | source=crates/kr-script/src/luau_vm.rs:?
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code, unreachable_patterns)]
+#[allow(unused_variables, unused_assignments, unused_mut, unused_parens, dead_code)]
 pub fn sub_e8b030(mut a1: i64) {
-    let mut v2: i64 = 0_i64;
-    let mut v3: i64 = 0_i64;
-    let mut v4: i64 = 0_i64;
-    #[allow(non_snake_case)] let free = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let sub_e8b330 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    let mut _pc: usize = 0;
-    let mut _steps: u32 = 0;
-    'cfg: loop {
-        _steps = _steps.wrapping_add(1);
-        if _steps > 100_000 { break 'cfg; }
-        match _pc {
-            0 => {
-                v2 = (a1.wrapping_add(1_i64));
-                v3 = (a1.wrapping_add(2_i64));
-                _pc = if (v3 != 0_i64) { 1 } else { 4 };
+    use crate::luau_vm::luau_libc_free as free;
+    unsafe {
+        let a1_ptr = a1 as *const u64;
+        let v2 = *a1_ptr.add(1) as *mut core::ffi::c_void;
+        let mut v3 = *a1_ptr.add(2) as i64;
+        if v3 != 0 {
+            let mut v4 = *a1_ptr.add(1) as i64;
+            loop {
+                sub_e8b330(v4);
+                v4 = v4.wrapping_add(32);
+                v3 -= 1;
+                if v3 == 0 {
+                    break;
+                }
             }
-            1 => {
-                v4 = (a1.wrapping_add(1_i64));
-                _pc = 2;
-            }
-            2 => {
-                let _ = sub_e8b330(&[v4]);
-                v4 = (v4 as i64).wrapping_add(32_i64);
-                v3 = (v3 as i64).wrapping_sub(1_i64) as i64;
-                _pc = if (v3 != 0_i64) { 2 } else { 3 };
-            }
-            3 => {
-                _pc = 4;
-            }
-            4 => {
-                _pc = if (a1 != 0_i64) { 5 } else { 6 };
-            }
-            5 => {
-                let _ = free(&[v2]);
-                _pc = 6;
-            }
-            6 => {
-                break 'cfg;
-            }
-            _ => break 'cfg,
+        }
+        if *a1_ptr != 0 {
+            free(v2);
         }
     }
 }
@@ -16811,111 +16789,56 @@ pub fn sub_e8b090(mut a1: i64, mut a2: i64, mut a3: u32, mut a4: u32, mut a5: i6
 }
 
 // evidence=ida-playable | addr=0xe8b330 | size=190B | source=crates/kr-script/src/luau_vm.rs:?
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code, unreachable_patterns)]
+#[allow(unused_variables, unused_assignments, unused_mut, unused_parens, dead_code)]
 pub fn sub_e8b330(mut a1: i64) {
-    let mut v1: u32 = 0_u32;
-    let mut v2: i64 = 0_i64;
-    let mut v3: i64 = 0_i64;
-    let mut v4: i64 = 0_i64;
-    let mut v5: i64 = 0_i64;
-    let mut v6: i64 = 0_i64;
-    let mut v7: i64 = 0_i64;
-    #[allow(non_snake_case)] let free = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let sub_e8b330 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    let mut _pc: usize = 0;
-    let mut _steps: u32 = 0;
-    'cfg: loop {
-        _steps = _steps.wrapping_add(1);
-        if _steps > 100_000 { break 'cfg; }
-        match _pc {
-            0 => {
-                v1 = (a1 as u32);
-                _pc = if ((v1 as i64) >= 3_i64) { 1 } else { 22 };
+    use crate::luau_vm::luau_libc_free as free;
+    unsafe {
+        let a1_ptr = a1 as *const *mut core::ffi::c_void;
+        let v1 = *(a1_ptr as *const u8) as u32;
+        if v1 >= 3 {
+            if v1 == 3 {
+                if !(*a1_ptr.add(1)).is_null() {
+                    free(*a1_ptr.add(2));
+                }
+            } else {
+                let v2: *mut u8;
+                let v3 = a1_ptr;
+                if v1 == 4 {
+                    v2 = *a1_ptr.add(2) as *mut u8;
+                    let mut v4 = *a1_ptr.add(3) as usize;
+                    if v4 != 0 {
+                        let mut v5 = *a1_ptr.add(2) as *mut u8;
+                        loop {
+                            sub_e8b330(v5 as i64);
+                            v5 = v5.add(32);
+                            v4 -= 1;
+                            if v4 == 0 {
+                                break;
+                            }
+                        }
+                    }
+                } else {
+                    v2 = *a1_ptr.add(2) as *mut u8;
+                    let mut v6 = *a1_ptr.add(3) as usize;
+                    if v6 != 0 {
+                        let mut v7 = v2.add(24) as *mut *mut core::ffi::c_void;
+                        loop {
+                            if !(*v7.sub(3)).is_null() {
+                                free(*v7.sub(2));
+                            }
+                            sub_e8b330(v7 as i64);
+                            v7 = v7.add(7);
+                            v6 -= 1;
+                            if v6 == 0 {
+                                break;
+                            }
+                        }
+                    }
+                }
+                if !(*v3.add(1)).is_null() {
+                    free(v2 as *mut core::ffi::c_void);
+                }
             }
-            1 => {
-                _pc = if ((v1 as i64) == 3_i64) { 2 } else { 5 };
-            }
-            2 => {
-                _pc = if ((a1.wrapping_add(1_i64)) != 0_i64) { 3 } else { 4 };
-            }
-            3 => {
-                let _ = free(&[(a1.wrapping_add(2_i64))]);
-                _pc = 4;
-            }
-            4 => {
-                _pc = 21;
-            }
-            5 => {
-                _pc = if ((v1 as i64) == 4_i64) { 6 } else { 11 };
-            }
-            6 => {
-                v2 = (a1.wrapping_add(2_i64));
-                v3 = a1;
-                v4 = (a1.wrapping_add(3_i64));
-                _pc = if (v4 != 0_i64) { 7 } else { 10 };
-            }
-            7 => {
-                v5 = (a1.wrapping_add(2_i64));
-                _pc = 8;
-            }
-            8 => {
-                let _ = sub_e8b330(&[v5]);
-                v5 = (v5 as i64).wrapping_add(32_i64);
-                v4 = (v4 as i64).wrapping_sub(1_i64) as i64;
-                _pc = if (v4 != 0_i64) { 8 } else { 9 };
-            }
-            9 => {
-                _pc = 10;
-            }
-            10 => {
-                _pc = 18;
-            }
-            11 => {
-                v2 = (a1.wrapping_add(2_i64));
-                v3 = a1;
-                v6 = (a1.wrapping_add(3_i64));
-                _pc = if (v6 != 0_i64) { 12 } else { 17 };
-            }
-            12 => {
-                v7 = (v2.wrapping_add(24_i64));
-                _pc = 13;
-            }
-            13 => {
-                _pc = if ((v7.wrapping_sub(3_i64)) != 0_i64) { 14 } else { 15 };
-            }
-            14 => {
-                let _ = free(&[(v7.wrapping_sub(2_i64))]);
-                _pc = 15;
-            }
-            15 => {
-                let _ = sub_e8b330(&[v7]);
-                v7 = (v7 as i64).wrapping_add(7_i64);
-                v6 = (v6 as i64).wrapping_sub(1_i64) as i64;
-                _pc = if (v6 != 0_i64) { 13 } else { 16 };
-            }
-            16 => {
-                _pc = 17;
-            }
-            17 => {
-                _pc = 18;
-            }
-            18 => {
-                _pc = if ((v3.wrapping_add(1_i64)) != 0_i64) { 19 } else { 20 };
-            }
-            19 => {
-                let _ = free(&[v2]);
-                _pc = 20;
-            }
-            20 => {
-                _pc = 21;
-            }
-            21 => {
-                _pc = 22;
-            }
-            22 => {
-                break 'cfg;
-            }
-            _ => break 'cfg,
         }
     }
 }
@@ -17453,83 +17376,45 @@ pub fn sub_e8b990(mut a1: i64, mut a2: i64, mut a3: i64) -> i64 {
 }
 
 // evidence=ida-playable | addr=0xe8bcc0 | size=164B | source=crates/kr-script/src/luau_vm.rs:?
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code, unreachable_patterns)]
+#[allow(unused_variables, unused_assignments, unused_mut, unused_parens, dead_code)]
 pub fn sub_e8bcc0(mut a1: i64) {
-    let mut v2: i64 = 0_i64;
-    let mut v3: i64 = 0_i64;
-    let mut v4: i64 = 0_i64;
-    let mut v5: i64 = 0_i64;
-    let mut v6: i64 = 0_i64;
-    let mut v7: i64 = 0_i64;
-    #[allow(non_snake_case)] let free = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let sub_e8b330 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    let mut _pc: usize = 0;
-    let mut _steps: u32 = 0;
-    'cfg: loop {
-        _steps = _steps.wrapping_add(1);
-        if _steps > 100_000 { break 'cfg; }
-        match _pc {
-            0 => {
-                v2 = (a1.wrapping_add(1_i64));
-                v3 = (a1.wrapping_add(2_i64));
-                _pc = if (v3 != 0_i64) { 1 } else { 4 };
+    use crate::luau_vm::luau_libc_free as free;
+    unsafe {
+        let a1_ptr = a1 as *const u64;
+        let v2 = *a1_ptr.add(1) as *mut *mut core::ffi::c_void;
+        let mut v3 = *a1_ptr.add(2) as i64;
+        if v3 != 0 {
+            let mut v4 = v2.add(1);
+            loop {
+                sub_e8b330(v4 as i64);
+                v4 = v4.add(5);
+                v3 -= 1;
+                if v3 == 0 {
+                    break;
+                }
             }
-            1 => {
-                v4 = (v2.wrapping_add(1_i64));
-                _pc = 2;
+        }
+        if *a1_ptr != 0 {
+            free(v2 as *mut core::ffi::c_void);
+        }
+        let v5 = *a1_ptr.add(4) as *mut *mut core::ffi::c_void;
+        let mut v6 = *a1_ptr.add(5) as i64;
+        if v6 != 0 {
+            let mut v7 = v5.add(3);
+            loop {
+                if !(*v7.sub(3)).is_null() {
+                    free(*v7.sub(2));
+                }
+                sub_e8b330(v7 as i64);
+                v7 = v7.add(7);
+                v6 -= 1;
+                if v6 == 0 {
+                    break;
+                }
             }
-            2 => {
-                let _ = sub_e8b330(&[v4]);
-                v4 = (v4 as i64).wrapping_add(5_i64);
-                v3 = (v3 as i64).wrapping_sub(1_i64) as i64;
-                _pc = if (v3 != 0_i64) { 2 } else { 3 };
-            }
-            3 => {
-                _pc = 4;
-            }
-            4 => {
-                _pc = if (a1 != 0_i64) { 5 } else { 6 };
-            }
-            5 => {
-                let _ = free(&[v2]);
-                _pc = 6;
-            }
-            6 => {
-                v5 = (a1.wrapping_add(4_i64));
-                v6 = (a1.wrapping_add(5_i64));
-                _pc = if (v6 != 0_i64) { 7 } else { 12 };
-            }
-            7 => {
-                v7 = (v5.wrapping_add(3_i64));
-                _pc = 8;
-            }
-            8 => {
-                _pc = if ((v7.wrapping_sub(3_i64)) != 0_i64) { 9 } else { 10 };
-            }
-            9 => {
-                let _ = free(&[(v7.wrapping_sub(2_i64))]);
-                _pc = 10;
-            }
-            10 => {
-                let _ = sub_e8b330(&[v7]);
-                v7 = (v7 as i64).wrapping_add(7_i64);
-                v6 = (v6 as i64).wrapping_sub(1_i64) as i64;
-                _pc = if (v6 != 0_i64) { 8 } else { 11 };
-            }
-            11 => {
-                _pc = 12;
-            }
-            12 => {
-                _pc = if ((a1.wrapping_add(3_i64)) != 0_i64) { 13 } else { 14 };
-            }
-            13 => {
-                let _ = free(&[v5]);
-                _pc = 14;
-            }
-            14 => {
-                break 'cfg;
-            }
-            _ => break 'cfg,
+        }
+        if *a1_ptr.add(3) != 0 {
+            free(v5 as *mut core::ffi::c_void);
         }
     }
 }
@@ -18730,4 +18615,106 @@ pub fn sub_e90290(mut a1: i64) -> i64 {
         }
     }
     0_i64
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+unsafe fn luau_libc_free(ptr: *mut core::ffi::c_void) {
+    extern "C" {
+        fn free(ptr: *mut core::ffi::c_void);
+    }
+    free(ptr);
+}
+
+#[cfg(target_arch = "wasm32")]
+unsafe fn luau_libc_free(_ptr: *mut core::ffi::c_void) {}
+
+#[cfg(test)]
+mod lifted_luau_vm_tests {
+    use super::{sub_e8b030, sub_e8b330, sub_e8bcc0};
+
+    extern "C" {
+        fn calloc(nmemb: usize, size: usize) -> *mut core::ffi::c_void;
+    }
+
+    #[test]
+    fn test_e8b330_drops_string_array_and_object_values() {
+        unsafe {
+            // Tag 3 (String): cap=16, ptr=malloc'd buf
+            let sbuf = calloc(1, 16);
+            let mut sval = [3usize, 16, sbuf as usize, 5];
+            sub_e8b330(sval.as_mut_ptr() as i64);
+
+            // Tag 4 (Array) containing 1 string element (32 bytes)
+            let arr_elems = calloc(1, 32) as *mut usize;
+            let elem_str = calloc(1, 8);
+            *arr_elems = 3;
+            *arr_elems.add(1) = 8;
+            *arr_elems.add(2) = elem_str as usize;
+            *arr_elems.add(3) = 3;
+            let mut aval = [4usize, 1, arr_elems as usize, 1];
+            sub_e8b330(aval.as_mut_ptr() as i64);
+
+            // Tag 5 (Object) containing 1 (String, Value) entry (56 bytes = 7 usizes)
+            let obj_entries = calloc(1, 56) as *mut usize;
+            let key_buf = calloc(1, 8);
+            let val_str = calloc(1, 8);
+            *obj_entries = 8; // key cap
+            *obj_entries.add(1) = key_buf as usize; // key ptr
+            *obj_entries.add(2) = 3; // key len
+            *obj_entries.add(3) = 3; // val tag = String
+            *obj_entries.add(4) = 8; // val cap
+            *obj_entries.add(5) = val_str as usize; // val ptr
+            *obj_entries.add(6) = 3; // val len
+            let mut oval = [5usize, 1, obj_entries as usize, 1];
+            sub_e8b330(oval.as_mut_ptr() as i64);
+
+            // Tag 0 (Nil): no-op
+            let mut nval = [0usize, 1, 0x1000, 0];
+            sub_e8b330(nval.as_mut_ptr() as i64);
+        }
+    }
+
+    #[test]
+    fn test_e8b030_drops_value_vec() {
+        unsafe {
+            let elems = calloc(2, 32) as *mut usize;
+            let s0 = calloc(1, 8);
+            *elems = 3;
+            *elems.add(1) = 8;
+            *elems.add(2) = s0 as usize;
+            *elems.add(3) = 2;
+            *elems.add(4) = 0; // Nil
+            let mut vec_hdr = [2usize, elems as usize, 2];
+            sub_e8b030(vec_hdr.as_mut_ptr() as i64);
+        }
+    }
+
+    #[test]
+    fn test_e8bcc0_drops_dual_vecs() {
+        unsafe {
+            // First vec: 1 element of 40 bytes (5 usizes: [hdr, val(32B)])
+            let v1 = calloc(1, 40) as *mut usize;
+            let s1 = calloc(1, 8);
+            *v1 = 123;
+            *v1.add(1) = 3; // String tag
+            *v1.add(2) = 8;
+            *v1.add(3) = s1 as usize;
+            *v1.add(4) = 1;
+
+            // Second vec: 1 entry of 56 bytes (7 usizes: [key_cap, key_ptr, key_len, val(32B)])
+            let v2 = calloc(1, 56) as *mut usize;
+            let k2 = calloc(1, 8);
+            let s2 = calloc(1, 8);
+            *v2 = 8;
+            *v2.add(1) = k2 as usize;
+            *v2.add(2) = 2;
+            *v2.add(3) = 3;
+            *v2.add(4) = 8;
+            *v2.add(5) = s2 as usize;
+            *v2.add(6) = 2;
+
+            let mut pair = [1usize, v1 as usize, 1, 1, v2 as usize, 1];
+            sub_e8bcc0(pair.as_mut_ptr() as i64);
+        }
+    }
 }

@@ -340,9 +340,9 @@ impl std::error::Error for MapError {
     }
 }
 
-/// Official Krunker map catalog (`mapIndex 0..46`) from `KrunkNative/shared/src/map_catalog.c:55-150`.
+/// Official Krunker map catalog (`mapIndex 0..=50`) matching shipped `data/maps.json`.
 /// Tuple: `(map_index, slug, file_stem)`.
-const OFFICIAL_MAPS: &[(u32, &str, &str)] = &[
+pub const OFFICIAL_MAPS: &[(u32, &str, &str)] = &[
     (0, "burg", "00_burg"),
     (1, "littletown", "01_littletown"),
     (2, "sandstorm", "02_sandstorm"),
@@ -390,6 +390,10 @@ const OFFICIAL_MAPS: &[(u32, &str, &str)] = &[
     (44, "piazza", "44_piazza"),
     (45, "barnyard", "45_barnyard"),
     (46, "candy_heist", "46_candy_heist"),
+    (47, "forever_cold", "47_forever_cold"),
+    (48, "mini_industry_tutorial", "48_mini_industry_tutorial"),
+    (49, "luau_lab", "49_luau_lab"),
+    (50, "kart_cup", "50_kart_cup"),
 ];
 
 const REAL_MAPS: &[&str] = &[
@@ -409,7 +413,7 @@ pub fn available_maps() -> &'static [&'static str] {
     REAL_MAPS
 }
 
-/// Resolve an official map slug, `map_catalog.c` key alias, display name, or numeric index to its `mapIndex` (`0..=46`).
+/// Resolve an official map slug, `map_catalog.c` key alias, display name, or numeric index to its `mapIndex` (`0..=50`).
 pub fn official_map_index(name: &str) -> Option<u32> {
     let key = name.trim().to_ascii_lowercase().replace(' ', "_");
     if let Ok(idx) = key.parse::<u32>() {
@@ -491,7 +495,7 @@ fn map_json_path(name: &str) -> Option<PathBuf> {
     None
 }
 
-/// Load an official Krunker map by numeric `mapIndex` (`0..=46`).
+/// Load an official Krunker map by numeric `mapIndex` (`0..=50`).
 pub fn try_load_map_by_index(index: u32) -> Result<ArenaMap, MapError> {
     let stem = official_map_stem(index).ok_or_else(|| {
         MapError::UnknownMap(format!("official map index {index} out of range"))
@@ -1369,5 +1373,29 @@ mod tests {
         assert_eq!(sand.ramps[0].high_dir, Vec3::X);
         assert!(sand.ramps[0].collidable);
         assert_eq!(sand.spawns[0].pos, Vec3::new(0.0, 13.0, -3.0));
+    }
+
+    #[test]
+    fn test_official_maps_51_map_coverage() {
+        assert_eq!(OFFICIAL_MAPS.len(), 51);
+        for idx in 0..=50u32 {
+            assert_eq!(
+                OFFICIAL_MAPS[idx as usize].0, idx,
+                "map index mismatch at slot {idx}"
+            );
+            let slug = official_map_name(idx).expect("official map name present");
+            let stem = official_map_stem(idx).expect("official map stem present");
+            assert!(
+                stem.starts_with(&format!("{idx:02}_")),
+                "expected stem '{stem}' to start with '{idx:02}_'"
+            );
+            assert_eq!(official_map_index(slug), Some(idx));
+            assert_eq!(official_map_index(&idx.to_string()), Some(idx));
+        }
+        assert_eq!(official_map_index("Forever Cold"), Some(47));
+        assert_eq!(official_map_index("Mini Industry Tutorial"), Some(48));
+        assert_eq!(official_map_index("Luau Lab"), Some(49));
+        assert_eq!(official_map_index("Kart Cup"), Some(50));
+        assert_eq!(official_map_name(51), None);
     }
 }

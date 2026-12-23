@@ -3451,47 +3451,53 @@ pub fn sub_cf5154(a1: i64, a2: i64) -> i64 {
     0_i64
 }
 
-// evidence=retdec-exact | addr=0xd6ab9a | size=45B | source=crates/kr-screens/src/shared/promise.rs:97
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens)]
+#[cold]
+#[inline(never)]
+fn panic_borrow_172700(_loc: usize) -> ! {
+    panic!("already mutably borrowed: BorrowError");
+}
+
+// evidence=ida-playable | addr=0xd6ab9a | size=45B | source=crates/kr-screens/src/shared/promise.rs:97
+#[allow(unused_variables, unused_assignments, unused_mut, unused_parens, dead_code)]
 pub fn sub_d6ab9a(a1: i64) -> i64 {
-    let mut result: i64 = 0_i64;
-    let mut v1: i128 = 0_i128;
-    let mut v10: i64 = 0_i64;
-    let mut v11: i64 = 0_i64;
-    let mut v2: i128 = 0_i128;
-    let mut v3: i64 = 0_i64;
-    let mut v4: i64 = 0_i64;
-    let mut v5: i64 = 0_i64;
-    let mut v6: i64 = 0_i64;
-    let mut v7: i64 = 0_i64;
-    let mut v8: i64 = 0_i64;
-    let mut v9: i64 = 0_i64;
-    v2 = ((v1 as i64) as i128);
-    v4 = v3;
-    if (0_i64 < 9223372036854775807_i64) {
-        v5 = 0_i64;
-        result = (v5 | 2_i64);
-        if (0_i64 == -9223372036854775807_i64) {
-            result = 0_i64;
+    use self::panic_borrow_172700 as sub_172700;
+    unsafe {
+        let base = a1 as *const u8;
+        if (base.add(16) as *const u64).read_unaligned() >= 0x7FFF_FFFF_FFFF_FFFF_u64 {
+            sub_172700(0);
         }
-        return result;
+        let result: i8 = 2;
+        if (base.add(24) as *const i64).read_unaligned() == -0x7FFF_FFFF_FFFF_FFFF_i64 {
+            return *(base.add(32) as *const i8) as i64;
+        }
+        result as i64
     }
-    // function_172700((char (**)[42])&g436);
-    // __asm_cvttsd2si(v2);
-    // __asm_ucomisd_96(v2, 0x43dfffffffffffff);
-    // __asm_ucomisd(v2, v2);
-    v7 = 0_i64;
-    v6 = 0_i64;
-    v8 = v7;
-    // function_cd549c(&v9, &g54, (int128_t *)&v8, v7);
-    v10 = (v4.wrapping_sub(2_i64));
-    v11 = 0_i64;
-    if (v11 == 0_i64) {
-        return 0_i64;
+}
+
+#[cfg(test)]
+mod lifted_promise_tests {
+    use super::sub_d6ab9a;
+
+    #[test]
+    fn test_d6ab9a_pending_returns_two_and_settled_returns_byte() {
+        let mut buf = [0u8; 40];
+        // Pending (tag != 0x8000000000000001)
+        assert_eq!(sub_d6ab9a(buf.as_ptr() as i64), 2);
+        // Settled (tag == 0x8000000000000001_u64 as i64)
+        let settled_tag: u64 = 0x8000_0000_0000_0001;
+        buf[24..32].copy_from_slice(&settled_tag.to_le_bytes());
+        buf[32] = 1;
+        assert_eq!(sub_d6ab9a(buf.as_ptr() as i64), 1);
     }
-    // function_cd54fd((int64_t *)&g436, v11, v4, v2);
-    return 0_i64;
-    0_i64
+
+    #[test]
+    #[should_panic(expected = "already mutably borrowed")]
+    fn test_d6ab9a_panics_when_mutably_borrowed() {
+        let mut buf = [0u8; 40];
+        let mut_borrowed: u64 = u64::MAX;
+        buf[16..24].copy_from_slice(&mut_borrowed.to_le_bytes());
+        let _ = sub_d6ab9a(buf.as_ptr() as i64);
+    }
 }
 
 // evidence=retdec-exact | addr=0xd78146 | size=81B | source=crates/kr-screens/src/shared/promise.rs:97

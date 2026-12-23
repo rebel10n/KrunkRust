@@ -4,90 +4,111 @@
 
 // --- GENERATED STUBS (from _meta/FUNCTION-MANIFEST.json) ---
 
+#[inline(never)]
+fn panic_slice_bounds_172550(start: u64, end: u64, len: u64, _loc: usize) -> ! {
+    panic!(
+        "slice index {}..{} out of range for slice of length {}",
+        start, end, len
+    );
+}
+
+#[inline(always)]
+fn rol2_u16(val: u16, shift: u32) -> u16 {
+    val.rotate_left(shift)
+}
+
+#[inline(always)]
+fn byteswap_u32(val: u32) -> u32 {
+    val.swap_bytes()
+}
+
 // evidence=ida-playable | addr=0xb781b0 | size=87B | source=crates/kr-protocol/src/read.rs:79
 // attributed_module=kr_protocol::read | attr_crate=kr-protocol | attr_source=crates/kr-protocol/src/read.rs:79 | confidence=high
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
+#[allow(unused_variables, unused_assignments, unused_mut, unused_parens, dead_code)]
 pub fn sub_b781b0(mut a1: i64, mut a2: u64) -> i64 {
-    let mut result: i64 = 0_i64;
-    let mut v2: u64 = 0_u64;
-    let mut v3: i64 = 0_i64;
-    let mut v5: u64 = 0_u64;
-    #[allow(non_snake_case)] let sub_172550 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    v2 = ((a1.wrapping_add(8_i64)) as u64);
-    // field: DemoFrame::payload_len (usize @ +24)
-    if (((a1.wrapping_add(24_i64)) != 0_i64) || ({ let _ = ({ v3 = (a1.wrapping_add(16_i64)); (v3 as i64) }); (((v2 as i64).wrapping_sub(v3)) < (a2 as i64)) })) {
-        // field: DemoFrame::payload_len (usize @ +24)
-        let _ = ((a1.wrapping_add(24_i64)), 1_i64);
-        // field: DemoFrame::payload_ptr (*const u8 @ +16)
-        let _ = ((a1.wrapping_add(16_i64)), (v2 as i64));
-        return 1_i64;
-    } else {
-        v5 = (((a2 as i64).wrapping_add(v3)) as u64);
-        if (((if ((a2 as i64) as u64).overflowing_add(v3 as u64).1 { 1_i64 } else { 0_i64 }) != 0_i64) || ((v5 as i64) > (v2 as i64))) {
-            let _ = sub_172550(&[0_i64, (0_i64.wrapping_add(v3)), 0_i64, 0_i64]);
+    use self::panic_slice_bounds_172550 as sub_172550;
+    unsafe {
+        let base = a1 as *mut u8;
+        let v2: u64 = (base.add(8) as *const u64).read_unaligned();
+        let mut v3: u64 = 0;
+        if *base.add(24) != 0 || {
+            v3 = (base.add(16) as *const u64).read_unaligned();
+            v2.wrapping_sub(v3) < a2
+        } {
+            *base.add(24) = 1;
+            (base.add(16) as *mut u64).write_unaligned(v2);
+            return 1;
+        } else {
+            let (v5, overflow) = a2.overflowing_add(v3);
+            if overflow || v5 > v2 {
+                sub_172550(v3, a2.wrapping_add(v3), v2, 0);
+            }
+            let data_ptr: u64 = (base as *const u64).read_unaligned();
+            let result: i64 = data_ptr.wrapping_add(v3) as i64;
+            (base.add(16) as *mut u64).write_unaligned(v5);
+            result
         }
-        result = (a1.wrapping_add(v3));
-        // field: DemoFrame::payload_ptr (*const u8 @ +16)
-        let _ = ((a1.wrapping_add(16_i64)), (v5 as i64));
     }
-    return result;
-    0_i64
 }
 
 // evidence=ida-playable | addr=0xb78210 | size=84B | source=crates/kr-protocol/src/read.rs:79
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
+#[allow(unused_variables, unused_assignments, unused_mut, unused_parens, dead_code)]
 pub fn sub_b78210(mut a1: i64) -> i16 {
-    let mut v1: u64 = 0_u64;
-    let mut v2: u64 = 0_u64;
-    let mut v4: u64 = 0_u64;
-    let mut v5: i64 = 0_i64;
-    #[allow(non_snake_case)] let __ROL2__ = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let sub_172550 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    v1 = ((a1.wrapping_add(1_i64)) as u64);
-    // field: DemoFrame::payload_len (usize @ +24)
-    if (((a1.wrapping_add(24_i64)) != 0_i64) || ({ let _ = ({ v2 = ((a1.wrapping_add(2_i64)) as u64); (v2 as i64) }); (((v1 as i64).wrapping_sub((v2 as i64))) <= 1_i64) })) {
-        // field: DemoFrame::payload_len (usize @ +24)
-        let _ = ((a1.wrapping_add(24_i64)), 1_i64);
-        let _ = ((a1.wrapping_add(2_i64)), (v1 as i64));
-        return (0_i64 as i16);
-    } else {
-        v4 = (((v2 as i64).wrapping_add(2_i64)) as u64);
-        if (((v2 as i64) > -3_i64) || ((v4 as i64) > (v1 as i64))) {
-            let _ = sub_172550(&[0_i64, 0_i64, 0_i64, 0_i64]);
+    use self::panic_slice_bounds_172550 as sub_172550;
+    use self::rol2_u16 as __ROL2__;
+    unsafe {
+        let words = a1 as *mut u64;
+        let bytes = a1 as *mut u8;
+        let v1: u64 = words.add(1).read_unaligned();
+        let mut v2: u64 = 0;
+        if *bytes.add(24) != 0 || {
+            v2 = words.add(2).read_unaligned();
+            v1.wrapping_sub(v2) <= 1
+        } {
+            *bytes.add(24) = 1;
+            words.add(2).write_unaligned(v1);
+            return 0;
+        } else {
+            let v4: u64 = v2.wrapping_add(2);
+            if v2 > 0xFFFF_FFFF_FFFF_FFFD_u64 || v4 > v1 {
+                sub_172550(v2, v4, v1, 0);
+            }
+            let v5: u64 = words.read_unaligned();
+            words.add(2).write_unaligned(v4);
+            let raw: u16 = ((v5 as *const u8).add(v2 as usize) as *const u16).read_unaligned();
+            __ROL2__(raw, 8) as i16
         }
-        v5 = a1;
-        let _ = ((a1.wrapping_add(2_i64)), (v4 as i64));
-        return (__ROL2__(&[(v5.wrapping_add((v2 as i64))), 8_i64]) as i16);
     }
-    0_i16
 }
 
 // evidence=ida-playable | addr=0xb78270 | size=81B | source=crates/kr-protocol/src/read.rs:79
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
+#[allow(unused_variables, unused_assignments, unused_mut, unused_parens, dead_code)]
 pub fn sub_b78270(mut a1: i64) -> i64 {
-    let mut v1: u64 = 0_u64;
-    let mut v2: u64 = 0_u64;
-    let mut v4: u64 = 0_u64;
-    let mut v5: i64 = 0_i64;
-    #[allow(non_snake_case)] let _byteswap_ulong = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let sub_172550 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    v1 = ((a1.wrapping_add(1_i64)) as u64);
-    // field: DemoFrame::payload_len (usize @ +24)
-    if (((a1.wrapping_add(24_i64)) != 0_i64) || ({ let _ = ({ v2 = ((a1.wrapping_add(2_i64)) as u64); (v2 as i64) }); (((v1 as i64).wrapping_sub((v2 as i64))) <= 3_i64) })) {
-        // field: DemoFrame::payload_len (usize @ +24)
-        let _ = ((a1.wrapping_add(24_i64)), 1_i64);
-        let _ = ((a1.wrapping_add(2_i64)), (v1 as i64));
-        return 0_i64;
-    } else {
-        v4 = (((v2 as i64).wrapping_add(4_i64)) as u64);
-        if (((v2 as i64) > -5_i64) || ((v4 as i64) > (v1 as i64))) {
-            let _ = sub_172550(&[0_i64, 0_i64, 0_i64, 0_i64]);
+    use self::byteswap_u32 as _byteswap_ulong;
+    use self::panic_slice_bounds_172550 as sub_172550;
+    unsafe {
+        let words = a1 as *mut u64;
+        let bytes = a1 as *mut u8;
+        let v1: u64 = words.add(1).read_unaligned();
+        let mut v2: u64 = 0;
+        if *bytes.add(24) != 0 || {
+            v2 = words.add(2).read_unaligned();
+            v1.wrapping_sub(v2) <= 3
+        } {
+            *bytes.add(24) = 1;
+            words.add(2).write_unaligned(v1);
+            return 0;
+        } else {
+            let v4: u64 = v2.wrapping_add(4);
+            if v2 > 0xFFFF_FFFF_FFFF_FFFB_u64 || v4 > v1 {
+                sub_172550(v2, v4, v1, 0);
+            }
+            let v5: u64 = words.read_unaligned();
+            words.add(2).write_unaligned(v4);
+            let raw: u32 = ((v5 as *const u8).add(v2 as usize) as *const u32).read_unaligned();
+            _byteswap_ulong(raw) as i64
         }
-        v5 = a1;
-        let _ = ((a1.wrapping_add(2_i64)), (v4 as i64));
-        return _byteswap_ulong(&[(v5.wrapping_add((v2 as i64)))]);
     }
-    0_i64
 }
 
 // split-locals | addr=0xb77720 | source=crates/kr-protocol/src/read.rs:121 | blocks=161 | chunks=5
@@ -1660,4 +1681,80 @@ pub fn sub_b77c00(mut a1: i64, mut a2: i64, mut a3: i64) -> i64 {
         }
     }
     l._ret
+}
+
+#[cfg(test)]
+mod lifted_read_tests {
+    use super::{sub_b781b0, sub_b78210, sub_b78270};
+
+    #[repr(C)]
+    struct RawReader {
+        ptr: *const u8,
+        len: usize,
+        pos: usize,
+        eof: u8,
+    }
+
+    #[test]
+    fn test_b781b0_reads_slice_and_handles_eof() {
+        let buf = [0x11u8, 0x22, 0x33, 0x44, 0x55];
+        let mut r = RawReader {
+            ptr: buf.as_ptr(),
+            len: buf.len(),
+            pos: 0,
+            eof: 0,
+        };
+        let p1 = sub_b781b0(&mut r as *mut RawReader as i64, 2);
+        assert_eq!(p1, buf.as_ptr() as i64);
+        assert_eq!(r.pos, 2);
+        assert_eq!(r.eof, 0);
+
+        let p2 = sub_b781b0(&mut r as *mut RawReader as i64, 3);
+        assert_eq!(p2, unsafe { buf.as_ptr().add(2) } as i64);
+        assert_eq!(r.pos, 5);
+        assert_eq!(r.eof, 0);
+
+        // Request past end sets eof=1, pos=len, returns 1
+        let p3 = sub_b781b0(&mut r as *mut RawReader as i64, 1);
+        assert_eq!(p3, 1);
+        assert_eq!(r.pos, 5);
+        assert_eq!(r.eof, 1);
+    }
+
+    #[test]
+    fn test_b78210_reads_u16_be_and_eof() {
+        let buf = [0x12u8, 0x34, 0xAB, 0xCD, 0xEF];
+        let mut r = RawReader {
+            ptr: buf.as_ptr(),
+            len: buf.len(),
+            pos: 0,
+            eof: 0,
+        };
+        assert_eq!(sub_b78210(&mut r as *mut RawReader as i64) as u16, 0x1234);
+        assert_eq!(r.pos, 2);
+        assert_eq!(sub_b78210(&mut r as *mut RawReader as i64) as u16, 0xABCD);
+        assert_eq!(r.pos, 4);
+        // Only 1 byte left -> eof=1, pos=len, returns 0
+        assert_eq!(sub_b78210(&mut r as *mut RawReader as i64), 0);
+        assert_eq!(r.pos, 5);
+        assert_eq!(r.eof, 1);
+    }
+
+    #[test]
+    fn test_b78270_reads_u32_be_and_eof() {
+        let buf = [0xDEu8, 0xAD, 0xBE, 0xEF, 0x01, 0x02];
+        let mut r = RawReader {
+            ptr: buf.as_ptr(),
+            len: buf.len(),
+            pos: 0,
+            eof: 0,
+        };
+        assert_eq!(sub_b78270(&mut r as *mut RawReader as i64), 0xDEAD_BEEF_i64);
+        assert_eq!(r.pos, 4);
+        assert_eq!(r.eof, 0);
+        // Only 2 bytes left -> eof=1, pos=len, returns 0
+        assert_eq!(sub_b78270(&mut r as *mut RawReader as i64), 0);
+        assert_eq!(r.pos, 6);
+        assert_eq!(r.eof, 1);
+    }
 }

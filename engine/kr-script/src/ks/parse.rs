@@ -4937,24 +4937,22 @@ pub fn sub_e5bdb0(mut a1: i64, mut a2: i64, mut a3: i64, mut a4: i64, mut a5: i6
 
 // evidence=ida-playable | addr=0xe5b6a0 | size=77B | source=crates/kr-script/src/ks/parse.rs:159
 // attributed_module=kr_script::ks::parse | attr_crate=kr-script | attr_source=crates/kr-script/src/ks/parse.rs:159 | confidence=high
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code, unreachable_patterns)]
+#[allow(unused_variables, unused_assignments, unused_mut, unused_parens, dead_code)]
 pub fn sub_e5b6a0(mut a1: i64, mut a2: i64) -> i8 {
-    let mut result: i8 = 0_i8;
-    let mut v2: u64 = 0_u64;
-    let mut v3: u64 = 0_u64;
-    #[allow(non_snake_case)] let sub_172658 = |_a: &[i64]| -> i64 { panic!("index out of bounds") };
-    #[allow(non_snake_case)] let sub_e34110 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    v2 = ((a2.wrapping_add(2_i64)) as u64);
-    v3 = ((a2.wrapping_add(3_i64)) as u64);
-    if ((v3 as i64) >= (v2 as i64)) {
-        let _ = sub_172658(&[(a2.wrapping_add(3_i64)), (a2.wrapping_add(2_i64)), 0_i64]);
+    use crate::ks::parse::parse_panic_bounds_check as sub_172658;
+    unsafe {
+        let a2_ptr = a2 as *mut u64;
+        let v2 = *a2_ptr.add(2);
+        let v3 = *a2_ptr.add(3);
+        if v3 >= v2 {
+            sub_172658(*a2_ptr.add(3) as usize, *a2_ptr.add(2) as usize, 0);
+        }
+        let result = sub_e34110(a1, (*a2_ptr.add(1)).wrapping_add(40 * v3) as i64);
+        if v3 < v2.wrapping_sub(1) {
+            *a2_ptr.add(3) = v3.wrapping_add(1);
+        }
+        result
     }
-    result = (sub_e34110(&[a1, ((a2.wrapping_add(1_i64)).wrapping_add((40_i64.wrapping_mul((v3 as i64)))))]) as i8);
-    if ((v3 as i64) < ((v2 as i64).wrapping_sub(1_i64))) {
-        let _ = ((a2.wrapping_add(3_i64)), ((v3 as i64).wrapping_add(1_i64)));
-    }
-    return ((result as i64) as i8);
-    0_i8
 }
 
 // split-locals | addr=0xe59f50 | source=crates/kr-script/src/ks/parse.rs:603 | blocks=281 | chunks=8
@@ -6790,218 +6788,96 @@ pub fn sub_e59f50(mut a1: i64, mut a2: i64) -> i64 {
 }
 
 // evidence=ida-playable | addr=0xe34110 | size=145B | source=crates/kr-script/src/ks/parse.rs:?
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code, unreachable_patterns)]
+#[allow(unused_variables, unused_assignments, unused_mut, unused_parens, dead_code)]
 pub fn sub_e34110(mut a1: i64, mut a2: i64) -> i8 {
-    let mut result: i8 = 0_i8;
-    #[allow(non_snake_case)] let sub_30da80 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    result = (a2 as i8);
-    match a2 {
-        0_i64 => { /* unrecovered variant at 0xe34110 */
+    use crate::ks::parse::parse_clone_raw_string as sub_30da80;
+    unsafe {
+        let dst = a1 as *mut u8;
+        let src = a2 as *const u8;
+        let mut result: i8 = *src as i8;
+        match *src {
+            0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 0xA | 0xB | 0xC | 0xD | 0xE | 0xF
+            | 0x10 | 0x11 | 0x12 | 0x13 | 0x14 | 0x15 | 0x16 | 0x17 | 0x18 | 0x19 | 0x1A
+            | 0x1B | 0x1C | 0x1D | 0x1E | 0x1F | 0x20 | 0x21 | 0x22 | 0x23 | 0x24 | 0x25
+            | 0x26 | 0x27 | 0x28 | 0x2C | 0x2D | 0x2E | 0x2F | 0x30 | 0x31 | 0x32 | 0x33
+            | 0x34 | 0x35 | 0x36 | 0x37 | 0x38 | 0x39 | 0x3A | 0x3B | 0x3C | 0x3E => {
+                *dst = result as u8;
+            }
+            0x29 => {
+                *dst.add(1) = *src.add(1);
+                *dst = 41;
+                result = 41;
+            }
+            0x2A => {
+                sub_30da80(
+                    dst.add(8) as *mut u64,
+                    *(src.add(16) as *const *const u8),
+                    *(src.add(24) as *const usize),
+                );
+                *dst = 42;
+                result = 42;
+            }
+            0x2B => {
+                sub_30da80(
+                    dst.add(8) as *mut u64,
+                    *(src.add(16) as *const *const u8),
+                    *(src.add(24) as *const usize),
+                );
+                *dst = 43;
+                result = 43;
+            }
+            0x3D => {
+                sub_30da80(
+                    dst.add(8) as *mut u64,
+                    *(src.add(16) as *const *const u8),
+                    *(src.add(24) as *const usize),
+                );
+                *dst = 61;
+                result = 61;
+            }
+            _ => {}
         }
-        1_i64 => { /* unrecovered variant at 0xe34110 */
-        }
-        2_i64 => { /* unrecovered variant at 0xe34110 */
-        }
-        3_i64 => { /* unrecovered variant at 0xe34110 */
-        }
-        4_i64 => { /* unrecovered variant at 0xe34110 */
-        }
-        5_i64 => { /* unrecovered variant at 0xe34110 */
-        }
-        6_i64 => { /* unrecovered variant at 0xe34110 */
-        }
-        7_i64 => { /* unrecovered variant at 0xe34110 */
-        }
-        8_i64 => { /* unrecovered variant at 0xe34110 */
-        }
-        9_i64 => { /* unrecovered variant at 0xe34110 */
-        }
-        10_i64 => { /* unrecovered variant at 0xe34110 */
-        }
-        11_i64 => { /* unrecovered variant at 0xe34110 */
-        }
-        12_i64 => { /* unrecovered variant at 0xe34110 */
-        }
-        13_i64 => { /* unrecovered variant at 0xe34110 */
-        }
-        14_i64 => { /* unrecovered variant at 0xe34110 */
-        }
-        15_i64 => { /* unrecovered variant at 0xe34110 */
-        }
-        16_i64 => { /* unrecovered variant at 0xe34110 */
-        }
-        17_i64 => { /* unrecovered variant at 0xe34110 */
-        }
-        18_i64 => { /* unrecovered variant at 0xe34110 */
-        }
-        19_i64 => { /* unrecovered variant at 0xe34110 */
-        }
-        20_i64 => { /* unrecovered variant at 0xe34110 */
-        }
-        21_i64 => { /* unrecovered variant at 0xe34110 */
-        }
-        22_i64 => { /* unrecovered variant at 0xe34110 */
-        }
-        23_i64 => { /* unrecovered variant at 0xe34110 */
-        }
-        24_i64 => { /* unrecovered variant at 0xe34110 */
-        }
-        25_i64 => { /* unrecovered variant at 0xe34110 */
-        }
-        26_i64 => { /* unrecovered variant at 0xe34110 */
-        }
-        27_i64 => { /* unrecovered variant at 0xe34110 */
-        }
-        28_i64 => { /* unrecovered variant at 0xe34110 */
-        }
-        29_i64 => { /* unrecovered variant at 0xe34110 */
-        }
-        30_i64 => { /* unrecovered variant at 0xe34110 */
-        }
-        31_i64 => { /* unrecovered variant at 0xe34110 */
-        }
-        32_i64 => { /* unrecovered variant at 0xe34110 */
-        }
-        33_i64 => { /* unrecovered variant at 0xe34110 */
-        }
-        34_i64 => { /* unrecovered variant at 0xe34110 */
-        }
-        35_i64 => { /* unrecovered variant at 0xe34110 */
-        }
-        36_i64 => { /* unrecovered variant at 0xe34110 */
-        }
-        37_i64 => { /* unrecovered variant at 0xe34110 */
-        }
-        38_i64 => { /* unrecovered variant at 0xe34110 */
-        }
-        39_i64 => { /* unrecovered variant at 0xe34110 */
-        }
-        40_i64 => { /* unrecovered variant at 0xe34110 */
-        }
-        44_i64 => { /* unrecovered variant at 0xe34110 */
-        }
-        45_i64 => { /* unrecovered variant at 0xe34110 */
-        }
-        46_i64 => { /* unrecovered variant at 0xe34110 */
-        }
-        47_i64 => { /* unrecovered variant at 0xe34110 */
-        }
-        48_i64 => { /* unrecovered variant at 0xe34110 */
-        }
-        49_i64 => { /* unrecovered variant at 0xe34110 */
-        }
-        50_i64 => { /* unrecovered variant at 0xe34110 */
-        }
-        51_i64 => { /* unrecovered variant at 0xe34110 */
-        }
-        52_i64 => { /* unrecovered variant at 0xe34110 */
-        }
-        53_i64 => { /* unrecovered variant at 0xe34110 */
-        }
-        54_i64 => { /* unrecovered variant at 0xe34110 */
-        }
-        55_i64 => { /* unrecovered variant at 0xe34110 */
-        }
-        56_i64 => { /* unrecovered variant at 0xe34110 */
-        }
-        57_i64 => { /* unrecovered variant at 0xe34110 */
-        }
-        58_i64 => { /* unrecovered variant at 0xe34110 */
-        }
-        59_i64 => { /* unrecovered variant at 0xe34110 */
-        }
-        60_i64 => { /* unrecovered variant at 0xe34110 */
-        }
-        62_i64 => { /* unrecovered variant at 0xe34110 */
-            let _ = (a1, (result as i64));
-        }
-        41_i64 => { /* unrecovered variant at 0xe34110 */
-            let _ = ((a1.wrapping_add(1_i64)), (a2.wrapping_add(1_i64)));
-            let _ = (a1, 41_i64);
-            result = (41_i64 as i8);
-        }
-        42_i64 => { /* unrecovered variant at 0xe34110 */
-            let _ = sub_30da80(&[(a1.wrapping_add(8_i64)), (a2.wrapping_add(16_i64)), (a2.wrapping_add(24_i64))]);
-            let _ = (a1, 42_i64);
-            result = (42_i64 as i8);
-        }
-        43_i64 => { /* unrecovered variant at 0xe34110 */
-            let _ = sub_30da80(&[(a1.wrapping_add(8_i64)), (a2.wrapping_add(16_i64)), (a2.wrapping_add(24_i64))]);
-            let _ = (a1, 43_i64);
-            result = (43_i64 as i8);
-        }
-        61_i64 => { /* unrecovered variant at 0xe34110 */
-            let _ = sub_30da80(&[(a1.wrapping_add(8_i64)), (a2.wrapping_add(16_i64)), (a2.wrapping_add(24_i64))]);
-            let _ = (a1, 61_i64);
-            result = (61_i64 as i8);
-        }
-        _ => { /* unrecovered default arm at 0xe34110 */ }
+        result
     }
-    return ((result as i64) as i8);
-    0_i8
 }
 
 // evidence=ida-playable | addr=0xe34400 | size=95B | source=crates/kr-script/src/ks/parse.rs:?
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code, unreachable_patterns)]
+#[allow(unused_variables, unused_assignments, unused_mut, unused_parens, dead_code)]
 pub fn sub_e34400(mut a1: i64) {
-    let mut v2: i64 = 0_i64;
-    let mut v3: i64 = 0_i64;
-    let mut v4: i64 = 0_i64;
-    #[allow(non_snake_case)] let free = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let sub_e34400 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    let mut _pc: usize = 0;
-    let mut _steps: u32 = 0;
-    'cfg: loop {
-        _steps = _steps.wrapping_add(1);
-        if _steps > 100_000 { break 'cfg; }
-        match _pc {
-            0 => {
-                v2 = (a1.wrapping_add(1_i64));
-                v3 = (a1.wrapping_add(2_i64));
-                _pc = if (v3 != 0_i64) { 1 } else { 6 };
+    use crate::ks::parse::parse_libc_free as free;
+    unsafe {
+        let a1_ptr = a1 as *const u64;
+        let v2 = *a1_ptr.add(1) as *mut core::ffi::c_void;
+        let mut v3 = *a1_ptr.add(2) as i64;
+        if v3 != 0 {
+            let mut v4 = *a1_ptr.add(1) as *mut i64;
+            loop {
+                if *v4 != -1 {
+                    sub_e34400(v4 as i64);
+                }
+                v4 = v4.add(4);
+                v3 -= 1;
+                if v3 == 0 {
+                    break;
+                }
             }
-            1 => {
-                v4 = (a1.wrapping_add(1_i64));
-                _pc = 2;
-            }
-            2 => {
-                _pc = if (v4 != -1_i64) { 3 } else { 4 };
-            }
-            3 => {
-                let _ = sub_e34400(&[v4]);
-                _pc = 4;
-            }
-            4 => {
-                v4 = (v4 as i64).wrapping_add(4_i64);
-                v3 = (v3 as i64).wrapping_sub(1_i64) as i64;
-                _pc = if (v3 != 0_i64) { 2 } else { 5 };
-            }
-            5 => {
-                _pc = 6;
-            }
-            6 => {
-                _pc = if (a1 != 0_i64) { 7 } else { 8 };
-            }
-            7 => {
-                let _ = free(&[v2]);
-                _pc = 8;
-            }
-            8 => {
-                break 'cfg;
-            }
-            _ => break 'cfg,
+        }
+        if *a1_ptr != 0 {
+            free(v2);
         }
     }
 }
 
 // evidence=ida-playable | addr=0xe5b6f0 | size=36B | source=crates/kr-script/src/ks/parse.rs:?
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code, unreachable_patterns)]
+#[allow(unused_variables, unused_assignments, unused_mut, unused_parens, dead_code)]
 pub fn sub_e5b6f0(mut a1: i64) {
-    let mut v1: i32 = 0_i32;
-    #[allow(non_snake_case)] let free = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    v1 = (a1 as i32);
-    if ((((v1 as i64) == 42_i64) || (((v1 as i64) == 43_i64) || ((v1 as i64) == 61_i64))) && ((a1.wrapping_add(1_i64)) != 0_i64)) {
-        let _ = free(&[(a1.wrapping_add(2_i64))]);
+    use crate::ks::parse::parse_libc_free as free;
+    unsafe {
+        let a1_ptr = a1 as *const *mut core::ffi::c_void;
+        let v1 = *(a1_ptr as *const u8) as i32;
+        if (v1 == 42 || v1 == 43 || v1 == 61) && !(*a1_ptr.add(1)).is_null() {
+            free(*a1_ptr.add(2));
+        }
     }
 }
 
@@ -7901,4 +7777,148 @@ pub fn sub_e5c270(mut a1: i64, mut a2: i64, mut a3: i64) -> i64 {
         }
     }
     l._ret
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+unsafe fn parse_libc_free(ptr: *mut core::ffi::c_void) {
+    extern "C" {
+        fn free(ptr: *mut core::ffi::c_void);
+    }
+    free(ptr);
+}
+
+#[cfg(target_arch = "wasm32")]
+unsafe fn parse_libc_free(_ptr: *mut core::ffi::c_void) {}
+
+#[inline(never)]
+fn parse_panic_bounds_check(index: usize, len: usize, _loc: usize) -> ! {
+    panic!("index out of bounds: the len is {len} but the index is {index}");
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+unsafe fn parse_clone_raw_string(dst_vec: *mut u64, src_ptr: *const u8, len: usize) {
+    extern "C" {
+        fn malloc(size: usize) -> *mut core::ffi::c_void;
+    }
+    if len == 0 {
+        *dst_vec = 0;
+        *dst_vec.add(1) = core::ptr::NonNull::<u8>::dangling().as_ptr() as u64;
+        *dst_vec.add(2) = 0;
+        return;
+    }
+    let buf = malloc(len) as *mut u8;
+    if buf.is_null() {
+        panic!("parse_clone_raw_string allocation failed");
+    }
+    core::ptr::copy_nonoverlapping(src_ptr, buf, len);
+    *dst_vec = len as u64;
+    *dst_vec.add(1) = buf as u64;
+    *dst_vec.add(2) = len as u64;
+}
+
+#[cfg(target_arch = "wasm32")]
+unsafe fn parse_clone_raw_string(dst_vec: *mut u64, _src_ptr: *const u8, _len: usize) {
+    *dst_vec = 0;
+    *dst_vec.add(1) = core::ptr::NonNull::<u8>::dangling().as_ptr() as u64;
+    *dst_vec.add(2) = 0;
+}
+
+#[cfg(test)]
+mod lifted_parse_tests {
+    use super::{sub_e34110, sub_e34400, sub_e5b6a0, sub_e5b6f0};
+
+    extern "C" {
+        fn calloc(nmemb: usize, size: usize) -> *mut core::ffi::c_void;
+    }
+
+    #[test]
+    fn test_e5b6f0_frees_string_tags_only() {
+        for tag in [42u8, 43u8, 61u8] {
+            let buf = unsafe { calloc(1, 16) };
+            assert!(!buf.is_null());
+            let mut slot = [0usize; 3];
+            slot[0] = tag as usize;
+            slot[1] = 16; // cap != 0
+            slot[2] = buf as usize;
+            sub_e5b6f0(slot.as_mut_ptr() as i64);
+        }
+        // Non-string tag (e.g. 10) must not free even if cap != 0
+        let mut non_str = [10usize, 16, 0x1000];
+        sub_e5b6f0(non_str.as_mut_ptr() as i64);
+    }
+
+    #[test]
+    fn test_e34400_drops_recursive_tree_nodes() {
+        unsafe {
+            // Allocate child array of 2 nodes (each 32 bytes = 4 u64s)
+            let children = calloc(2, 32) as *mut i64;
+            assert!(!children.is_null());
+            // Node 0: leaf sentinel (*v4 == -1)
+            *children = -1;
+            // Node 1: nested vec with cap=1, ptr=leaf_buf, len=1 (where leaf has -1)
+            let leaf_buf = calloc(1, 32) as *mut i64;
+            assert!(!leaf_buf.is_null());
+            *leaf_buf = -1;
+            *children.add(4) = 1; // cap
+            *children.add(5) = leaf_buf as i64; // ptr
+            *children.add(6) = 1; // len
+
+            let mut root = [2i64, children as i64, 2i64];
+            sub_e34400(root.as_mut_ptr() as i64);
+        }
+    }
+
+    #[test]
+    fn test_e34110_clones_unit_bool_and_string_tokens() {
+        unsafe {
+            // Unit tag 7
+            let src_unit = [7u8; 40];
+            let mut dst_unit = [0u8; 40];
+            assert_eq!(sub_e34110(dst_unit.as_mut_ptr() as i64, src_unit.as_ptr() as i64), 7);
+            assert_eq!(dst_unit[0], 7);
+
+            // Tag 41 (bool payload at +1)
+            let mut src_bool = [0u8; 40];
+            src_bool[0] = 41;
+            src_bool[1] = 1;
+            let mut dst_bool = [0u8; 40];
+            assert_eq!(sub_e34110(dst_bool.as_mut_ptr() as i64, src_bool.as_ptr() as i64), 41);
+            assert_eq!(dst_bool[0], 41);
+            assert_eq!(dst_bool[1], 1);
+
+            // Tag 42 (string payload: ptr at +16, len at +24) -> cloned via malloc, freed via sub_e5b6f0
+            let text = b"krunk";
+            let mut src_str = [0u64; 5];
+            *(src_str.as_mut_ptr() as *mut u8) = 42;
+            src_str[2] = text.as_ptr() as u64;
+            src_str[3] = text.len() as u64;
+            let mut dst_str = [0u64; 5];
+            assert_eq!(sub_e34110(dst_str.as_mut_ptr() as i64, src_str.as_ptr() as i64), 42);
+            assert_eq!(*(dst_str.as_ptr() as *const u8), 42);
+            assert_eq!(dst_str[1], 5);
+            assert_eq!(dst_str[3], 5);
+            let cloned_slice = core::slice::from_raw_parts(dst_str[2] as *const u8, dst_str[3] as usize);
+            assert_eq!(cloned_slice, b"krunk");
+            sub_e5b6f0(dst_str.as_mut_ptr() as i64);
+        }
+    }
+
+    #[test]
+    fn test_e5b6a0_advances_cursor_and_clones_token() {
+        let mut tokens = [0u8; 80];
+        tokens[0] = 5;
+        tokens[40] = 41;
+        tokens[41] = 1;
+        // Parser cursor layout: [cap, ptr, len, pos]
+        let mut parser = [2u64, tokens.as_ptr() as u64, 2, 0];
+        let mut out = [0u8; 40];
+        assert_eq!(sub_e5b6a0(out.as_mut_ptr() as i64, parser.as_mut_ptr() as i64), 5);
+        assert_eq!(out[0], 5);
+        assert_eq!(parser[3], 1);
+        // At last token (pos == len - 1), pos does not advance past len - 1
+        assert_eq!(sub_e5b6a0(out.as_mut_ptr() as i64, parser.as_mut_ptr() as i64), 41);
+        assert_eq!(out[0], 41);
+        assert_eq!(out[1], 1);
+        assert_eq!(parser[3], 1);
+    }
 }

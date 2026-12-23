@@ -16369,9 +16369,37 @@ pub fn sub_c75d20() {
     todo!()
 }
 
+#[inline(never)]
+fn panic_scene_oob_ren(idx: u64, len: u64, _loc: usize) -> ! {
+    panic!("scene index out of bounds: the len is {} but the index is {}", len, idx);
+}
+
+#[inline(never)]
+fn panic_scene_dead_ren(_msg: *const u8, _len: usize, _loc: usize, _a4: u64, _a5: u64, _a6: u64) -> ! {
+    panic!("scene slot is dead");
+}
+
 // evidence=native-exact | addr=0xc8b940 | size=97B | source=crates/kr-render/src/renderer.rs:345 | panic_locs=2
-pub fn sub_c8b940() {
-    todo!()
+#[allow(unused_variables, unused_assignments, unused_mut)]
+pub unsafe fn sub_c8b940(a1: *const u8, _a2: u64, _a3: u64, _a4: u64, a5: u64, a6: u64) -> u64 {
+    use self::panic_scene_dead_ren as sub_172730;
+    use self::panic_scene_oob_ren as sub_172658;
+
+    let v6: u64 = if *(a1.add(11376) as *const i32) == 1 {
+        *(a1.add(11380) as *const u32) as u64
+    } else {
+        0
+    };
+    let v7 = *(a1.add(11264) as *const u64);
+    if v7 <= v6 {
+        sub_172658(v6, v7, 0x31BFC78);
+    }
+    let v8 = *(a1.add(11256) as *const u64);
+    let v9 = 296 * v6;
+    if *((v8 as *const u8).add(v9 as usize) as *const i64) == -1 {
+        sub_172730(b"scene".as_ptr(), 5, 0x31BFC90, v9, a5, a6);
+    }
+    v9 + v8
 }
 
 // evidence=native-exact | addr=0xc8b9b0 | size=5588B | source=crates/kr-render/src/renderer.rs:345 | panic_locs=5
@@ -16381,23 +16409,19 @@ pub fn sub_c8b9b0() {
 }
 
 // evidence=retdec-exact | addr=0xccf3e0 | size=69B | source=crates/kr-render/src/renderer.rs:345
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens)]
-pub fn sub_ccf3e0(a1: i64, a2: u64, a3: i64) -> i64 {
-    let mut result: i64 = 0_i64;
-    let mut v1: i64 = 0_i64;
-    let mut v2: i64 = 0_i64;
-    let mut v3: i64 = 0_i64;
-    v1 = 0_i64;
-    if (v1 >= (a2 as i64)) {
-        panic!("index out of bounds");
+#[allow(unused_variables, unused_assignments, unused_mut)]
+pub unsafe fn sub_ccf3e0(a1: u64, a2: u64, a3: u32, a4: u64, a5: u64, a6: u64) -> u64 {
+    use self::panic_scene_dead_ren as sub_172730;
+    use self::panic_scene_oob_ren as sub_172658;
+
+    if a2 <= a3 as u64 {
+        sub_172658(a3 as u64, a2, 0x31BFC78);
     }
-    result = 0_i64;
-    if (0_i64 != -1_i64) {
-        return result;
+    let v6 = 296 * (a3 as u64);
+    if *((a1 as *const u8).add(v6 as usize) as *const i64) == -1 {
+        sub_172730(b"scene".as_ptr(), 5, 0x31BFC90, a4, a5, a6);
     }
-    panic!("runtime panic");
-    panic!("index out of bounds");
-    0_i64
+    v6 + a1
 }
 
 // split-locals | addr=0x2c79d0 | source=crates/kr-render/src/renderer.rs:349 | blocks=723 | chunks=19
@@ -34797,8 +34821,61 @@ pub fn sub_c521a0(a1: i64, a2: i64, a3: i64, a4: i64, a5: i64) -> i64 {
 }
 
 // evidence=native-exact | addr=0xc53fc0 | size=268B | source=crates/kr-render/src/renderer.rs:349 | panic_locs=3
-pub fn sub_c53fc0() {
-    todo!()
+#[allow(unused_variables, unused_assignments, unused_mut)]
+pub unsafe fn sub_c53fc0(
+    a1: *const u8,
+    a2: i32,
+    a3: i32,
+    a4: f32,
+    a5: f32,
+    _a6: u64,
+    _a7: u64,
+    a8: u64,
+) {
+    use self::panic_scene_dead_ren as sub_172730;
+    use self::panic_scene_oob_ren as sub_172658;
+
+    if *(a1.add(2384) as *const i32) == 1 {
+        let mut v8: u64;
+        v8 = 0;
+        if *a1.add(11376) != 0 {
+            v8 = *(a1.add(11380) as *const u32) as u64;
+        }
+        let v9 = *(a1.add(11264) as *const u64);
+        if v9 <= v8 {
+            sub_172658(v8, v9, 0x31BFD68);
+        }
+        let v10 = *(a1.add(11256) as *const u64);
+        let v11 = 296 * v8;
+        if *((v10 as *const u8).add((296 * v8) as usize) as *const i64) == -1 {
+            sub_172730(b"scene".as_ptr(), 5, 0x31BFD80, v11, v10, a8);
+        }
+        let v12 = *(a1.add(2388) as *const u32) as u64;
+        let v13 = (v11 + v10) as *const u64;
+        if *v13.add(8) > v12
+            && *(((*v13.add(7) as *const u8).add((4 * v12) as usize)) as *const i32)
+                == *(a1.add(2392) as *const i32)
+        {
+            if *v13.add(5) <= v12 {
+                sub_172658(v12, *v13.add(5), 0x31BED80);
+            }
+            let v14 = *v13.add(4) as *mut u8;
+            let v15 = (432 * v12) as usize;
+            if *v14.add(v15 + 416) != 0 {
+                let v16 = v14.add(v15);
+                if *(v16.add(208) as *const i32) == 4 {
+                    if a2 == 1 {
+                        *(v16.add(264) as *mut f32) = a4;
+                        *(v16.add(260) as *mut f32) = -a4;
+                    }
+                    if a3 == 1 {
+                        *(v16.add(268) as *mut f32) = a5;
+                        *(v16.add(272) as *mut f32) = -a5;
+                    }
+                }
+            }
+        }
+    }
 }
 
 // evidence=native-exact | addr=0xc5a4d0 | size=608B | source=crates/kr-render/src/renderer.rs:349 | panic_locs=5
@@ -34840,50 +34917,86 @@ pub fn sub_ca1ad0() {
 }
 
 // evidence=retdec-exact | addr=0xcc4360 | size=97B | source=crates/kr-render/src/renderer.rs:349
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens)]
-pub fn sub_cc4360(a1: i64) -> i64 {
-    let mut result: i64 = 0_i64;
-    let mut v1: i64 = 0_i64;
-    let mut v2: i64 = 0_i64;
-    let mut v3: u64 = 0_u64;
-    let mut v4: i64 = 0_i64;
-    let mut v5: i64 = 0_i64;
-    let mut v6: i64 = 0_i64;
-    v1 = 0_i64;
-    v2 = 0_i64;
-    v3 = (0_i64 as u64);
-    if ((v3 as i64) <= v2) {
-        panic!("index out of bounds");
+#[allow(unused_variables, unused_assignments, unused_mut)]
+pub unsafe fn sub_cc4360(a1: *const u8, _a2: u64, _a3: u64, _a4: u64, a5: u64, a6: u64) -> u64 {
+    use self::panic_scene_dead_ren as sub_172730;
+    use self::panic_scene_oob_ren as sub_172658;
+
+    let v7 = *(a1.add(11380) as *const u32) as u64;
+    let mut v8: u64;
+    v8 = 0;
+    if *a1.add(11376) != 0 {
+        v8 = v7;
     }
-    v5 = 0_i64;
-    result = 0_i64;
-    if (0_i64 != -1_i64) {
-        return result;
+    let v9 = *(a1.add(11264) as *const u64);
+    if v9 <= v8 {
+        sub_172658(v8, v9, 0x31BFD68);
     }
-    panic!("runtime panic");
-    v6 = 0_i64;
-    panic!("index out of bounds");
-    0_i64
+    let v10 = *(a1.add(11256) as *const u64);
+    let v11 = 296 * v8;
+    if *((v10 as *const u8).add((296 * v8) as usize) as *const i64) == -1 {
+        sub_172730(b"scene".as_ptr(), 5, 0x31BFD80, v11, a5, a6);
+    }
+    v11 + v10
 }
 
 // evidence=retdec-exact | addr=0xccf510 | size=69B | source=crates/kr-render/src/renderer.rs:349
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens)]
-pub fn sub_ccf510(a1: i64, a2: u64, a3: i64) -> i64 {
-    let mut result: i64 = 0_i64;
-    let mut v1: i64 = 0_i64;
-    let mut v2: i64 = 0_i64;
-    let mut v3: i64 = 0_i64;
-    v1 = 0_i64;
-    if (v1 >= (a2 as i64)) {
-        panic!("index out of bounds");
+#[allow(unused_variables, unused_assignments, unused_mut)]
+pub unsafe fn sub_ccf510(a1: u64, a2: u64, a3: u32, a4: u64, a5: u64, a6: u64) -> u64 {
+    use self::panic_scene_dead_ren as sub_172730;
+    use self::panic_scene_oob_ren as sub_172658;
+
+    if a2 <= a3 as u64 {
+        sub_172658(a3 as u64, a2, 0x31BFD68);
     }
-    result = 0_i64;
-    if (0_i64 != -1_i64) {
-        return result;
+    let v6 = 296 * (a3 as u64);
+    if *((a1 as *const u8).add(v6 as usize) as *const i64) == -1 {
+        sub_172730(b"scene".as_ptr(), 5, 0x31BFD80, a4, a5, a6);
     }
-    panic!("runtime panic");
-    panic!("index out of bounds");
-    0_i64
+    v6 + a1
+}
+
+#[cfg(test)]
+mod renderer_scene_tests {
+    use super::*;
+
+    #[test]
+    fn test_ccf3e0_ccf510_c8b940_cc4360_c53fc0_scene_and_ortho_cam() {
+        let mut scenes = vec![0u8; 296 * 2];
+        let mut nodes = vec![0u8; 432];
+        let gens: [i32; 1] = [5];
+        // Configure scene 1 with 1 active ortho camera node (kind == 4 at +208)
+        nodes[416] = 1;
+        unsafe {
+            *(nodes.as_mut_ptr().add(208) as *mut i32) = 4;
+            let s1 = scenes.as_mut_ptr().add(296) as *mut u64;
+            *s1.add(4) = nodes.as_mut_ptr() as u64;
+            *s1.add(5) = 1;
+            *s1.add(7) = gens.as_ptr() as u64;
+            *s1.add(8) = 1;
+
+            assert_eq!(sub_ccf3e0(scenes.as_ptr() as u64, 2, 1, 0, 0, 0), scenes.as_ptr() as u64 + 296);
+            assert_eq!(sub_ccf510(scenes.as_ptr() as u64, 2, 1, 0, 0, 0), scenes.as_ptr() as u64 + 296);
+
+            let mut ren = vec![0u8; 11520];
+            *(ren.as_mut_ptr().add(11256) as *mut u64) = scenes.as_mut_ptr() as u64;
+            *(ren.as_mut_ptr().add(11264) as *mut u64) = 2;
+            *(ren.as_mut_ptr().add(11376) as *mut i32) = 1;
+            *(ren.as_mut_ptr().add(11380) as *mut u32) = 1;
+            assert_eq!(sub_c8b940(ren.as_ptr(), 0, 0, 0, 0, 0), scenes.as_ptr() as u64 + 296);
+            assert_eq!(sub_cc4360(ren.as_ptr(), 0, 0, 0, 0, 0), scenes.as_ptr() as u64 + 296);
+
+            // Enable ortho camera handle (idx=0, gen=5) and update frustum extents
+            *(ren.as_mut_ptr().add(2384) as *mut i32) = 1;
+            *(ren.as_mut_ptr().add(2388) as *mut u32) = 0;
+            *(ren.as_mut_ptr().add(2392) as *mut i32) = 5;
+            sub_c53fc0(ren.as_ptr(), 1, 1, 12.5, 8.25, 0, 0, 0);
+            assert_eq!(*(nodes.as_ptr().add(260) as *const f32), -12.5);
+            assert_eq!(*(nodes.as_ptr().add(264) as *const f32), 12.5);
+            assert_eq!(*(nodes.as_ptr().add(268) as *const f32), 8.25);
+            assert_eq!(*(nodes.as_ptr().add(272) as *const f32), -8.25);
+        }
+    }
 }
 
 // evidence=native-exact | addr=0xc915a0 | size=13225B | source=crates/kr-render/src/renderer.rs:490 | panic_locs=11

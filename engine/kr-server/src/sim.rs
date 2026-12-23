@@ -54,16 +54,46 @@ pub const PLAYER_SCALE: f64 = 2.45;
 pub const SPAWN_OCCUPIED_RADIUS: f64 = 2.0 * PLAYER_SCALE;
 pub const PLAYER_HEIGHT: f64 = 11.0;
 pub const PLAYER_EYE_HEIGHT: f64 = 9.5;
-pub const CROUCH_HEIGHT: f64 = 7.5;
+pub const CROUCH_HEIGHT: f64 = 8.0;
 pub const CROUCH_EYE_HEIGHT: f64 = 6.5;
 pub const SPATIAL_CELL_SIZE: f64 = 64.0;
-pub const GRAVITY: f64 = 180.0;
-pub const JUMP_VELOCITY: f64 = 52.0;
+pub const GRAVITY: f64 = 150.0;
+pub const JUMP_VELOCITY: f64 = 72.0;
 pub const MOVE_SPEED: f64 = 65.0;
-pub const CROUCH_SPEED_MULT: f64 = 0.6;
+pub const GROUND_ACCEL: f64 = 420.0;
+pub const AIR_ACCEL: f64 = 47.0;
+pub const GROUND_DECEL: f64 = 0.99;
+pub const AIR_DECEL: f64 = 0.9996;
+pub const SLIDE_DECEL: f64 = 0.999;
+pub const SLIDE_TIME: f64 = 0.35;
+pub const PLAYER_SLIDE_VEL_MLT: f64 = 1.2;
+pub const MIN_DECEL_VEL: f64 = 0.1;
+pub const CROUCH_SPEED_MULT: f64 = 0.3;
 pub const AIM_SLOW: f64 = 0.55;
 pub const CLIMB_HEIGHT: f64 = 3.0;
 pub const DEFAULT_DEATH_Y: f64 = -100.0;
+
+/// Real v10 class speed multiplier (`classes.json` `speed` field).
+pub fn class_speed_mlt(class_index: i64) -> f64 {
+    match class_index {
+        0 => 1.05,  // Triggerman
+        1 => 1.0,   // Hunter
+        2 => 1.18,  // Run N Gun
+        3 => 0.9,   // Spray N Pray
+        4 => 1.05,  // Vince
+        5 => 1.05,  // Detective
+        6 => 1.0,   // Marksman
+        7 => 0.95,  // Rocketeer
+        8 => 1.05,  // Agent
+        9 => 1.1,   // Runner
+        10 => 1.0,  // Deagler
+        11 => 1.05, // Bowman
+        12 => 1.0,  // Commando
+        13 => 1.0,  // Trooper
+        14 => 1.05, // Infiltrator
+        _ => 1.0,
+    }
+}
 
 /// Weapon table entry with exact IDA-recovered offsets (`WeaponDef` stride = 2696 B; `IDA 0x1036050`, `0x10416b0`)
 /// and real ground-truth stats from `KrunkNative/shared/tests/data/v10/weapons.json`.
@@ -89,27 +119,29 @@ pub struct WeaponDef {
     pub melee: bool,
     /// Shipped `weapon.aimSpd / 1000.0` seconds to transition hip <-> ADS.
     pub aim_speed_s: f64,
+    /// Shipped `weapon.spdMlt` movement speed multiplier.
+    pub speed_mlt: f64,
 }
 
 /// Canonical Krunker weapon table matching `KrunkNative/shared/tests/data/v10/weapons.json` (`list[0..15]`).
 /// Note: Rocket Launcher (`id=8`) has `range: null` in JSON; `800.0` is retained for hitscan fallback.
 pub fn default_weapon_table() -> Vec<WeaponDef> {
     vec![
-        WeaponDef { id: 0, name: "Sniper Rifle", ammo: Some(3.0), reserve_mult: Some(4.0), damage: 100, headshot_mult: 1.5, range: 1000.0, fire_cooldown_s: 1.000, reload_time_s: 1.900, is_projectile: false, kill_score: 0, scope: true, melee: false, aim_speed_s: 0.120 },
-        WeaponDef { id: 1, name: "Assault Rifle", ammo: Some(30.0), reserve_mult: Some(3.0), damage: 23, headshot_mult: 1.5, range: 700.0, fire_cooldown_s: 0.115, reload_time_s: 1.500, is_projectile: false, kill_score: 0, scope: false, melee: false, aim_speed_s: 0.130 },
-        WeaponDef { id: 2, name: "Pistol", ammo: Some(10.0), reserve_mult: Some(3.0), damage: 20, headshot_mult: 1.5, range: 700.0, fire_cooldown_s: 0.150, reload_time_s: 0.700, is_projectile: false, kill_score: 75, scope: false, melee: false, aim_speed_s: 0.110 },
-        WeaponDef { id: 3, name: "Submachine Gun", ammo: Some(24.0), reserve_mult: Some(3.0), damage: 18, headshot_mult: 1.5, range: 700.0, fire_cooldown_s: 0.095, reload_time_s: 1.000, is_projectile: false, kill_score: 0, scope: false, melee: false, aim_speed_s: 0.110 },
-        WeaponDef { id: 4, name: "Revolver", ammo: Some(6.0), reserve_mult: Some(4.0), damage: 66, headshot_mult: 1.5, range: 700.0, fire_cooldown_s: 0.450, reload_time_s: 0.900, is_projectile: false, kill_score: 50, scope: false, melee: false, aim_speed_s: 0.110 },
-        WeaponDef { id: 5, name: "Shotgun", ammo: Some(2.0), reserve_mult: Some(5.0), damage: 50, headshot_mult: 1.25, range: 160.0, fire_cooldown_s: 0.450, reload_time_s: 1.100, is_projectile: false, kill_score: 0, scope: false, melee: false, aim_speed_s: 0.120 },
-        WeaponDef { id: 6, name: "Machine Gun", ammo: Some(60.0), reserve_mult: Some(2.0), damage: 17, headshot_mult: 1.5, range: 700.0, fire_cooldown_s: 0.130, reload_time_s: 3.300, is_projectile: false, kill_score: 0, scope: false, melee: false, aim_speed_s: 0.200 },
-        WeaponDef { id: 7, name: "Semi Auto", ammo: Some(8.0), reserve_mult: Some(4.0), damage: 35, headshot_mult: 1.5, range: 1000.0, fire_cooldown_s: 0.150, reload_time_s: 1.200, is_projectile: false, kill_score: 0, scope: false, melee: false, aim_speed_s: 0.120 },
-        WeaponDef { id: 8, name: "Rocket Launcher", ammo: Some(3.0), reserve_mult: Some(4.0), damage: 25, headshot_mult: 1.0, range: 800.0, fire_cooldown_s: 0.320, reload_time_s: 1.500, is_projectile: true, kill_score: 75, scope: false, melee: false, aim_speed_s: 0.200 },
-        WeaponDef { id: 9, name: "Akimbo Uzi", ammo: Some(32.0), reserve_mult: Some(3.0), damage: 16, headshot_mult: 1.5, range: 500.0, fire_cooldown_s: 0.070, reload_time_s: 1.200, is_projectile: false, kill_score: 0, scope: false, melee: false, aim_speed_s: 0.120 },
-        WeaponDef { id: 10, name: "Desert Eagle", ammo: Some(7.0), reserve_mult: Some(4.0), damage: 45, headshot_mult: 1.5, range: 700.0, fire_cooldown_s: 0.450, reload_time_s: 1.000, is_projectile: false, kill_score: 50, scope: false, melee: false, aim_speed_s: 0.110 },
-        WeaponDef { id: 11, name: "Alien Blaster", ammo: Some(4.0), reserve_mult: Some(4.0), damage: 45, headshot_mult: 1.5, range: 700.0, fire_cooldown_s: 0.170, reload_time_s: 1.500, is_projectile: false, kill_score: 50, scope: false, melee: false, aim_speed_s: 0.120 },
-        WeaponDef { id: 12, name: "Combat Knife", ammo: None, reserve_mult: None, damage: 50, headshot_mult: 1.0, range: 15.0, fire_cooldown_s: 0.250, reload_time_s: 0.0, is_projectile: false, kill_score: 0, scope: false, melee: true, aim_speed_s: 0.100 },
-        WeaponDef { id: 13, name: "Crossbow", ammo: Some(1.0), reserve_mult: Some(6.0), damage: 100, headshot_mult: 1.5, range: 700.0, fire_cooldown_s: 0.150, reload_time_s: 0.900, is_projectile: true, kill_score: 75, scope: false, melee: false, aim_speed_s: 0.120 },
-        WeaponDef { id: 14, name: "Famas", ammo: Some(24.0), reserve_mult: Some(3.0), damage: 28, headshot_mult: 1.5, range: 900.0, fire_cooldown_s: 0.330, reload_time_s: 1.500, is_projectile: false, kill_score: 0, scope: false, melee: false, aim_speed_s: 0.130 },
+        WeaponDef { id: 0, name: "Sniper Rifle", ammo: Some(3.0), reserve_mult: Some(4.0), damage: 100, headshot_mult: 1.5, range: 1000.0, fire_cooldown_s: 1.000, reload_time_s: 1.900, is_projectile: false, kill_score: 0, scope: true, melee: false, aim_speed_s: 0.120, speed_mlt: 0.95 },
+        WeaponDef { id: 1, name: "Assault Rifle", ammo: Some(30.0), reserve_mult: Some(3.0), damage: 23, headshot_mult: 1.5, range: 700.0, fire_cooldown_s: 0.115, reload_time_s: 1.500, is_projectile: false, kill_score: 0, scope: false, melee: false, aim_speed_s: 0.130, speed_mlt: 0.95 },
+        WeaponDef { id: 2, name: "Pistol", ammo: Some(10.0), reserve_mult: Some(3.0), damage: 20, headshot_mult: 1.5, range: 700.0, fire_cooldown_s: 0.150, reload_time_s: 0.700, is_projectile: false, kill_score: 75, scope: false, melee: false, aim_speed_s: 0.110, speed_mlt: 1.05 },
+        WeaponDef { id: 3, name: "Submachine Gun", ammo: Some(24.0), reserve_mult: Some(3.0), damage: 18, headshot_mult: 1.5, range: 700.0, fire_cooldown_s: 0.095, reload_time_s: 1.000, is_projectile: false, kill_score: 0, scope: false, melee: false, aim_speed_s: 0.110, speed_mlt: 1.04 },
+        WeaponDef { id: 4, name: "Revolver", ammo: Some(6.0), reserve_mult: Some(4.0), damage: 66, headshot_mult: 1.5, range: 700.0, fire_cooldown_s: 0.450, reload_time_s: 0.900, is_projectile: false, kill_score: 50, scope: false, melee: false, aim_speed_s: 0.110, speed_mlt: 1.04 },
+        WeaponDef { id: 5, name: "Shotgun", ammo: Some(2.0), reserve_mult: Some(5.0), damage: 50, headshot_mult: 1.25, range: 160.0, fire_cooldown_s: 0.450, reload_time_s: 1.100, is_projectile: false, kill_score: 0, scope: false, melee: false, aim_speed_s: 0.120, speed_mlt: 1.0 },
+        WeaponDef { id: 6, name: "Machine Gun", ammo: Some(60.0), reserve_mult: Some(2.0), damage: 17, headshot_mult: 1.5, range: 700.0, fire_cooldown_s: 0.130, reload_time_s: 3.300, is_projectile: false, kill_score: 0, scope: false, melee: false, aim_speed_s: 0.200, speed_mlt: 0.79 },
+        WeaponDef { id: 7, name: "Semi Auto", ammo: Some(8.0), reserve_mult: Some(4.0), damage: 35, headshot_mult: 1.5, range: 1000.0, fire_cooldown_s: 0.150, reload_time_s: 1.200, is_projectile: false, kill_score: 0, scope: false, melee: false, aim_speed_s: 0.120, speed_mlt: 1.0 },
+        WeaponDef { id: 8, name: "Rocket Launcher", ammo: Some(3.0), reserve_mult: Some(4.0), damage: 25, headshot_mult: 1.0, range: 800.0, fire_cooldown_s: 0.320, reload_time_s: 1.500, is_projectile: true, kill_score: 75, scope: false, melee: false, aim_speed_s: 0.200, speed_mlt: 0.9 },
+        WeaponDef { id: 9, name: "Akimbo Uzi", ammo: Some(32.0), reserve_mult: Some(3.0), damage: 16, headshot_mult: 1.5, range: 500.0, fire_cooldown_s: 0.070, reload_time_s: 1.200, is_projectile: false, kill_score: 0, scope: false, melee: false, aim_speed_s: 0.120, speed_mlt: 1.04 },
+        WeaponDef { id: 10, name: "Desert Eagle", ammo: Some(7.0), reserve_mult: Some(4.0), damage: 45, headshot_mult: 1.5, range: 700.0, fire_cooldown_s: 0.450, reload_time_s: 1.000, is_projectile: false, kill_score: 50, scope: false, melee: false, aim_speed_s: 0.110, speed_mlt: 1.0 },
+        WeaponDef { id: 11, name: "Alien Blaster", ammo: Some(4.0), reserve_mult: Some(4.0), damage: 45, headshot_mult: 1.5, range: 700.0, fire_cooldown_s: 0.170, reload_time_s: 1.500, is_projectile: false, kill_score: 50, scope: false, melee: false, aim_speed_s: 0.120, speed_mlt: 1.0 },
+        WeaponDef { id: 12, name: "Combat Knife", ammo: None, reserve_mult: None, damage: 50, headshot_mult: 1.0, range: 15.0, fire_cooldown_s: 0.250, reload_time_s: 0.0, is_projectile: false, kill_score: 0, scope: false, melee: true, aim_speed_s: 0.100, speed_mlt: 1.1 },
+        WeaponDef { id: 13, name: "Crossbow", ammo: Some(1.0), reserve_mult: Some(6.0), damage: 100, headshot_mult: 1.5, range: 700.0, fire_cooldown_s: 0.150, reload_time_s: 0.900, is_projectile: true, kill_score: 75, scope: false, melee: false, aim_speed_s: 0.120, speed_mlt: 1.0 },
+        WeaponDef { id: 14, name: "Famas", ammo: Some(24.0), reserve_mult: Some(3.0), damage: 28, headshot_mult: 1.5, range: 900.0, fire_cooldown_s: 0.330, reload_time_s: 1.500, is_projectile: false, kill_score: 0, scope: false, melee: false, aim_speed_s: 0.130, speed_mlt: 0.95 },
     ]
 }
 
@@ -161,6 +193,8 @@ pub struct PlayerSim {
     pub radius_offset: f64,
     // +3656: slide_timer (IDA 0xff7ef0)
     pub slide_timer: f64,
+    /// True when the player can initiate a slide on the next crouch-landing.
+    pub can_slide: bool,
     // +3896, +3912, +3920, +3928, +3936: SRM walljump/dash state (IDA 0x1010e10)
     pub srm_timer: f64,
     pub srm_boost: f64,
@@ -220,6 +254,10 @@ pub struct PlayerSim {
 
 impl PlayerSim {
     pub fn new(id: u32, name: String, team: u8, spawn: [f64; 3]) -> Self {
+        Self::new_with_yaw(id, name, team, spawn, 0.0)
+    }
+
+    pub fn new_with_yaw(id: u32, name: String, team: u8, spawn: [f64; 3], yaw: f64) -> Self {
         Self {
             id,
             name,
@@ -240,13 +278,14 @@ impl PlayerSim {
             vel_x: 0.0,
             vel_y: 0.0,
             vel_z: 0.0,
-            yaw: 0.0,
+            yaw: wrap_yaw(yaw),
             pitch: 0.0,
             height: PLAYER_HEIGHT,
             head_mlt: 1.0,
             mode_head_mlt: 1.0,
             radius_offset: 0.0,
             slide_timer: 0.0,
+            can_slide: true,
             srm_timer: 0.0,
             srm_boost: 0.0,
             srm_vel_x: 0.0,
@@ -384,14 +423,53 @@ pub struct WorldCollider {
     pub spatial_margin: f64,
     pub is_cylinder: bool,
     pub tall_bounds: bool,
+    /// Three.js XYZ Euler rotation in radians (`[rx, ry, rz]`).
+    pub rot: [f64; 3],
+}
+
+impl WorldCollider {
+    pub fn has_rotation(&self) -> bool {
+        self.rot[0].abs() > 1e-6 || self.rot[1].abs() > 1e-6 || self.rot[2].abs() > 1e-6
+    }
+
+    /// 3x3 rotation matrix `R = Rx(rx) * Ry(ry) * Rz(rz)` matching Three.js `Euler('XYZ')`.
+    pub fn rotation_matrix(&self) -> [[f64; 3]; 3] {
+        let (sx, cx) = self.rot[0].sin_cos();
+        let (sy, cy) = self.rot[1].sin_cos();
+        let (sz, cz) = self.rot[2].sin_cos();
+        [
+            [cy * cz, -cy * sz, sy],
+            [cx * sz + sx * sy * cz, cx * cz - sx * sy * sz, -sx * cy],
+            [sx * sz - cx * sy * cz, sx * cz + cx * sy * sz, cx * cy],
+        ]
+    }
+
+    /// World-space enclosing AABB half-extents for spatial hashing and broadphase checks.
+    pub fn world_aabb_half_extents(&self) -> [f64; 3] {
+        let hy = if self.col_half_y == 0.0 {
+            self.half_y
+        } else {
+            self.col_half_y
+        };
+        if !self.has_rotation() {
+            return [self.half_x, hy, self.half_z];
+        }
+        let r = self.rotation_matrix();
+        [
+            r[0][0].abs() * self.half_x + r[0][1].abs() * hy + r[0][2].abs() * self.half_z,
+            r[1][0].abs() * self.half_x + r[1][1].abs() * hy + r[1][2].abs() * self.half_z,
+            r[2][0].abs() * self.half_x + r[2][1].abs() * hy + r[2][2].abs() * self.half_z,
+        ]
+    }
 }
 
 /// Per-spawn eligibility metadata (`KrunkNative/shared/src/map.c:1275-1284`).
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct SpawnMeta {
     pub team: u8,
     pub comp: bool,
     pub team_only: bool,
+    pub yaw: f64,
 }
 
 /// Spatial hash grid accelerating collision and ray queries (`IDA 0xfd60f0`).
@@ -503,6 +581,7 @@ impl SpatialWorld {
                 spatial_margin: 0.0,
                 is_cylinder,
                 tall_bounds: false,
+                rot: [b.rot[0] as f64, b.rot[1] as f64, b.rot[2] as f64],
             };
             let idx = colliders.len();
             colliders.push(col);
@@ -522,6 +601,7 @@ impl SpatialWorld {
                 team: s.team,
                 comp: s.comp,
                 team_only: s.team_only,
+                yaw: s.yaw as f64,
             })
             .collect();
         let death_y = if map.death_y.is_finite() {
@@ -611,10 +691,16 @@ impl SpatialWorld {
     }
 
     pub fn spawn_for_index(&self, index: usize) -> [f64; 3] {
+        self.spawn_with_yaw_for_index(index).0
+    }
+
+    pub fn spawn_with_yaw_for_index(&self, index: usize) -> ([f64; 3], f64) {
         if self.spawns.is_empty() {
-            [0.0, 0.0, 0.0]
+            ([0.0, 0.0, 0.0], 0.0)
         } else {
-            self.spawns[index % self.spawns.len()]
+            let idx = index % self.spawns.len();
+            let yaw = self.spawn_meta.get(idx).map(|m| m.yaw).unwrap_or(0.0);
+            (self.spawns[idx], yaw)
         }
     }
 
@@ -647,9 +733,7 @@ impl SpatialWorld {
         }
         let dir = [dx / dist, dy / dist, dz / dist];
         for col in &self.colliders {
-            let min = [col.x - col.half_x, col.y - col.half_y, col.z - col.half_z];
-            let max = [col.x + col.half_x, col.y + col.half_y, col.z + col.half_z];
-            if ray_aabb_hitscan(origin, dir, min, max, dist).is_some() {
+            if ray_collider_hitscan(origin, dir, col, dist).is_some() {
                 return false;
             }
         }
@@ -670,8 +754,21 @@ impl SpatialWorld {
         use_comp: bool,
         tie_pick: usize,
     ) -> [f64; 3] {
+        self.select_spawn_point_with_yaw(player_id, player_team, players, use_comp, tie_pick)
+            .0
+    }
+
+    /// Like [`Self::select_spawn_point`], also returning the spawn's initial yaw in radians.
+    pub fn select_spawn_point_with_yaw(
+        &self,
+        player_id: u32,
+        player_team: u8,
+        players: &[PlayerSim],
+        use_comp: bool,
+        tie_pick: usize,
+    ) -> ([f64; 3], f64) {
         if self.spawns.is_empty() {
-            return [0.0, 0.0, 0.0];
+            return ([0.0, 0.0, 0.0], 0.0);
         }
         let counted: Vec<&PlayerSim> = players
             .iter()
@@ -739,10 +836,12 @@ impl SpatialWorld {
             }
             if !best_indices.is_empty() {
                 let pick = best_indices[tie_pick % best_indices.len()];
-                return self.spawns[pick];
+                let yaw = self.spawn_meta.get(pick).map(|m| m.yaw).unwrap_or(0.0);
+                return (self.spawns[pick], yaw);
             }
         }
-        self.spawns[0]
+        let yaw = self.spawn_meta.first().map(|m| m.yaw).unwrap_or(0.0);
+        (self.spawns[0], yaw)
     }
     /// IDA 0xfd60f0 | crates/kr-sim/src/game/world.rs:237 (`sub_FD60F0`)
     /// Full-function 1:1 port: bounds-checks `collider_idx`, computes clamped 3D spatial-hash
@@ -800,17 +899,23 @@ pub fn spatial_hash_cell_bounds(
             .clamp(i32::MIN as f64, i32::MAX as f64) as i32
     };
     // C: (v111 - v113 + -6.0 - v124) / cell_size, mirrored for max_x / min_z / max_z and Y bounds
-    let min_x = clamp_cell(obj.x - obj.half_x - 6.0 - obj.spatial_margin);
-    let min_y = clamp_cell(obj.y - obj.half_y - 6.0 - obj.spatial_margin);
-    let min_z = clamp_cell(obj.z - obj.half_z - 6.0 - obj.spatial_margin);
-    let max_x = clamp_cell(obj.x + obj.half_x + 6.0 + obj.spatial_margin);
-    let max_y = clamp_cell(obj.y + obj.half_y + 6.0 + obj.spatial_margin);
-    let max_z = clamp_cell(obj.z + obj.half_z + 6.0 + obj.spatial_margin);
+    let [hx, hy, hz] = if obj.has_rotation() {
+        obj.world_aabb_half_extents()
+    } else {
+        [obj.half_x, obj.half_y, obj.half_z]
+    };
+    let min_x = clamp_cell(obj.x - hx - 6.0 - obj.spatial_margin);
+    let min_y = clamp_cell(obj.y - hy - 6.0 - obj.spatial_margin);
+    let min_z = clamp_cell(obj.z - hz - 6.0 - obj.spatial_margin);
+    let max_x = clamp_cell(obj.x + hx + 6.0 + obj.spatial_margin);
+    let max_y = clamp_cell(obj.y + hy + 6.0 + obj.spatial_margin);
+    let max_z = clamp_cell(obj.z + hz + 6.0 + obj.spatial_margin);
     (min_x, min_y, min_z, max_x, max_y, max_z)
 }
 
 /// IDA 0xff8e80 | crates/kr-sim/src/game/procinputs.rs
-/// 1:1 port of player cylinder & AABB collision test (`sub_FF8E80`).
+/// 1:1 port of player cylinder & AABB collision test (`sub_FF8E80`), extended with OBB
+/// intersection for rotated map colliders (`WorldCollider::rot`).
 pub fn player_collides_world(
     player: &PlayerSim,
     class_radius: f64,
@@ -843,6 +948,38 @@ pub fn player_collides_world(
     } else {
         0.0
     };
+
+    if obj.has_rotation() {
+        let rm = obj.rotation_matrix();
+        let py_total = player.height + class_height_pad;
+        let py_half = py_total * 0.5;
+        let pc = [player.x, player.y + py_half, player.z];
+        let oc = [obj.x, obj.y + extra_top * 0.5, obj.z];
+        let local_h = [obj.half_x + margin, eff_half_y + extra_top * 0.5, obj.half_z + margin];
+        let world_h = [
+            rm[0][0].abs() * local_h[0] + rm[0][1].abs() * local_h[1] + rm[0][2].abs() * local_h[2],
+            rm[1][0].abs() * local_h[0] + rm[1][1].abs() * local_h[1] + rm[1][2].abs() * local_h[2],
+            rm[2][0].abs() * local_h[0] + rm[2][1].abs() * local_h[1] + rm[2][2].abs() * local_h[2],
+        ];
+        let rel = [pc[0] - oc[0], pc[1] - oc[1], pc[2] - oc[2]];
+        // World-axis SAT checks
+        if rel[0].abs() >= world_h[0] + r
+            || rel[1].abs() > world_h[1] + py_half
+            || rel[2].abs() >= world_h[2] + r
+        {
+            return false;
+        }
+        // OBB local-axis SAT checks (project rel and player AABB onto each OBB column axis)
+        for k in 0..3 {
+            let proj_rel = (rel[0] * rm[0][k] + rel[1] * rm[1][k] + rel[2] * rm[2][k]).abs();
+            let proj_player =
+                rm[0][k].abs() * r + rm[1][k].abs() * py_half + rm[2][k].abs() * r;
+            if proj_rel >= local_h[k] + proj_player {
+                return false;
+            }
+        }
+        return true;
+    }
 
     let ex = obj.half_x + margin;
     if obj.x + ex > player.x - r && player.x + r > obj.x - ex {
@@ -1114,6 +1251,40 @@ pub fn resolve_hitscan(
     resolve_hitscan_at(shooter_id, origin, dir, weapon, world, players, None)
 }
 
+/// Ray intersection against a `WorldCollider` (supports rotated OBBs).
+pub fn ray_collider_hitscan(
+    origin: [f64; 3],
+    dir: [f64; 3],
+    col: &WorldCollider,
+    max_dist: f64,
+) -> Option<f64> {
+    let eff_half_y = if col.col_half_y == 0.0 {
+        col.half_y
+    } else {
+        col.col_half_y
+    };
+    if !col.has_rotation() {
+        let min = [col.x - col.half_x, col.y - eff_half_y, col.z - col.half_z];
+        let max = [col.x + col.half_x, col.y + eff_half_y, col.z + col.half_z];
+        return ray_aabb_hitscan(origin, dir, min, max, max_dist);
+    }
+    let rm = col.rotation_matrix();
+    let rel = [origin[0] - col.x, origin[1] - col.y, origin[2] - col.z];
+    let local_o = [
+        rel[0] * rm[0][0] + rel[1] * rm[1][0] + rel[2] * rm[2][0],
+        rel[0] * rm[0][1] + rel[1] * rm[1][1] + rel[2] * rm[2][1],
+        rel[0] * rm[0][2] + rel[1] * rm[1][2] + rel[2] * rm[2][2],
+    ];
+    let local_d = [
+        dir[0] * rm[0][0] + dir[1] * rm[1][0] + dir[2] * rm[2][0],
+        dir[0] * rm[0][1] + dir[1] * rm[1][1] + dir[2] * rm[2][1],
+        dir[0] * rm[0][2] + dir[1] * rm[1][2] + dir[2] * rm[2][2],
+    ];
+    let min = [-col.half_x, -eff_half_y, -col.half_z];
+    let max = [col.half_x, eff_half_y, col.half_z];
+    ray_aabb_hitscan(local_o, local_d, min, max, max_dist)
+}
+
 /// Perform lag-compensated authoritative hitscan at optional `rewind_ms` (`syncTimes` `servTim + prg * tick_ms`,
 /// bounded to `STATE_HISTORY_WINDOW_MS = 500 ms` per `player.c:2993`).
 // IDA 0x1002680 + IDA 0x100aa70
@@ -1130,9 +1301,7 @@ pub fn resolve_hitscan_at(
 
     // Occlude against world geometry
     for col in &world.colliders {
-        let min = [col.x - col.half_x, col.y - col.half_y, col.z - col.half_z];
-        let max = [col.x + col.half_x, col.y + col.half_y, col.z + col.half_z];
-        if let Some(t) = ray_aabb_hitscan(origin, dir, min, max, best_dist) {
+        if let Some(t) = ray_collider_hitscan(origin, dir, col, best_dist) {
             if t < best_dist {
                 best_dist = t;
             }
@@ -1547,6 +1716,30 @@ pub fn blocked_horizontally(
     hit
 }
 
+fn collider_footprint_overlaps(c: &WorldCollider, x: f64, z: f64, r: f64) -> bool {
+    if c.is_cylinder {
+        return ((c.x - x).powi(2) + (c.z - z).powi(2)).sqrt() < c.half_x + r;
+    }
+    if !c.has_rotation() {
+        return (c.x - x).abs() < c.half_x + r && (c.z - z).abs() < c.half_z + r;
+    }
+    let world_h = c.world_aabb_half_extents();
+    if (c.x - x).abs() >= world_h[0] + r || (c.z - z).abs() >= world_h[2] + r {
+        return false;
+    }
+    if c.rot[0].abs() <= 1e-6 && c.rot[2].abs() <= 1e-6 {
+        let (sy, cy) = c.rot[1].sin_cos();
+        let dx = x - c.x;
+        let dz = z - c.z;
+        let lx = dx * cy - dz * sy;
+        let lz = dx * sy + dz * cy;
+        let px = cy.abs() * r + sy.abs() * r;
+        let pz = sy.abs() * r + cy.abs() * r;
+        return lx.abs() < c.half_x + px && lz.abs() < c.half_z + pz;
+    }
+    true
+}
+
 /// Highest walkable surface under the footprint at `(x, z)` whose top is at or below `max_top`:
 /// collider tops (boxes and cylinders) and collidable map ramp surfaces.
 /// Matches `crates/kr-sim/src/real_physics.rs:support_top`.
@@ -1566,18 +1759,15 @@ pub fn support_top(
     };
     for i in nearby_colliders(&world.grid, x, z, r, p.y - 64.0, max_top) {
         let c = &world.colliders[i];
-        let half_y = if c.col_half_y == 0.0 {
+        let half_y = if c.has_rotation() {
+            c.world_aabb_half_extents()[1]
+        } else if c.col_half_y == 0.0 {
             c.half_y
         } else {
             c.col_half_y
         };
         let top = c.y + half_y;
-        let over = if c.is_cylinder {
-            ((c.x - x).powi(2) + (c.z - z).powi(2)).sqrt() < c.half_x + r
-        } else {
-            (c.x - x).abs() < c.half_x + r && (c.z - z).abs() < c.half_z + r
-        };
-        if over {
+        if collider_footprint_overlaps(c, x, z, r) {
             take(top);
         }
     }
@@ -1604,18 +1794,19 @@ pub fn ceiling_bottom(
     let mut best: Option<f64> = None;
     for i in nearby_colliders(&world.grid, p.x, p.z, r, head_now, head_next) {
         let c = &world.colliders[i];
-        let half_y = if c.col_half_y == 0.0 {
+        let half_y = if c.has_rotation() {
+            c.world_aabb_half_extents()[1]
+        } else if c.col_half_y == 0.0 {
             c.half_y
         } else {
             c.col_half_y
         };
         let bottom = c.y - half_y;
-        let over = if c.is_cylinder {
-            ((c.x - p.x).powi(2) + (c.z - p.z).powi(2)).sqrt() < c.half_x + r
-        } else {
-            (c.x - p.x).abs() < c.half_x + r && (c.z - p.z).abs() < c.half_z + r
-        };
-        if over && bottom >= head_now - 1e-9 && bottom <= head_next && best.is_none_or(|b| bottom < b) {
+        if collider_footprint_overlaps(c, p.x, p.z, r)
+            && bottom >= head_now - 1e-9
+            && bottom <= head_next
+            && best.is_none_or(|b| bottom < b)
+        {
             best = Some(bottom);
         }
     }
@@ -1628,10 +1819,11 @@ pub fn ceiling_bottom(
 pub fn step_vertical(player: &mut PlayerSim, world: &SpatialWorld, dt: f64) -> bool {
     let reach = if player.on_ground { CLIMB_HEIGHT } else { 0.01 };
     let support = support_top(world, player, player.x, player.z, player.y + reach);
+    let prev_vy = player.vel_y;
     if !player.on_ground {
         player.vel_y -= GRAVITY * dt;
     }
-    let mut new_y = player.y + player.vel_y * dt;
+    let mut new_y = player.y + (prev_vy + player.vel_y) * 0.5 * dt;
     match support {
         Some(top) if new_y <= top + 1e-9 && (player.on_ground || player.vel_y <= 0.0) => {
             new_y = top;
@@ -1761,34 +1953,106 @@ pub fn proc_inputs_step(
         }
     }
 
-    // IDA 0xfe3030 (Default.mov, 0xfe886d..0xfe88d1) & player.c:1811-1812:
-    // vel += accel * (cos(move_dir - yaw), sin(move_dir - yaw)).
-    // Forward (move_dir = -PI/2): (-sin yaw, -cos yaw); right (move_dir = 0): (+cos yaw, -sin yaw).
-    let (sin_y, cos_y) = jump_heading(player);
-    let move_x = -sin_y * (input.forward as f64) + cos_y * (input.right as f64);
-    let move_z = -cos_y * (input.forward as f64) - sin_y * (input.right as f64);
-    let slow_mult = (1.0 - input.slowdown.clamp(0.0, 0.9)).max(0.1);
-    let mut speed = MOVE_SPEED * slow_mult;
-    if player.crouching {
-        speed *= CROUCH_SPEED_MULT;
+    // Real v10 horizontal kinematics (`KrunkNative/shared/src/player.c:2513-2648`):
+    // acceleration + exponential per-ms deceleration (`fixMov` exact integral) + slidehopping.
+    let was_on_ground = player.on_ground;
+    let prev_y = player.y;
+    if !player.crouching {
+        player.can_slide = true;
     }
-    if input.scope {
-        speed *= AIM_SLOW;
+    if !player.on_ground || !player.crouching {
+        player.slide_timer = 0.0;
     }
-    player.vel_x = move_x * speed;
-    player.vel_z = move_z * speed;
 
-    // Axis-separated horizontal move so walls slide instead of stopping dead; only the part
-    // of a collider above CLIMB_HEIGHT blocks horizontally (real_physics.rs:899-912).
-    let nx = player.x + player.vel_x * dt;
+    let (sin_y, cos_y) = jump_heading(player);
+    let mut move_x = -sin_y * (input.forward as f64) + cos_y * (input.right as f64);
+    let mut move_z = -cos_y * (input.forward as f64) - sin_y * (input.right as f64);
+    let move_len = move_x.hypot(move_z);
+    if move_len > 1.0 {
+        move_x /= move_len;
+        move_z /= move_len;
+    }
+
+    let slow_mult = (1.0 - input.slowdown.clamp(0.0, 0.9)).max(0.1);
+    let class_spd = class_speed_mlt(player.class_index);
+    let weapon_spd = if player.weapons.is_empty() {
+        1.0
+    } else {
+        weapon_table
+            .get(player.active_weapon_id().max(0) as usize)
+            .map(|w| w.speed_mlt)
+            .unwrap_or(1.0)
+    };
+    let mut accel = if player.on_ground {
+        GROUND_ACCEL * class_spd
+    } else {
+        AIR_ACCEL
+    };
+    if input.scope || player.aim_val <= 0.0 {
+        accel *= AIM_SLOW;
+    }
+    if player.crouching {
+        accel *= CROUCH_SPEED_MULT;
+    }
+    accel *= weapon_spd * slow_mult * dt;
+
+    let mut decel = if player.on_ground {
+        GROUND_DECEL
+    } else {
+        AIR_DECEL
+    };
+
+    if player.slide_timer > 0.0 {
+        player.slide_timer = (player.slide_timer - dt).max(0.0);
+        if player.slide_timer > 0.0 {
+            accel *= 0.25;
+            decel = SLIDE_DECEL;
+            let spd = player.vel_x.hypot(player.vel_z);
+            player.vel_x = -sin_y * spd;
+            player.vel_z = -cos_y * spd;
+        }
+    }
+
+    player.vel_x += move_x * accel;
+    player.vel_z += move_z * accel;
+
+    // Axis-separated horizontal move using exact exponential decay integral (`fixMov`)
+    // so speed is tickrate-independent and walls slide cleanly.
+    let dt_ms = dt * 1000.0;
+    let decay = decel.powf(dt_ms);
+    let ln_decel_s = decel.ln() * 1000.0;
+    let integrate_axis = |v0: f64| -> (f64, f64) {
+        if v0 == 0.0 || dt_ms <= 0.0 {
+            return (0.0, v0);
+        }
+        let v_new = v0 * decay;
+        let disp = if ln_decel_s.abs() > 1e-12 {
+            (v_new - v0) / ln_decel_s
+        } else {
+            v0 * dt
+        };
+        let cropped = if v_new.abs() < MIN_DECEL_VEL {
+            0.0
+        } else {
+            v_new
+        };
+        (disp, cropped)
+    };
+
+    let (dx, next_vx) = integrate_axis(player.vel_x);
+    let nx = player.x + dx;
     if !blocked_horizontally(world, player, nx, player.z, CLIMB_HEIGHT) {
         player.x = nx;
+        player.vel_x = next_vx;
     } else {
         player.vel_x = 0.0;
     }
-    let nz = player.z + player.vel_z * dt;
+
+    let (dz, next_vz) = integrate_axis(player.vel_z);
+    let nz = player.z + dz;
     if !blocked_horizontally(world, player, player.x, nz, CLIMB_HEIGHT) {
         player.z = nz;
+        player.vel_z = next_vz;
     } else {
         player.vel_z = 0.0;
     }
@@ -1797,11 +2061,21 @@ pub fn proc_inputs_step(
         player.vel_y = JUMP_VELOCITY;
         player.on_ground = false;
         player.did_jump = true;
+        player.slide_timer = 0.0;
     }
 
     if step_vertical(player, world, dt) {
         return;
     }
+
+    // Trigger slidehop boost on crouch-landing (`player_reset_step` in `player.c:969-984`).
+    if !was_on_ground && player.on_ground && prev_y > player.y && player.crouching && player.can_slide {
+        player.can_slide = false;
+        player.slide_timer = SLIDE_TIME;
+        player.vel_x *= PLAYER_SLIDE_VEL_MLT;
+        player.vel_z *= PLAYER_SLIDE_VEL_MLT;
+    }
+
     if player.on_ground {
         player.air_time = 0.0;
         let horiz_speed = (player.vel_x * player.vel_x + player.vel_z * player.vel_z).sqrt();
@@ -2204,5 +2478,183 @@ mod tests {
         assert_eq!(r3.resolved_ammo, 3.0);
         assert_eq!(w.objectives[0].owner_player, Some(88));
         assert_eq!(w.objectives[0].pickup_weapon_id, None);
+    }
+
+    #[test]
+    fn v10_jump_apex_and_constants() {
+        assert_eq!(GRAVITY, 150.0);
+        assert_eq!(JUMP_VELOCITY, 72.0);
+        assert_eq!(CROUCH_HEIGHT, 8.0);
+
+        let mut w = empty_world();
+        w.colliders.push(WorldCollider {
+            x: 0.0,
+            y: -1.0,
+            z: 0.0,
+            half_x: 100.0,
+            half_y: 1.0,
+            half_z: 100.0,
+            ..Default::default()
+        });
+        w.insert_collider_into_grid(0, SPATIAL_CELL_SIZE);
+        let wt = default_weapon_table();
+        let mut p = PlayerSim::new(1, "jumper".into(), 0, [0.0, 0.0, 0.0]);
+
+        let dt = 1.0 / 60.0;
+        let mut max_y = 0.0_f64;
+        for tick in 0..80 {
+            let input = PlayerInputStep {
+                jump: tick == 0,
+                ..Default::default()
+            };
+            proc_inputs_step(&mut p, &input, &w, &wt, dt);
+            max_y = max_y.max(p.y);
+        }
+        assert!(
+            (17.0..=17.5).contains(&max_y),
+            "expected v10 jump apex ~17.28u (not 7.5u), got {max_y}"
+        );
+        assert!(p.on_ground && p.y.abs() < 1e-6);
+    }
+
+    #[test]
+    fn v10_rotated_collider_obb_collision() {
+        // Thin wall: 20u wide along local X, 2u thick along local Z, rotated 90 deg around Y.
+        // In world space it spans X: [-1, 1], Z: [-10, 10] (NOT X: [-10, 10], Z: [-1, 1]).
+        let wall = WorldCollider {
+            x: 0.0,
+            y: 5.0,
+            z: 0.0,
+            half_x: 10.0,
+            half_y: 5.0,
+            half_z: 1.0,
+            rot: [0.0, std::f64::consts::FRAC_PI_2, 0.0],
+            ..Default::default()
+        };
+
+        // Player at (0, 0, 8) is inside the rotated wall -> must collide.
+        let p_hit = PlayerSim::new(1, "hit".into(), 0, [0.0, 0.0, 8.0]);
+        assert!(
+            player_collides_world(&p_hit, PLAYER_RADIUS, 0.0, true, &wall, 0.0),
+            "rotated wall must block along its real rotated Z extent"
+        );
+
+        // Player at (8, 0, 0) is outside the rotated wall (would have hit an unrotated phantom wall).
+        let p_clear = PlayerSim::new(2, "clear".into(), 0, [8.0, 0.0, 0.0]);
+        assert!(
+            !player_collides_world(&p_clear, PLAYER_RADIUS, 0.0, true, &wall, 0.0),
+            "rotated wall must NOT create a phantom wall along its unrotated X extent"
+        );
+    }
+
+    #[test]
+    fn v10_slidehop_boosts_horizontal_velocity() {
+        let mut w = empty_world();
+        w.colliders.push(WorldCollider {
+            x: 0.0,
+            y: -1.0,
+            z: 0.0,
+            half_x: 500.0,
+            half_y: 1.0,
+            half_z: 500.0,
+            ..Default::default()
+        });
+        w.insert_collider_into_grid(0, SPATIAL_CELL_SIZE);
+        let wt = default_weapon_table();
+        let mut p = PlayerSim::new(1, "slider".into(), 0, [0.0, 0.0, 0.0]);
+        let dt = 1.0 / 60.0;
+
+        // Build horizontal speed on the ground, then jump, then crouch into landing.
+        for _ in 0..30 {
+            proc_inputs_step(
+                &mut p,
+                &PlayerInputStep {
+                    forward: 1.0,
+                    ..Default::default()
+                },
+                &w,
+                &wt,
+                dt,
+            );
+        }
+        proc_inputs_step(
+            &mut p,
+            &PlayerInputStep {
+                forward: 1.0,
+                jump: true,
+                ..Default::default()
+            },
+            &w,
+            &wt,
+            dt,
+        );
+        assert!(!p.on_ground);
+        let pre_land_speed = p.vel_x.hypot(p.vel_z);
+        let mut slid = false;
+        for _ in 0..90 {
+            let was_air = !p.on_ground;
+            let falling = p.vel_y < 0.0;
+            proc_inputs_step(
+                &mut p,
+                &PlayerInputStep {
+                    forward: 1.0,
+                    crouch: falling,
+                    ..Default::default()
+                },
+                &w,
+                &wt,
+                dt,
+            );
+            if was_air && p.on_ground {
+                let post_land_speed = p.vel_x.hypot(p.vel_z);
+                assert!(p.slide_timer > 0.3, "expected slide_timer set on crouch landing, got {}", p.slide_timer);
+                assert!(
+                    post_land_speed > pre_land_speed * 1.05,
+                    "expected slidehop boost: pre={pre_land_speed}, post={post_land_speed}"
+                );
+                slid = true;
+                break;
+            }
+        }
+        assert!(slid, "player should land and trigger slidehop");
+    }
+
+    #[test]
+    fn v10_class_and_weapon_speed_multipliers() {
+        let mut w = empty_world();
+        w.colliders.push(WorldCollider {
+            x: 0.0,
+            y: -1.0,
+            z: 0.0,
+            half_x: 500.0,
+            half_y: 1.0,
+            half_z: 500.0,
+            ..Default::default()
+        });
+        w.insert_collider_into_grid(0, SPATIAL_CELL_SIZE);
+        let wt = default_weapon_table();
+
+        let mut fast = PlayerSim::new(1, "rng".into(), 0, [0.0, 0.0, 0.0]);
+        set_player_loadout(&mut fast, &wt, None, false, 2, &[Some(3)]);
+        fast.class_index = 2; // Run N Gun (1.18) + SMG (1.04)
+
+        let mut slow = PlayerSim::new(2, "snp".into(), 0, [0.0, 0.0, 0.0]);
+        set_player_loadout(&mut slow, &wt, None, false, 3, &[Some(6)]);
+        slow.class_index = 3; // Spray N Pray (0.9) + LMG (0.79)
+
+        let step = PlayerInputStep {
+            forward: 1.0,
+            ..Default::default()
+        };
+        for _ in 0..20 {
+            proc_inputs_step(&mut fast, &step, &w, &wt, 0.05);
+            proc_inputs_step(&mut slow, &step, &w, &wt, 0.05);
+        }
+        assert!(
+            fast.vel_z.abs() > slow.vel_z.abs() * 1.5,
+            "Run N Gun + SMG ({}) must be significantly faster than Spray N Pray + LMG ({})",
+            fast.vel_z.abs(),
+            slow.vel_z.abs()
+        );
     }
 }

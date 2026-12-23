@@ -8328,208 +8328,143 @@ pub fn sub_1293100(mut a1: i64, mut a2: u32, mut a3: i64, mut a4: i64) {
 }
 
 // evidence=ida-hexrays | addr=0x12933b0 | size=385B | source=crates/kr-ui/src/atom.rs:?
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens)]
-pub fn sub_12933b0(mut a1: i64, mut a2: i64) -> i64 {
-    let mut v10: i64 = 0_i64;
-    let mut v12: u64 = 0_u64;
-    let mut v13: i64 = 0_i64;
-    let mut v14: i64 = 0_i64;
-    let mut v15: u64 = 0_u64;
-    let mut v16: u32 = 0_u32;
-    let mut v18: i64 = 0_i64;
-    let mut v19: i64 = 0_i64;
-    let mut v2: u8 = 0_u8;
-    let mut v20: i64 = 0_i64;
-    let mut v21: i64 = 0_i64;
-    let mut v3: u8 = 0_u8;
-    let mut v4: u8 = 0_u8;
-    let mut v5: i32 = 0_i32;
-    let mut v6: i64 = 0_i64;
-    let mut v7: i64 = 0_i64;
-    let mut v8: u64 = 0_u64;
-    let mut v9: i64 = 0_i64;
-    let mut _pc: usize = 0;
-    let mut _steps: u32 = 0;
-    'cfg: loop {
-        _steps = _steps.wrapping_add(1);
-        if _steps > 100_000 { break 'cfg; }
-        match _pc {
-            0 => {
-                _pc = if (a2 != 0_i64) { 1 } else { 44 };
+pub fn sub_12933b0(mut a1: i64, a2: i64) -> i64 {
+    let mut v2: u8;
+    let mut v3: u8;
+    let mut v4: u8;
+    unsafe {
+        if a2 != 0 {
+            let mut cur: *const i32 = a1 as usize as *const i32;
+            let v18: *const i32 = cur.add((8_i64.wrapping_mul(a2)) as usize);
+            v2 = 0;
+            v3 = 0;
+            v4 = 0;
+            loop {
+                let v5: i32 = *cur;
+                let v19: *const i32 = cur;
+                if ((*cur).wrapping_sub(2) as u32) < 0xA {
+                    v2 = 1;
+                } else if (v5.wrapping_sub(12) as u32) >= 2 {
+                    if v5 == 14 {
+                        v4 = 1;
+                    } else if v5 == 15 {
+                        v3 = 1;
+                    }
+                } else {
+                    let v6: i64 = *(cur as *const i64).add(3);
+                    if v6 != 0 {
+                        let mut v7: *const u64 = *(cur as *const *const u64).add(2);
+                        let v20: *const u64 = v7.add((42_i64.wrapping_mul(v6)) as usize);
+                        loop {
+                            let mut v8: u64 = *v7.add(40);
+                            let v9: *const u8 = if v8 < 3 {
+                                v7.add(38) as *const u8
+                            } else {
+                                v8 = *v7.add(39);
+                                *v7.add(38) as usize as *const u8
+                            };
+                            let mut v10: u64;
+                            v10 = 0;
+                            while v8 != v10 {
+                                let b = *v9.add(v10 as usize);
+                                v10 += 1;
+                                if b >= 2 {
+                                    v2 = 1;
+                                    break;
+                                }
+                            }
+                            let mut v12: u64 = *v7.add(4);
+                            let v21: *const u64 = v7.add(42);
+                            let v13: *const u64;
+                            let mut run_nested = false;
+                            if v12 < 4 {
+                                v13 = v7.add(5);
+                                if v12 != 0 {
+                                    run_nested = true;
+                                }
+                            } else {
+                                v12 = *v7.add(6);
+                                v13 = *v7.add(5) as usize as *const u64;
+                                if v12 != 0 {
+                                    run_nested = true;
+                                }
+                            }
+                            if run_nested {
+                                let v14: u64 = 88_u64.wrapping_mul(v12);
+                                let mut v15: u64;
+                                v15 = 0;
+                                loop {
+                                    let idx = (v15 / 8) as usize;
+                                    let v16: u32 = (sub_12933b0(
+                                        *v13.add(idx + 4) as i64,
+                                        *v13.add(idx + 5) as i64,
+                                    ) as u32)
+                                        & 0xFFFFFF;
+                                    v2 = ((v16 as u8) | v2) & 1;
+                                    v3 |= ((v16 >> 8) as u8) & 1;
+                                    v4 |= (v16 >= 0x10000) as u8;
+                                    v15 += 88;
+                                    if v14 == v15 {
+                                        break;
+                                    }
+                                }
+                            }
+                            v7 = v21;
+                            if v21 == v20 {
+                                break;
+                            }
+                        }
+                    }
+                }
+                cur = v19.add(8);
+                a1 = cur as usize as i64;
+                if v19.add(8) == v18 {
+                    return (((v4 as u32) << 16) | ((v3 as u32) << 8) | (v2 as u32)) as i64;
+                }
             }
-            1 => {
-                v18 = 0_i64;
-                v2 = (0_i64 as u8);
-                v3 = (0_i64 as u8);
-                v4 = (0_i64 as u8);
-                _pc = 2;
-            }
-            2 => {
-                _pc = if true { 3 } else { 43 };
-            }
-            3 => {
-                v5 = (0_i64 as i32);
-                v19 = a1;
-                _pc = if ((0_i64.wrapping_sub(2_i64)) < 10_i64) { 4 } else { 5 };
-            }
-            4 => {
-                v2 = (1_i64 as u8);
-                _pc = 38;
-            }
-            5 => {
-                _pc = if (((v5 as i64).wrapping_sub(12_i64)) >= 2_i64) { 6 } else { 13 };
-            }
-            6 => {
-                _pc = if ((v5 as i64) == 14_i64) { 7 } else { 8 };
-            }
-            7 => {
-                v4 = (1_i64 as u8);
-                _pc = 11;
-            }
-            8 => {
-                _pc = if ((v5 as i64) == 15_i64) { 9 } else { 10 };
-            }
-            9 => {
-                v3 = (1_i64 as u8);
-                _pc = 10;
-            }
-            10 => {
-                _pc = 11;
-            }
-            11 => {
-                _pc = 39;
-            }
-            12 => {
-                _pc = 13;
-            }
-            13 => {
-                v6 = 0_i64;
-                _pc = if (v6 != 0_i64) { 14 } else { 37 };
-            }
-            14 => {
-                v7 = 0_i64;
-                v20 = 0_i64;
-                _pc = 15;
-            }
-            15 => {
-                v8 = (0_i64 as u64);
-                _pc = if ((v8 as i64) < 3_i64) { 16 } else { 17 };
-            }
-            16 => {
-                v9 = (v7.wrapping_add(38_i64));
-                _pc = 18;
-            }
-            17 => {
-                v9 = 0_i64;
-                v8 = (0_i64 as u64);
-                _pc = 18;
-            }
-            18 => {
-                v10 = 0_i64;
-                _pc = 19;
-            }
-            19 => {
-                _pc = if ((v8 as i64) != v10) { 20 } else { 24 };
-            }
-            20 => {
-                _pc = if (0_i64 >= 2_i64) { 21 } else { 23 };
-            }
-            21 => {
-                v2 = (1_i64 as u8);
-                _pc = 24;
-            }
-            22 => {
-                _pc = 23;
-            }
-            23 => {
-                _pc = 19;
-            }
-            24 => {
-                v12 = (0_i64 as u64);
-                v21 = (v7.wrapping_add(42_i64));
-                _pc = if ((v12 as i64) < 4_i64) { 25 } else { 31 };
-            }
-            25 => {
-                v13 = (v7.wrapping_add(5_i64));
-                _pc = if ((v12 as i64) != 0_i64) { 26 } else { 30 };
-            }
-            26 => {
-                _pc = 27;
-            }
-            27 => {
-                v14 = (88_i64.wrapping_mul((v12 as i64)));
-                v15 = (0_i64 as u64);
-                _pc = 28;
-            }
-            28 => {
-                v16 = ((0_i64 & 16777215_i64) as u32);
-                v9 = (((v9 as i64) & !0xFF_i64) | (0_i64 & 0xFF_i64));
-                v2 = ((((v16 as i64) | (v2 as i64)) & 1_i64) as u8);
-                v3 = (((v3 as i64) | ((((((v16 as i64) as u64) >> 8) & 0xFF) as i64) & 1_i64)) as u8);
-                v4 = (((v4 as i64) | 0_i64) as u8);
-                v15 = ((v15 as i64).wrapping_add(88_i64) as u64);
-                _pc = if (v14 != (v15 as i64)) { 28 } else { 29 };
-            }
-            29 => {
-                _pc = 30;
-            }
-            30 => {
-                _pc = 35;
-            }
-            31 => {
-                v12 = (0_i64 as u64);
-                v13 = 0_i64;
-                _pc = if ((v12 as i64) != 0_i64) { 32 } else { 34 };
-            }
-            32 => {
-                _pc = 27;
-            }
-            33 => {
-                _pc = 34;
-            }
-            34 => {
-                _pc = 35;
-            }
-            35 => {
-                v7 = v21;
-                _pc = if (v21 != v20) { 15 } else { 36 };
-            }
-            36 => {
-                _pc = 37;
-            }
-            37 => {
-                _pc = 38;
-            }
-            38 => {
-                _pc = 39;
-            }
-            39 => {
-                a1 = (v19.wrapping_add(8_i64));
-                _pc = if ((v19.wrapping_add(8_i64)) == v18) { 40 } else { 42 };
-            }
-            40 => {
-                return (((v4 as i64).wrapping_shl((16_i64 as u32))) | (((v3 as i64).wrapping_shl((8_i64 as u32))) | (v2 as i64)));
-            }
-            41 => {
-                _pc = 42;
-            }
-            42 => {
-                _pc = 2;
-            }
-            43 => {
-                _pc = 44;
-            }
-            44 => {
-                v4 = (0_i64 as u8);
-                v3 = (0_i64 as u8);
-                v2 = (0_i64 as u8);
-                return (((v4 as i64).wrapping_shl((16_i64 as u32))) | (((v3 as i64).wrapping_shl((8_i64 as u32))) | (v2 as i64)));
-            }
-            45 => {
-                break 'cfg;
-            }
-            _ => break 'cfg,
         }
+        v4 = 0;
+        v3 = 0;
+        v2 = 0;
+        (((v4 as u32) << 16) | ((v3 as u32) << 8) | (v2 as u32)) as i64
     }
-    0_i64
+}
+
+#[cfg(test)]
+mod atom_lifted_tests {
+    use super::*;
+
+    #[test]
+    fn test_12933b0_selector_flags_and_recursion() {
+        // Empty returns 0
+        assert_eq!(sub_12933b0(0, 0), 0);
+
+        // 3 entries (each 8 i32s = 32 bytes): tag=3 (sets v2), tag=14 (sets v4), tag=15 (sets v3)
+        let mut entries = [0_i32; 24];
+        entries[0] = 3;
+        entries[8] = 14;
+        entries[16] = 15;
+        let res = sub_12933b0(entries.as_ptr() as usize as i64, 3);
+        assert_eq!(res, (1 << 16) | (1 << 8) | 1);
+
+        // Nested tag=12 with 1 child (42 u64s) whose inline array has byte >= 2 (sets v2)
+        // and 1 nested sub-item (11 u64s = 88 bytes) pointing to a tag=14 leaf (sets v4)
+        let mut leaf = [0_i32; 8];
+        leaf[0] = 14;
+        let mut child = [0_u64; 42];
+        // Inline byte list at child[38], len at child[40] = 2 (< 3)
+        child[40] = 2;
+        child[38] = 0x0002; // byte 0 = 2 (>= 2) -> sets v2 = 1
+        // Inline nested list at child[5..], count at child[4] = 1 (< 4)
+        child[4] = 1;
+        child[5 + 4] = leaf.as_ptr() as usize as u64;
+        child[5 + 5] = 1;
+
+        let mut parent = [0_u64; 4];
+        parent[0] = 12; // tag = 12
+        parent[2] = child.as_ptr() as usize as u64;
+        parent[3] = 1;
+        let nested_res = sub_12933b0(parent.as_ptr() as usize as i64, 1);
+        assert_eq!(nested_res, (1 << 16) | 1);
+    }
 }

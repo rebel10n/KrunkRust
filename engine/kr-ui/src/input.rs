@@ -9894,9 +9894,248 @@ pub fn sub_10c3cb0() {
     todo!()
 }
 
-// evidence=native-neighbor | addr=0x10c4970 | size=857B | source=crates/kr-ui/src/input.rs:? | panic_locs=0
-pub fn sub_10c4970() {
-    todo!()
+// evidence=ida-hexrays | addr=0x10c4970 | size=857B | source=crates/kr-ui/src/input.rs:?
+pub unsafe fn sub_10c4970(a1: *const u8, mut a2: i64, a3: u64) -> u64 {
+    let mut v3: *const u8 = *(a1.add(1432) as *const *const u8);
+    let v4: u64 = *(a1.add(1440) as *const u64);
+    let v37: *const u8 = v3.wrapping_add(8);
+    let mut v5: u64;
+    let mut v6: u64;
+    let mut v7: u64;
+    let mut v8: i64;
+    v5 = 0;
+    v6 = 0;
+    v7 = 0;
+    v8 = 0;
+    let v34: i64 = a2;
+
+    let mut _outer_guard = 2_u32;
+    let v19: u64 = loop {
+        if _outer_guard == 0 {
+            break 0;
+        }
+        let mut v9: i8 = 1;
+        let v20: u64;
+        let v21: u64;
+
+        if v4 < v5 {
+            v20 = v7;
+            v21 = *(a1.add(1440) as *const u64);
+        } else {
+            let mut v10: u64 = v5;
+            let (found_v20, found_v21, found_v9) = loop {
+                let v11: u64 = v4.wrapping_sub(v10);
+                let v12: *const u8 = v3.wrapping_add(v10 as usize);
+                if v11 <= 0xF {
+                    if v4 == v10 {
+                        v5 = *(a1.add(1440) as *const u64);
+                        break (v7, *(a1.add(1440) as *const u64), 1_i8);
+                    }
+                    let mut v13: u64;
+                    v13 = 0;
+                    let mut hit = false;
+                    while *v12.add(v13 as usize) != 10 {
+                        v13 += 1;
+                        if v11 == v13 {
+                            hit = true;
+                            break;
+                        }
+                    }
+                    if hit {
+                        v5 = *(a1.add(1440) as *const u64);
+                        break (v7, *(a1.add(1440) as *const u64), 1_i8);
+                    }
+                    v5 = v10 + v13 + 1;
+                    let cand_v21 = v13 + v10;
+                    if cand_v21 < v4 && *v3.add(cand_v21 as usize) == 10 {
+                        break (v5, cand_v21, 0_i8);
+                    }
+                    v10 = v5;
+                    if v5 > v4 {
+                        break (v7, *(a1.add(1440) as *const u64), 1_i8);
+                    }
+                    continue;
+                }
+
+                let v12_addr = v12 as usize as u64;
+                let mut v14: u64;
+                v14 = ((v12_addr.wrapping_add(7)) & 0xFFFF_FFFF_FFFF_FFF8_u64).wrapping_sub(v12_addr);
+                let mut skip_swar = false;
+                if v14 != 0 {
+                    let mut v16: u64;
+                    v16 = 0;
+                    let mut matched_unaligned = false;
+                    while *v12.add(v16 as usize) != 10 {
+                        v16 += 1;
+                        if v14 == v16 {
+                            matched_unaligned = true;
+                            break;
+                        }
+                    }
+                    if !matched_unaligned {
+                        v9 = 1;
+                        v5 = v10 + v16 + 1;
+                        let cand_v21 = v16 + v10;
+                        if cand_v21 < v4 && *v3.add(cand_v21 as usize) == 10 {
+                            break (v5, cand_v21, 0_i8);
+                        }
+                        v10 = v5;
+                        if v5 > v4 {
+                            break (v7, *(a1.add(1440) as *const u64), 1_i8);
+                        }
+                        continue;
+                    }
+                    let v15 = v11 - 16;
+                    if v14 > v11 - 16 {
+                        skip_swar = true;
+                    }
+                }
+
+                if !skip_swar {
+                    let v15 = v11 - 16;
+                    loop {
+                        let w_hi = (v37.wrapping_add((v10 + v14) as usize) as *const u64)
+                            .read_unaligned();
+                        let w_lo = (v37
+                            .wrapping_add((v10 + v14) as usize)
+                            .wrapping_sub(8) as *const u64)
+                            .read_unaligned();
+                        let w_lo2 = (v37
+                            .wrapping_add((v10 + v14) as usize)
+                            .wrapping_sub(8) as *const u64)
+                            .read_unaligned();
+                        let test = ((w_hi ^ 0x0A0A_0A0A_0A0A_0A0A_u64)
+                            | 0x0101_0101_0101_0100_u64
+                                .wrapping_sub(w_hi ^ 0x0A0A_0A0A_0A0A_0A0A_u64))
+                            & (w_lo
+                                | 0x0101_0101_0101_0100_u64
+                                    .wrapping_sub(w_lo2 ^ 0x0A0A_0A0A_0A0A_0A0A_u64))
+                            & 0x8080_8080_8080_8080_u64;
+                        if test != 0x8080_8080_8080_8080_u64 {
+                            break;
+                        }
+                        v14 += 16;
+                        if v14 > v15 {
+                            break;
+                        }
+                    }
+                }
+
+                if v11 == v14 {
+                    v5 = *(a1.add(1440) as *const u64);
+                    a2 = v34;
+                    v3 = *(a1.add(1432) as *const *const u8);
+                    break (v7, v5, 1_i8);
+                }
+
+                let v17: *const u8 = v12.wrapping_add(v14 as usize);
+                let mut v18: u64;
+                v18 = 0;
+                v3 = *(a1.add(1432) as *const *const u8);
+                v9 = 1;
+                let mut reached_end = false;
+                while *v17.add(v18 as usize) != 10 {
+                    v18 += 1;
+                    if v4 - v14 - v10 == v18 {
+                        reached_end = true;
+                        break;
+                    }
+                }
+                if reached_end {
+                    v5 = *(a1.add(1440) as *const u64);
+                    a2 = v34;
+                    break (v7, v5, 1_i8);
+                }
+                let v13 = v14 + v18;
+                a2 = v34;
+                v5 = v10 + v13 + 1;
+                let cand_v21 = v13 + v10;
+                if cand_v21 < v4 && *v3.add(cand_v21 as usize) == 10 {
+                    break (v5, cand_v21, 0_i8);
+                }
+                v10 = v5;
+                if v5 > v4 {
+                    break (v7, *(a1.add(1440) as *const u64), 1_i8);
+                }
+            };
+            v20 = found_v20;
+            v21 = found_v21;
+            v9 = found_v9;
+        }
+
+        let line_len = v21.wrapping_sub(v7);
+        if v8 != a2 {
+            v8 += 1;
+            v6 = v6.wrapping_add(line_len + 1);
+            v7 = v20;
+            if v9 != 0 {
+                return *(a1.add(1464) as *const u64);
+            }
+            continue;
+        }
+        break line_len;
+    };
+
+    let mut v22: u64 = a3;
+    if v19 < a3 {
+        v22 = v19;
+    }
+    let v23: u64 = v6.wrapping_add(v22);
+    let mut result: u64;
+    if *a1.add(1561) != 0 {
+        let mut v24: *const u8 = *(a1.add(1456) as *const *const u8);
+        result = *(a1.add(1464) as *const u64);
+        let v25: *const u8 = v24.wrapping_add(result as usize);
+        if v23 <= 2 {
+            let v27: u64;
+            v27 = 0;
+            if v24 != v25 {
+                return v27;
+            }
+        } else {
+            let mut v26: u64 = v23 / 3;
+            let mut v27: u64;
+            v27 = 0;
+            let mut v28: *const u8 = *(a1.add(1456) as *const *const u8);
+            while v28 != v25 {
+                let v29: i8 = *(v28 as *const i8);
+                if v29 >= 0 {
+                    v24 = v28.wrapping_add(1);
+                } else if (v29 as u8) < 0xE0_u8 {
+                    v24 = v28.wrapping_add(2);
+                } else {
+                    let step = 4_usize - (((v29 as u8) < 0xF0_u8) as usize);
+                    v24 = v28.wrapping_add(step);
+                }
+                v27 = v27.wrapping_add((v24 as usize - v28 as usize) as u64);
+                v28 = v24;
+                v26 -= 1;
+                if v26 == 0 {
+                    if v24 != v25 {
+                        return v27;
+                    }
+                    break;
+                }
+            }
+        }
+    } else if *(a1.add(40) as *const i32) == 2 || v23 <= *(a1.add(1520) as *const u64) {
+        if *(a1.add(1464) as *const u64) < v23 {
+            return *(a1.add(1464) as *const u64);
+        }
+        return v23;
+    } else {
+        result = 0;
+        let v32: bool = v23 < *(a1.add(32) as *const u64);
+        let v33: u64 = v23.wrapping_sub(*(a1.add(32) as *const u64));
+        if !v32 {
+            result = v33;
+        }
+        let v31 = *(a1.add(1520) as *const u64);
+        if v31 > result {
+            return *(a1.add(1520) as *const u64);
+        }
+    }
+    result
 }
 
 // evidence=native-neighbor | addr=0x10c4cd0 | size=194B | source=crates/kr-ui/src/input.rs:? | panic_locs=0
@@ -9937,4 +10176,37 @@ pub fn sub_10c5b50() {
 // evidence=native-neighbor | addr=0x10c7530 | size=3535B | source=crates/kr-ui/src/input.rs:? | panic_locs=0
 pub fn sub_10c7530() {
     todo!()
+}
+
+#[cfg(test)]
+mod input_lifted_tests {
+    use super::*;
+
+    #[test]
+    fn test_10c4970_multiline_and_password_offsets() {
+        let mut words = [0_u64; 200];
+        let state = words.as_mut_ptr() as *mut u8;
+        let text = b"hello world 0123456789\nsecond line\nthird";
+        unsafe {
+            *(state.add(1432) as *mut *const u8) = text.as_ptr();
+            *(state.add(1440) as *mut u64) = text.len() as u64;
+            *(state.add(1456) as *mut *const u8) = text.as_ptr();
+            *(state.add(1464) as *mut u64) = text.len() as u64;
+            *(state.add(40) as *mut i32) = 2; // no preedit offset
+            *state.add(1561) = 0; // not password masked
+
+            // Line 0, col 5 -> 5
+            assert_eq!(sub_10c4970(state, 0, 5), 5);
+            // Line 1, col 3 -> 23 + 3 = 26
+            assert_eq!(sub_10c4970(state, 1, 3), 26);
+            // Line 2, col 99 (clamped to line len 5) -> 23 + 12 + 5 = 40
+            assert_eq!(sub_10c4970(state, 2, 99), 40);
+            // Line 5 (past EOF) -> returns total len (40)
+            assert_eq!(sub_10c4970(state, 5, 0), text.len() as u64);
+
+            // Password mask mode: each character shown as 3-byte bullet; col 6 -> 2 chars -> 2 bytes
+            *state.add(1561) = 1;
+            assert_eq!(sub_10c4970(state, 0, 6), 2);
+        }
+    }
 }

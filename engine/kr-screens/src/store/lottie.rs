@@ -5380,9 +5380,36 @@ pub fn sub_d4e5c5(a1: i64, a2: i64) -> i64 {
     0_i64
 }
 
-// evidence=native-neighbor | addr=0xd1b60b | size=31B | source=crates/kr-screens/src/store/lottie.rs:? | panic_locs=0
-pub fn sub_d1b60b() {
-    todo!()
+#[cold]
+#[inline(never)]
+fn panic_bounds_check_172658(index: u64, len: u64, _loc: i64) -> ! {
+    panic!("index out of bounds: the len is {len} but the index is {index}");
+}
+
+// evidence=ida-playable | addr=0xd1b60b | size=31B | source=crates/kr-screens/src/store/lottie.rs:?
+#[allow(unused_variables, unused_assignments, unused_mut, unused_parens, dead_code)]
+pub fn sub_d1b60b(mut a1: i64, mut a2: u64, mut a3: u64, mut a4: i64) -> i64 {
+    use self::panic_bounds_check_172658 as sub_172658;
+    if a3 >= a2 {
+        sub_172658(a3, a2, a4);
+    }
+    296_i64.wrapping_mul(a3 as i64).wrapping_add(a1)
+}
+
+#[cfg(test)]
+mod lifted_lottie_tests {
+    use super::sub_d1b60b;
+
+    #[test]
+    fn test_d1b60b_in_bounds() {
+        assert_eq!(sub_d1b60b(0x1000, 5, 2, 0), 0x1000 + 592);
+    }
+
+    #[test]
+    #[should_panic(expected = "index out of bounds")]
+    fn test_d1b60b_oob_panics() {
+        let _ = sub_d1b60b(0x1000, 3, 3, 0);
+    }
 }
 
 // evidence=native-neighbor | addr=0xd1b71d | size=20B | source=crates/kr-screens/src/store/lottie.rs:? | panic_locs=0

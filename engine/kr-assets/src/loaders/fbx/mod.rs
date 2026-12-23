@@ -38549,85 +38549,47 @@ pub fn sub_93f780(mut a1: i64, mut a2: i64) -> i64 {
 
 // evidence=ida-playable | addr=0x93fa00 | size=189B | source=crates/kr-assets/src/loaders/fbx/mod.rs:?
 #[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
-pub fn sub_93fa00(mut a1: i64) {
-    let mut v2: i64 = 0_i64;
-    let mut v3: i64 = 0_i64;
-    let mut v4: i64 = 0_i64;
-    let mut v5: i64 = 0_i64;
-    let mut v6: i64 = 0_i64;
-    let mut v7: i64 = 0_i64;
-    #[allow(non_snake_case)] let free = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    let mut _pc: usize = 0;
-    let mut _steps: u32 = 0;
-    'cfg: loop {
-        _steps = _steps.wrapping_add(1);
-        if _steps > 100_000 { break 'cfg; }
-        match _pc {
-            0 => {
-                v2 = (a1.wrapping_add(1_i64));
-                v3 = (a1.wrapping_add(2_i64));
-                _pc = if (v3 != 0_i64) { 1 } else { 6 };
+pub unsafe fn sub_93fa00(a1: *mut usize) {
+    extern "C" {
+        fn free(ptr: *mut core::ffi::c_void);
+    }
+
+    let v2 = *a1.add(1) as *mut *mut core::ffi::c_void;
+    let mut v3 = *a1.add(2);
+    if v3 != 0 {
+        let mut v4 = v2.add(2);
+        loop {
+            if (*v4.sub(1) as isize) > 0 {
+                free(*v4);
             }
-            1 => {
-                v4 = (v2.wrapping_add(2_i64));
-                _pc = 2;
+            v4 = v4.add(4);
+            v3 -= 1;
+            if v3 == 0 {
+                break;
             }
-            2 => {
-                _pc = if ((v4.wrapping_sub(1_i64)) > 0_i64) { 3 } else { 4 };
-            }
-            3 => {
-                _pc = 4;
-            }
-            4 => {
-                v4 = (v4 as i64).wrapping_add(4_i64);
-                v3 = (v3 as i64).wrapping_sub(1_i64) as i64;
-                _pc = if (v3 != 0_i64) { 2 } else { 5 };
-            }
-            5 => {
-                _pc = 6;
-            }
-            6 => {
-                _pc = if (a1 != 0_i64) { 7 } else { 8 };
-            }
-            7 => {
-                let _ = free(&[v2]);
-                _pc = 8;
-            }
-            8 => {
-                v5 = (a1.wrapping_add(4_i64));
-                v6 = (a1.wrapping_add(5_i64));
-                _pc = if (v6 != 0_i64) { 9 } else { 14 };
-            }
-            9 => {
-                v7 = (v5.wrapping_add(2_i64));
-                _pc = 10;
-            }
-            10 => {
-                _pc = if ((v7.wrapping_sub(1_i64)) > 0_i64) { 11 } else { 12 };
-            }
-            11 => {
-                _pc = 12;
-            }
-            12 => {
-                v7 = (v7 as i64).wrapping_add(4_i64);
-                v6 = (v6 as i64).wrapping_sub(1_i64) as i64;
-                _pc = if (v6 != 0_i64) { 10 } else { 13 };
-            }
-            13 => {
-                _pc = 14;
-            }
-            14 => {
-                _pc = if ((a1.wrapping_add(3_i64)) != 0_i64) { 15 } else { 16 };
-            }
-            15 => {
-                let _ = free(&[v5]);
-                _pc = 16;
-            }
-            16 => {
-                break 'cfg;
-            }
-            _ => break 'cfg,
         }
+    }
+    if *a1 != 0 {
+        free(v2 as *mut core::ffi::c_void);
+    }
+
+    let v5 = *a1.add(4) as *mut *mut core::ffi::c_void;
+    let mut v6 = *a1.add(5);
+    if v6 != 0 {
+        let mut v7 = v5.add(2);
+        loop {
+            if (*v7.sub(1) as isize) > 0 {
+                free(*v7);
+            }
+            v7 = v7.add(4);
+            v6 -= 1;
+            if v6 == 0 {
+                break;
+            }
+        }
+    }
+    if *a1.add(3) != 0 {
+        free(v5 as *mut core::ffi::c_void);
     }
 }
 
@@ -39901,4 +39863,53 @@ pub fn sub_949060(mut a1: i64, mut a2: i64, mut a3: i64, mut a4: i64, mut a5: u6
         }
     }
     0_i64
+}
+
+#[cfg(test)]
+mod tests_fbx_mod {
+    use super::sub_93fa00;
+
+    extern "C" {
+        fn malloc(size: usize) -> *mut core::ffi::c_void;
+    }
+
+    #[test]
+    fn test_93fa00_frees_empty_and_heap_vecs() {
+        // Empty pair of vecs (cap=0, ptr=null, len=0) must be a safe no-op.
+        let mut empty = [0usize; 6];
+        unsafe { sub_93fa00(empty.as_mut_ptr()) };
+
+        // Heap-allocated outer buffers with 1 element each (4 usize words per entry):
+        // word 1 = inner cap (> 0 triggers free(word 2)), word 2 = inner ptr.
+        unsafe {
+            let outer1 = malloc(4 * core::mem::size_of::<usize>()) as *mut usize;
+            let inner1 = malloc(16) as usize;
+            *outer1.add(0) = 0;
+            *outer1.add(1) = 16;
+            *outer1.add(2) = inner1;
+            *outer1.add(3) = 4;
+
+            let outer2 = malloc(8 * core::mem::size_of::<usize>()) as *mut usize;
+            let inner2a = malloc(8) as usize;
+            *outer2.add(0) = 0;
+            *outer2.add(1) = 8;
+            *outer2.add(2) = inner2a;
+            *outer2.add(3) = 2;
+            // Second entry has cap=0 (no inner allocation to free).
+            *outer2.add(4) = 0;
+            *outer2.add(5) = 0;
+            *outer2.add(6) = 0;
+            *outer2.add(7) = 0;
+
+            let mut pair = [
+                1usize,
+                outer1 as usize,
+                1usize,
+                2usize,
+                outer2 as usize,
+                2usize,
+            ];
+            sub_93fa00(pair.as_mut_ptr());
+        }
+    }
 }

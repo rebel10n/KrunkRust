@@ -161,13 +161,14 @@ pub fn spawn_simulated_players(
             .get(i % cfg.classes.len().max(1))
             .copied()
             .unwrap_or(0);
-        let spawn = world.spawn_for_index(i);
+        let (spawn, spawn_yaw) = world.spawn_with_yaw_for_index(i);
         let id = cfg.id_base + i as u32;
-        let mut player = PlayerSim::new(
+        let mut player = PlayerSim::new_with_yaw(
             id,
             format!("{}{}", cfg.name_prefix, id),
             0,
             spawn,
+            spawn_yaw,
         );
         let wid = class_weapon(class_index);
         set_player_loadout(
@@ -187,10 +188,14 @@ pub fn spawn_simulated_players(
 
 /// Re-evaluate one agent's behaviour: pick a target or a roam goal.
 fn think(agent: &mut SimAgent, player: &PlayerSim, players: &[PlayerSim], world: &SpatialWorld) {
-    // Prefer the nearest opponent that is alive and not on the same team.
+    // Prefer the nearest opponent that is alive and not on the same team (in FFA team == 0,
+    // every other alive player is a valid target).
     let mut best: Option<(u32, f64)> = None;
     for other in players {
-        if other.id == player.id || !other.alive || other.team == player.team {
+        if other.id == player.id
+            || !other.alive
+            || (player.team != 0 && other.team == player.team)
+        {
             continue;
         }
         let dx = other.x - player.x;
@@ -270,7 +275,7 @@ pub fn step_simulated_players(
                     // Reached the goal: pause briefly, then pick another.
                     (player.yaw, player.pitch, 0.0, 0.0, false)
                 } else {
-                    let yaw = dx.atan2(dz);
+                    let yaw = (-dx).atan2(-dz);
                     let pitch = 0.0;
                     (yaw, pitch, 1.0, 0.0, false)
                 }
@@ -286,7 +291,7 @@ pub fn step_simulated_players(
                         let dz = target.z - player.z;
                         let dy = (target.y + 1.2) - (player.y + 1.5);
                         let horiz = (dx * dx + dz * dz).sqrt().max(0.001);
-                        let yaw = dx.atan2(dz);
+                        let yaw = (-dx).atan2(-dz);
                         let pitch = (dy / horiz).clamp(-0.7, 0.7);
                         // Strafe sideways while engaging so the bots are not static targets.
                         let strafe = if agent.next_rand() > 0.5 { 1.0 } else { -1.0 };
@@ -323,6 +328,7 @@ pub fn step_simulated_players(
             interact: false,
         };
         proc_inputs_step(player, &step, world, weapon_table, dt);
+        player.input_applied_this_tick = true;
 
         // Reload when the magazine is empty.
         if agent.behavior == SimBehavior::Engage && player.active_weapon_id() >= 0 {
@@ -353,5 +359,111 @@ pub fn step_simulated_players(
             }
             agent.fire_cooldown_s = weapon.fire_cooldown_s;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::sim::{default_weapon_table, WorldCollider, DEFAULT_DEATH_Y, SPATIAL_CELL_SIZE};
+    use std::collections::HashMap;
+
+    fn flat_test_world() -> SpatialWorld {
+        let mut world = SpatialWorld {
+            map_index: 0,
+            map_name: "flat".to_string(),
+            colliders: vec![WorldCollider {
+                x: 0.0,
+                y: -1.0,
+                z: 0.0,
+                half_x: 500.0,
+                half_y: 1.0,
+                half_z: 500.0,
+                ..Default::default()
+            }],
+            ramps: Vec::new(),
+            grid: HashMap::new(),
+            spawns: vec![[0.0, 0.0, 0.0], [50.0, 0.0, -50.0]],
+            spawn_meta: Vec::new(),
+            objectives: Vec::new(),
+            death_y: DEFAULT_DEATH_Y,
+        };
+        world.insert_collider_into_grid(0, SPATIAL_CELL_SIZE);
+        world
+    }
+
+    #[test]
+    fn bot_roam_yaw_moves_closer_to_goal() {
+        let world = flat_test_world();
+        let wt = default_weapon_table();
+        let mut players = vec![PlayerSim::new(SIM_PLAYER_ID_BASE, "sim_0".into(), 0, [0.0, 0.0, 0.0])];
+        let mut agent = SimAgent::new(SIM_PLAYER_ID_BASE);
+        agent.behavior = SimBehavior::Roam;
+        agent.goal = [40.0, 0.0, -30.0];
+        agent.think_in_s = 10.0; // keep current roam goal
+
+        let start_dist = (agent.goal[0] - players[0].x).hypot(agent.goal[2] - players[0].z);
+        let mut agents = vec![agent];
+        for _ in 0..10 {
+            step_simulated_players(&mut agents, &mut players, &world, &wt, 0.05);
+        }
+        let end_dist = (agents[0].goal[0] - players[0].x).hypot(agents[0].goal[2] - players[0].z);
+        assert!(
+            end_dist < start_dist - 5.0,
+            "bot yaw must move closer to roam goal: start_dist={start_dist}, end_dist={end_dist}, pos=({}, {})",
+            players[0].x,
+            players[0].z
+        );
+    }
+
+    #[test]
+    fn bot_ffa_acquires_team_zero_target() {
+        let world = flat_test_world();
+        let wt = default_weapon_table();
+        let mut players = vec![
+            PlayerSim::new(SIM_PLAYER_ID_BASE, "sim_0".into(), 0, [0.0, 0.0, 0.0]),
+            PlayerSim::new(1, "human_ffa".into(), 0, [20.0, 0.0, -10.0]),
+        ];
+        let mut agents = vec![SimAgent::new(SIM_PLAYER_ID_BASE)];
+        agents[0].think_in_s = 0.0;
+
+        step_simulated_players(&mut agents, &mut players, &world, &wt, 0.05);
+        assert_eq!(
+            agents[0].target_id,
+            Some(1),
+            "FFA bot (team=0) must acquire another team=0 target"
+        );
+        assert_eq!(agents[0].behavior, SimBehavior::Engage);
+
+        // In team modes (team != 0), bots must still skip same-team players.
+        let mut team_players = vec![
+            PlayerSim::new(SIM_PLAYER_ID_BASE, "sim_t1".into(), 1, [0.0, 0.0, 0.0]),
+            PlayerSim::new(2, "ally_t1".into(), 1, [10.0, 0.0, 0.0]),
+            PlayerSim::new(3, "enemy_t2".into(), 2, [30.0, 0.0, 0.0]),
+        ];
+        let mut team_agents = vec![SimAgent::new(SIM_PLAYER_ID_BASE)];
+        team_agents[0].think_in_s = 0.0;
+        step_simulated_players(&mut team_agents, &mut team_players, &world, &wt, 0.05);
+        assert_eq!(
+            team_agents[0].target_id,
+            Some(3),
+            "team=1 bot must skip team=1 ally and target team=2 enemy"
+        );
+    }
+
+    #[test]
+    fn bot_step_marks_input_applied_this_tick() {
+        let world = flat_test_world();
+        let wt = default_weapon_table();
+        let mut players = vec![PlayerSim::new(SIM_PLAYER_ID_BASE, "sim_0".into(), 0, [0.0, 10.0, 0.0])];
+        players[0].on_ground = false;
+        players[0].input_applied_this_tick = false;
+        let mut agents = vec![SimAgent::new(SIM_PLAYER_ID_BASE)];
+
+        step_simulated_players(&mut agents, &mut players, &world, &wt, 0.05);
+        assert!(
+            players[0].input_applied_this_tick,
+            "step_simulated_players must set input_applied_this_tick = true to avoid double gravity"
+        );
     }
 }

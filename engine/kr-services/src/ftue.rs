@@ -11035,15 +11035,37 @@ pub fn sub_ef5674(mut a1: i64, mut a2: i64, mut a3: u64) -> i64 {
     0_i64
 }
 
+#[cold]
+#[inline(never)]
+fn panic_bounds_check_172658(index: u64, len: u64, _loc: i64) -> ! {
+    panic!("index out of bounds: the len is {len} but the index is {index}");
+}
+
 // evidence=ida-playable | addr=0xef56ff | size=28B | source=crates/kr-services/src/ftue.rs:?
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
+#[allow(unused_variables, unused_assignments, unused_mut, unused_parens, dead_code)]
 pub fn sub_ef56ff(mut a1: i64, mut a2: u64, mut a3: u64, mut a4: i64) -> i64 {
-    #[allow(non_snake_case)] let sub_172658 = |_a: &[i64]| -> i64 { panic!("index out of bounds") };
-    if ((a3 as i64) >= (a2 as i64)) {
-        let _ = sub_172658(&[(a3 as i64), (a2 as i64), a4]);
+    use self::panic_bounds_check_172658 as sub_172658;
+    if a3 >= a2 {
+        sub_172658(a3, a2, a4);
     }
-    return ((32_i64.wrapping_mul((a3 as i64))).wrapping_add(a1));
-    0_i64
+    32_i64.wrapping_mul(a3 as i64).wrapping_add(a1)
+}
+
+#[cfg(test)]
+mod lifted_ftue_tests {
+    use super::sub_ef56ff;
+
+    #[test]
+    fn test_ef56ff_in_bounds() {
+        assert_eq!(sub_ef56ff(0x1000, 10, 3, 0), 0x1000 + 96);
+        assert_eq!(sub_ef56ff(0x2000, 1, 0, 0), 0x2000);
+    }
+
+    #[test]
+    #[should_panic(expected = "index out of bounds")]
+    fn test_ef56ff_oob_panics() {
+        let _ = sub_ef56ff(0x1000, 4, 4, 0);
+    }
 }
 
 // evidence=ida-playable | addr=0xf08910 | size=5B | source=crates/kr-services/src/ftue.rs:?

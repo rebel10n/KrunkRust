@@ -904,7 +904,100 @@ pub fn sub_12dd140(a1: i64, a2: i64, a3: u64) -> i64 {
     0_i64
 }
 
-// evidence=native-neighbor | addr=0x12dd010 | size=300B | source=crates/kr-ui/src/styling.rs:? | panic_locs=0
-pub fn sub_12dd010() {
-    todo!()
+// evidence=ida-hexrays | addr=0x12dd010 | size=300B | source=crates/kr-ui/src/styling.rs:?
+pub unsafe fn sub_12dd010(a1: *mut u8, a2: i64) -> i64 {
+    let v2: *mut u8 = a1.wrapping_add((16_i64.wrapping_mul(a2)) as usize);
+    let mut v3: *mut u8 = a1.wrapping_add(16);
+    let mut result: i64 = 16;
+    let mut v5: *mut u8 = a1;
+    loop {
+        let v7: *mut u8 = v3;
+        let v8: i16 = *(v5.add(24) as *const i16);
+        let v9: i8 = (v8 != 0) as i8;
+        let v10: u32 = *(v5.add(20) as *const u32);
+        let v11: bool = *(v5.add(8) as *const i16) != 0;
+        let mut v12: i8 = ((v8 != 0) as i8).wrapping_sub(v11 as i8);
+        if (v8 != 0) == v11 {
+            let v13: u32 = *(v5.add(16) as *const u32);
+            v12 = ((v13 > *(v5 as *const u32)) as i8).wrapping_sub((v13 < *(v5 as *const u32)) as i8);
+            if v13 == *(v5 as *const u32) {
+                v12 = ((v10 > *(v5.add(4) as *const u32)) as i8)
+                    .wrapping_sub((v10 < *(v5.add(4) as *const u32)) as i8);
+            }
+        }
+        if v12 == -1 {
+            let v14: u32 = *(v5.add(16) as *const u32);
+            let v20: i16 = *(v5.add(30) as *const i16);
+            let v19: i32 = (v5.add(26) as *const i32).read_unaligned();
+            let mut v15: i64 = result;
+            let v6: *mut u8 = loop {
+                let dst = a1.wrapping_add(v15 as usize) as *mut u128;
+                let src = a1.wrapping_add((v15 - 16) as usize) as *const u128;
+                dst.write_unaligned(src.read_unaligned());
+                if v15 == 16 {
+                    break a1;
+                }
+                let v16: i8 = (*(a1.wrapping_add((v15 - 24) as usize) as *const i16) != 0) as i8;
+                let mut v17: i8 = v9.wrapping_sub(v16);
+                if v9 == v16 {
+                    let v18: u32 = *(a1.wrapping_add((v15 - 32) as usize) as *const u32);
+                    v17 = ((v14 > v18) as i8).wrapping_sub((v14 < v18) as i8);
+                    if v14 == v18 {
+                        v17 = ((v10 > *(a1.wrapping_add((v15 - 28) as usize) as *const u32)) as i8)
+                            .wrapping_sub(
+                                (v10 < *(a1.wrapping_add((v15 - 28) as usize) as *const u32)) as i8,
+                            );
+                    }
+                }
+                v15 -= 16;
+                if v17 != -1 {
+                    break a1.wrapping_add(v15 as usize);
+                }
+            };
+            *(v6 as *mut u32) = v14;
+            *(v6.add(4) as *mut u32) = v10;
+            *(v6.add(8) as *mut i16) = v8;
+            (v6.add(10) as *mut i32).write_unaligned(v19);
+            *(v6.add(14) as *mut i16) = v20;
+        }
+        v3 = v7.wrapping_add(16);
+        result += 16;
+        v5 = v7;
+        if v7.wrapping_add(16) == v2 {
+            break;
+        }
+    }
+    result
+}
+
+#[cfg(test)]
+mod styling_lifted_tests {
+    use super::*;
+
+    #[repr(C)]
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    struct StyleSortEntry {
+        a: u32,
+        b: u32,
+        flag: i16,
+        payload_lo: [u8; 4],
+        payload_hi: i16,
+    }
+
+    #[test]
+    fn test_12dd010_sorts_by_flag_then_a_then_b() {
+        assert_eq!(core::mem::size_of::<StyleSortEntry>(), 16);
+        let mut items = [
+            StyleSortEntry { a: 10, b: 2, flag: 1, payload_lo: [1, 2, 3, 4], payload_hi: 101 },
+            StyleSortEntry { a: 5, b: 9, flag: 0, payload_lo: [5, 6, 7, 8], payload_hi: 102 },
+            StyleSortEntry { a: 5, b: 1, flag: 0, payload_lo: [9, 10, 11, 12], payload_hi: 103 },
+            StyleSortEntry { a: 2, b: 3, flag: 1, payload_lo: [13, 14, 15, 16], payload_hi: 104 },
+        ];
+        let ret = unsafe { sub_12dd010(items.as_mut_ptr() as *mut u8, items.len() as i64) };
+        assert_eq!(ret, 64);
+        assert_eq!(items[0].payload_hi, 103); // flag=0, a=5, b=1
+        assert_eq!(items[1].payload_hi, 102); // flag=0, a=5, b=9
+        assert_eq!(items[2].payload_hi, 104); // flag=1, a=2, b=3
+        assert_eq!(items[3].payload_hi, 101); // flag=1, a=10, b=2
+    }
 }

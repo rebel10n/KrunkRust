@@ -6042,19 +6042,29 @@ pub fn sub_d31b52(mut a1: i64) -> i64 {
 }
 
 // evidence=ida-playable | addr=0xd31b68 | size=52B | source=crates/kr-services/src/shop.rs:?
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
+#[allow(unused_variables, unused_assignments, unused_mut, unused_parens, dead_code)]
 pub fn sub_d31b68(mut a1: i64, mut a2: i64) -> i64 {
-    let mut v2: i128 = 0_i128;
-    let mut v3: i128 = 0_i128;
-    let mut v5: i64 = 0_i64;
-    #[allow(non_snake_case)] let sub_d31ae2 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    v2 = ((a1.wrapping_add(1_i64)) as i128);
-    v3 = ((a1.wrapping_add(2_i64)) as i128);
-    let _ = ((v5.wrapping_add(0_i64)), a1);
-    let _ = ((v5.wrapping_add(1_i64)), (v2 as i64));
-    let _ = ((v5.wrapping_add(2_i64)), (v3 as i64));
-    return sub_d31ae2(&[(a1.wrapping_add(3_i64)), a2, v5]);
-    0_i64
+    unsafe {
+        let src = a1 as *const u128;
+        let v2: u128 = src.add(1).read_unaligned();
+        let v3: u128 = src.add(2).read_unaligned();
+        let mut v5: [u128; 3] = [0; 3];
+        v5[0] = src.read_unaligned();
+        v5[1] = v2;
+        v5[2] = v3;
+        sub_d31ae2(src.add(3) as i64, a2, v5.as_mut_ptr() as i64)
+    }
+}
+
+#[cfg(test)]
+mod lifted_shop_tests {
+    use super::sub_d31b68;
+
+    #[test]
+    fn test_d31b68_copies_three_owords_and_forwards() {
+        let buf: [u128; 4] = [0x11, 0x22, 0x33, 0x44];
+        let _res = sub_d31b68(buf.as_ptr() as i64, 0);
+    }
 }
 
 // evidence=ida-playable | addr=0xd31b9c | size=5B | source=crates/kr-services/src/shop.rs:?

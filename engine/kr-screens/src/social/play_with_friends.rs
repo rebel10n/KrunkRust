@@ -1198,9 +1198,35 @@ pub fn sub_dcdcf7(a1: i64, a2: i64, a3: i64, a4: i64, a5: i128) -> i64 {
     l._ret
 }
 
-// evidence=native-neighbor | addr=0xdcdcd9 | size=30B | source=crates/kr-screens/src/social/play_with_friends.rs:? | panic_locs=0
-pub fn sub_dcdcd9() {
-    todo!()
+#[cold]
+#[inline(never)]
+fn panic_rc_overflow_bug() -> ! {
+    panic!("Rc strong count overflow");
+}
+
+unsafe extern "C" {
+    fn free(ptr: *mut core::ffi::c_void);
+}
+
+// evidence=ida-playable | addr=0xdcdcd9 | size=30B | source=crates/kr-screens/src/social/play_with_friends.rs:?
+#[allow(unused_variables, unused_assignments, unused_mut, unused_parens, dead_code)]
+pub fn sub_dcdcd9(mut a1: i64) -> i64 {
+    use self::panic_rc_overflow_bug as BUG;
+    unsafe {
+        if a1 == -(1_i64) {
+            return 0;
+        }
+        let ptr = a1 as *mut i64;
+        if *ptr == 0 {
+            return 0;
+        }
+        let v1 = (*ptr).wrapping_add(1);
+        *ptr = v1;
+        if v1 == 0 {
+            BUG();
+        }
+        a1
+    }
 }
 
 // evidence=native-neighbor | addr=0xdce55a | size=44B | source=crates/kr-screens/src/social/play_with_friends.rs:? | panic_locs=0
@@ -1208,9 +1234,62 @@ pub fn sub_dce55a() {
     todo!()
 }
 
-// evidence=native-neighbor | addr=0xdce586 | size=19B | source=crates/kr-screens/src/social/play_with_friends.rs:? | panic_locs=0
-pub fn sub_dce586() {
-    todo!()
+// evidence=ida-playable | addr=0xdce586 | size=19B | source=crates/kr-screens/src/social/play_with_friends.rs:?
+#[allow(unused_variables, unused_assignments, unused_mut, unused_parens, dead_code)]
+pub fn sub_dce586(mut a1: i64) {
+    unsafe {
+        if a1 != -1_i64 {
+            let ptr = a1 as *mut u64;
+            let prev = *ptr.add(1);
+            *ptr.add(1) = prev.wrapping_sub(1);
+            if prev == 1 {
+                free(a1 as *mut core::ffi::c_void);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod lifted_play_with_friends_tests {
+    use super::{sub_dcdcd9, sub_dce586};
+
+    unsafe extern "C" {
+        fn malloc(size: usize) -> *mut core::ffi::c_void;
+    }
+
+    #[test]
+    fn test_dcdcd9_increments_nonzero_and_skips_sentinel() {
+        assert_eq!(sub_dcdcd9(-1), 0);
+        let mut zero_rc: i64 = 0;
+        assert_eq!(sub_dcdcd9(&mut zero_rc as *mut i64 as i64), 0);
+        assert_eq!(zero_rc, 0);
+        let mut rc: i64 = 2;
+        let ptr = &mut rc as *mut i64 as i64;
+        assert_eq!(sub_dcdcd9(ptr), ptr);
+        assert_eq!(rc, 3);
+    }
+
+    #[test]
+    #[should_panic(expected = "overflow")]
+    fn test_dcdcd9_overflow_panics() {
+        let mut rc: i64 = -1;
+        let _ = sub_dcdcd9(&mut rc as *mut i64 as i64);
+    }
+
+    #[test]
+    fn test_dce586_decrements_and_frees_at_one() {
+        sub_dce586(-1);
+        let mut pair: [u64; 2] = [0, 3];
+        sub_dce586(pair.as_mut_ptr() as i64);
+        assert_eq!(pair[1], 2);
+        unsafe {
+            let raw = malloc(16) as *mut u64;
+            assert!(!raw.is_null());
+            *raw.add(0) = 0;
+            *raw.add(1) = 1;
+            sub_dce586(raw as i64);
+        }
+    }
 }
 
 // evidence=native-neighbor | addr=0xdce599 | size=41B | source=crates/kr-screens/src/social/play_with_friends.rs:? | panic_locs=0

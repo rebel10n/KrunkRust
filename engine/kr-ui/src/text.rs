@@ -13066,7 +13066,54 @@ pub fn sub_10e4590() {
     todo!()
 }
 
-// evidence=native-neighbor | addr=0x1294ee0 | size=60B | source=crates/kr-ui/src/text.rs:? | panic_locs=0
-pub fn sub_1294ee0() {
-    todo!()
+// evidence=ida-hexrays | addr=0x1294ee0 | size=60B | source=crates/kr-ui/src/text.rs:?
+pub unsafe fn sub_1294ee0(a1: *mut u8) {
+    extern "C" {
+        fn free(ptr: *mut core::ffi::c_void);
+    }
+    let v1: i8 = *(a1.add(40) as *const i8);
+    *(a1.add(40) as *mut i8) = 2;
+    if v1 == 1 {
+        let v2: i64 = *(a1.add(16) as *const i64);
+        if v2 != 0 {
+            let v3: u64 = (8_i64.wrapping_mul(v2) as u64) & 0xFFFF_FFFF_FFFF_FFF0_u64;
+            if v3.wrapping_add(v2 as u64) != (-33_i64 as u64) {
+                let base = (*(a1.add(8) as *const u64))
+                    .wrapping_sub(v3)
+                    .wrapping_sub(16);
+                free(base as usize as *mut core::ffi::c_void);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod text_lifted_tests {
+    use super::*;
+
+    #[test]
+    fn test_1294ee0_marks_state_and_frees_raw_table() {
+        extern "C" {
+            fn malloc(size: usize) -> *mut core::ffi::c_void;
+        }
+        unsafe {
+            // Allocate backing buffer for bucket_mask = 15 (v2 = 15):
+            // v3 = (8 * 15) & !15 = 120 & !15 = 112; offset = v3 + 16 = 128
+            let raw = malloc(256) as *mut u8;
+            assert!(!raw.is_null());
+            let mut state_words = [0_u64; 6];
+            let state = state_words.as_mut_ptr() as *mut u8;
+            *state.add(40) = 1;
+            *(state.add(16) as *mut i64) = 15;
+            *(state.add(8) as *mut u64) = raw.add(128) as usize as u64;
+            sub_1294ee0(state);
+            assert_eq!(*state.add(40), 2);
+
+            // Non-1 state does not free
+            *state.add(40) = 0;
+            *(state.add(8) as *mut u64) = 0x1000;
+            sub_1294ee0(state);
+            assert_eq!(*state.add(40), 2);
+        }
+    }
 }

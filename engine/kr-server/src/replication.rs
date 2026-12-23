@@ -78,12 +78,41 @@ pub fn encode_init_load_round(
 pub fn encode_init_load_round_teams(
     map_index: u32,
     mode_index: u32,
+    map_name: &str,
+    tick_rate: u32,
+    game_id: &str,
+    round_id: &str,
+    game_timer_ms: u64,
+    team_scores: &[i32; MODE_TEAMS],
+) -> Vec<u8> {
+    encode_init_load_round_teams_with_host(
+        map_index,
+        mode_index,
+        map_name,
+        tick_rate,
+        game_id,
+        round_id,
+        game_timer_ms,
+        team_scores,
+        None,
+        true,
+    )
+}
+
+/// Encode `"init"` (`INIT_GAME`, `0x0D`) with optional `host_id` (arg `[5]`) and `is_official`
+/// flag (arg `[14]`), used for both official lobbies and `?sandbox` host sessions.
+#[allow(clippy::too_many_arguments)]
+pub fn encode_init_load_round_teams_with_host(
+    map_index: u32,
+    mode_index: u32,
     _map_name: &str,
     tick_rate: u32,
     game_id: &str,
     round_id: &str,
     game_timer_ms: u64,
     team_scores: &[i32; MODE_TEAMS],
+    host_id: Option<&str>,
+    is_official: bool,
 ) -> Vec<u8> {
     let net_map = MpValue::Map(vec![
         (MpValue::Str("snf".to_string()), MpValue::Uint(u64::from(tick_rate))),
@@ -104,6 +133,10 @@ pub fn encode_init_load_round_teams(
     // syncData (`v10_translate.c:858-868`, `v10_bridge_test.c:562-569`, `krunker_link_test.c:209,216`):
     // `gor: 1` marks a game in progress; omitting it makes beta's PROTO #448 call disconnect('000004').
     let sync_data = MpValue::Map(vec![(MpValue::Str("gor".to_string()), MpValue::Uint(1))]);
+    let host_val = match host_id {
+        Some(id) if !id.is_empty() => MpValue::Str(id.to_string()),
+        _ => MpValue::Nil,
+    };
     encode_s2c_with_trailer(
         &S2cPacketId::InitGame,
         &[
@@ -112,7 +145,7 @@ pub fn encode_init_load_round_teams(
             MpValue::Uint(0),                        // [2] eventIndex
             MpValue::Uint(0),                        // [3] reserved/version
             MpValue::Array(ts_rows),                 // [4] teamScores: array of [team, score, flagStr] (krunker_link.c:1775)
-            MpValue::Nil,                            // [5] host_id (nil = official non-custom)
+            host_val,                                // [5] host_id (nil = official, socket_id = custom/sandbox host)
             lobby_config,                            // [6] lobby config map (KRUNKER_INIT_ARG_CONFIG = 6)
             MpValue::Nil,                            // [7]
             MpValue::Nil,                            // [8]
@@ -121,7 +154,7 @@ pub fn encode_init_load_round_teams(
             sync_data,                               // [11] syncData {"gor": 1}
             net_map,                                 // [12] networking rates {snf, tf, sf} (KRUNKER_INIT_ARG_NETWORKING = 12)
             MpValue::Uint(0),                        // [13]
-            MpValue::Bool(true),                     // [14] is_official
+            MpValue::Bool(is_official),              // [14] is_official
             MpValue::Bool(false),                    // [15] is_comp
             MpValue::Bool(false),                    // [16] is_ranked
             MpValue::Str(game_id.to_string()),       // [17] sessionId

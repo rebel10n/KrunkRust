@@ -2,6 +2,7 @@
 // Synthesized module root: crates/kr-assets/src/lib.rs (not emitted directly in binary .rodata/.rdata)
 
 pub mod anim;
+pub mod async_loader;
 pub mod cache;
 pub mod geometry;
 pub mod icons;

@@ -969,15 +969,45 @@ pub fn sub_dc76db(a1: i64, a2: i64, a3: i64, a4: i64) -> i64 {
     0_i64
 }
 
-// evidence=retdec-exact | addr=0xd1adf4 | size=31B | source=crates/kr-screens/src/social/common.rs:722
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens)]
+#[cold]
+#[inline(never)]
+fn panic_borrow_mut_1726d0(_loc: usize) -> ! {
+    panic!("already borrowed: BorrowMutError");
+}
+
+// evidence=ida-playable | addr=0xd1adf4 | size=31B | source=crates/kr-screens/src/social/common.rs:722
+#[allow(unused_variables, unused_assignments, unused_mut, unused_parens, dead_code)]
 pub fn sub_d1adf4(a1: i64) -> i64 {
-    if (a1 != 0_i64) {
-        return 0_i64;
+    use self::panic_borrow_mut_1726d0 as sub_1726d0;
+    unsafe {
+        let ptr = a1 as *mut i64;
+        if *ptr != 0 {
+            sub_1726d0(0);
+        }
+        *ptr = -1;
+        ptr.add(1) as i64
     }
-    // *(int64_t *)a1 = -1;
-    return (a1.wrapping_add(8_i64));
-    0_i64
+}
+
+#[cfg(test)]
+mod lifted_social_common_tests {
+    use super::sub_d1adf4;
+
+    #[test]
+    fn test_d1adf4_borrows_mut_and_returns_data_ptr() {
+        let mut cell: [i64; 2] = [0, 42];
+        let base = cell.as_mut_ptr() as i64;
+        let data_ptr = sub_d1adf4(base);
+        assert_eq!(cell[0], -1);
+        assert_eq!(data_ptr, base + 8);
+    }
+
+    #[test]
+    #[should_panic(expected = "already borrowed")]
+    fn test_d1adf4_panics_when_already_borrowed() {
+        let mut cell: [i64; 2] = [1, 0];
+        let _ = sub_d1adf4(cell.as_mut_ptr() as i64);
+    }
 }
 
 // evidence=retdec-exact | addr=0xd1a871 | size=600B | source=crates/kr-screens/src/social/common.rs:726

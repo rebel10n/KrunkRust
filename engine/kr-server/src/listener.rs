@@ -543,25 +543,44 @@ fn handle_connection(
         }
         ("GET", "/seek-game") => {
             let query = req.target.split_once('?').map(|(_, q)| q).unwrap_or("");
+            let is_sandbox = query
+                .split('&')
+                .any(|part| part == "sandbox" || part.starts_with("sandbox="));
+            let client_id = next_uuid_v4();
             let requested_game = query_param(query, "gameId");
-            let game_id = requested_game.unwrap_or_else(|| "SSS:fyz64".to_string());
+            let game_id = requested_game.unwrap_or_else(|| {
+                if is_sandbox {
+                    let suffix = client_id.get(..5).unwrap_or("sbx01");
+                    format!("SBX:{suffix}")
+                } else {
+                    "SSS:fyz64".to_string()
+                }
+            });
             let map_hint = query_param(query, "map").or_else(|| query_param(query, "mapIndex"));
             if let Ok(mut mgr) = rooms.lock() {
-                if let Err(e) = mgr.try_get_or_create(&game_id, map_hint.as_deref()) {
-                    eprintln!("kr-server: refusing seek-game gameId={game_id} map={map_hint:?}: {e}");
-                    let body = format!(r#"{{"error":"map resolution failed: {e}"}}"#);
-                    write_http_response(
-                        stream.as_mut(),
-                        400,
-                        "Bad Request",
-                        "application/json",
-                        &origin,
-                        &body,
-                    )?;
-                    return Ok(());
+                match mgr.try_get_or_create(&game_id, map_hint.as_deref()) {
+                    Ok(room) => {
+                        if is_sandbox {
+                            room.is_sandbox = true;
+                        }
+                    }
+                    Err(e) => {
+                        eprintln!(
+                            "kr-server: refusing seek-game gameId={game_id} map={map_hint:?}: {e}"
+                        );
+                        let body = format!(r#"{{"error":"map resolution failed: {e}"}}"#);
+                        write_http_response(
+                            stream.as_mut(),
+                            400,
+                            "Bad Request",
+                            "application/json",
+                            &origin,
+                            &body,
+                        )?;
+                        return Ok(());
+                    }
                 }
             }
-            let client_id = next_uuid_v4();
             let body = format!(
                 r#"{{"changeReason":null,"gameId":"{}","host":"{}","port":{},"clientId":"{}","data":{{"t":"e"}}}}"#,
                 game_id, cfg.public_host, cfg.public_port, client_id

@@ -1193,12 +1193,31 @@ pub fn sub_d32ab6(a1: i64, a2: i64, a3: i64, a4: i64, a5: i64, a6: i64, a7: i64,
     0_i64
 }
 
-// evidence=native-neighbor | addr=0xd831c8 | size=11B | source=crates/kr-screens/src/store/reg.rs:? | panic_locs=0
-pub fn sub_d831c8() {
-    todo!()
+// evidence=ida-playable | addr=0xd831c8 | size=11B | source=crates/kr-screens/src/store/reg.rs:?
+#[allow(unused_variables, unused_assignments, unused_mut, unused_parens, dead_code)]
+pub fn sub_d831c8(mut a1: i64) -> i64 {
+    a1
 }
 
-// evidence=native-neighbor | addr=0xd831d3 | size=11B | source=crates/kr-screens/src/store/reg.rs:? | panic_locs=0
-pub fn sub_d831d3() {
-    todo!()
+// evidence=ida-playable | addr=0xd831d3 | size=11B | source=crates/kr-screens/src/store/reg.rs:?
+#[allow(unused_variables, unused_assignments, unused_mut, unused_parens, dead_code)]
+pub fn sub_d831d3(mut a1: i64) -> i64 {
+    a1
+}
+
+#[cfg(test)]
+mod lifted_store_reg_tests {
+    use super::{sub_d831c8, sub_d831d3};
+
+    #[test]
+    fn test_d831c8_identity() {
+        assert_eq!(sub_d831c8(0x1234_5678), 0x1234_5678);
+        assert_eq!(sub_d831c8(-7), -7);
+    }
+
+    #[test]
+    fn test_d831d3_identity() {
+        assert_eq!(sub_d831d3(0x9abc_def0), 0x9abc_def0);
+        assert_eq!(sub_d831d3(0), 0);
+    }
 }

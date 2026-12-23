@@ -8926,143 +8926,64 @@ pub fn sub_c2be70(a1: i64, a2: u64, a3: i64, a4: i64, a5: i64, a6: i64) -> i64 {
 }
 
 // evidence=retdec-exact | addr=0xc2bf80 | size=217B | source=crates/kr-render/src/scene.rs:470
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens)]
-pub fn sub_c2bf80(a1: i64, a2: u64, a3: i64, a4: i64, a5: i64, a6: i64) -> i64 {
-    let mut result: i64 = 0_i64;
-    let mut v1: u16 = 0_u16;
-    let mut v10: i64 = 0_i64;
-    let mut v11: i64 = 0_i64;
-    let mut v12: i64 = 0_i64;
-    let mut v13: i64 = 0_i64;
-    let mut v14: u64 = 0_u64;
-    let mut v15: u32 = 0_u32;
-    let mut v16: u64 = 0_u64;
-    let mut v17: i64 = 0_i64;
-    let mut v18: i128 = 0_i128;
-    let mut v2: u64 = 0_u64;
-    let mut v3: i64 = 0_i64;
-    let mut v4: i64 = 0_i64;
-    let mut v5: i64 = 0_i64;
-    let mut v6: i64 = 0_i64;
-    let mut v7: i64 = 0_i64;
-    let mut v8: i64 = 0_i64;
-    let mut v9: u64 = 0_u64;
-    #[derive(Copy, Clone)]
-    enum CfgBlock {
-        Entry,
-        Labc2bfb0,
-        Labc2bff7,
+#[allow(unused_variables, unused_assignments, unused_mut)]
+pub unsafe fn sub_c2bf80(a1: u64, a2: u64, a3: *const u32, a4: f32) {
+    use self::panic_oob_scene as sub_172658;
+
+    let mut v4: u64 = *((a3 as *const u16).add(4)) as u64;
+    let mut found = false;
+    if a2 <= v4 {
+        if a2 == 0 {
+            return;
+        }
+    } else if *((a1 as *const u8).add((296 * v4) as usize) as *const i64) != -1
+        && *((a1 as *const u8).add((296 * v4 + 288) as usize) as *const u16) == v4 as u16
+    {
+        if v4 >= a2 {
+            return;
+        }
+        found = true;
     }
-    let mut _block = CfgBlock::Entry;
-    let mut _steps: u32 = 0;
-    loop {
-        _steps = _steps.wrapping_add(1);
-        if _steps > 100_000 { break; }
-        match _block {
-            CfgBlock::Entry => {
-                v1 = (0_i64 as u16);
-                v2 = ((v1 as i64) as u64);
-                if ((v2 as i64) < (a2 as i64)) {
-                    v6 = 0_i64;
-                    if (0_i64 == -1_i64) {
-                        { _block = CfgBlock::Labc2bfb0; continue; }
-                    } else {
-                        v5 = a6;
-                        v4 = a5;
-                        v3 = v6;
-                        // field: Frame::fog ([f32; 4] @ +288)
-                        if (0_i64 != (v1 as i64)) {
-                            { _block = CfgBlock::Labc2bfb0; continue; }
-                        } else {
-                            { _block = CfgBlock::Labc2bff7; continue; }
-                        }
-                    }
-                } else {
-                    if ((a2 as i64) == 0_i64) {
-                        return result;
-                    }
-                    { _block = CfgBlock::Labc2bfb0; continue; }
-                }
-                _block = CfgBlock::Labc2bfb0;
-                continue;
+    if !found {
+        let mut v5: u64;
+        let mut v6: u64;
+        v5 = 0;
+        v6 = 0;
+        while *((a1 as *const u8).add(v6 as usize) as *const i64) == -1
+            || *((a1 as *const u8).add(v6 as usize + 288) as *const u16) != v4 as u16
+        {
+            v5 += 1;
+            v6 += 296;
+            if 296 * a2 == v6 {
+                return;
             }
-            CfgBlock::Labc2bfb0 => {
-                v7 = 0_i64;
-                v8 = 0_i64;
-                v9 = (0_i64 as u64);
-                v10 = (v8.wrapping_add(a1));
-                if (0_i64 != -1_i64) {
-                    // field: Frame::fog ([f32; 4] @ +288)
-                    if (0_i64 == (v1 as i64)) {
-                        if ((v9 as i64) >= (a2 as i64)) {
-                            return result;
-                        }
-                        v11 = 0_i64;
-                        v5 = v8;
-                        v4 = v7;
-                        v3 = v11;
-                        if (0_i64 == -1_i64) {
-                            return result;
-                        }
-                        { _block = CfgBlock::Labc2bff7; continue; }
-                    }
-                }
-                v12 = (v8.wrapping_add(296_i64));
-                v13 = ((v9 as i64).wrapping_add(1_i64));
-                while (v7 != v12) {
-                    v8 = v12;
-                    v9 = (v13 as u64);
-                    v10 = (v8.wrapping_add(a1));
-                    if (0_i64 != -1_i64) {
-                        // field: Frame::fog ([f32; 4] @ +288)
-                        if (0_i64 == (v1 as i64)) {
-                            if ((v9 as i64) >= (a2 as i64)) {
-                                return result;
-                            }
-                            v11 = 0_i64;
-                            v5 = v8;
-                            v4 = v7;
-                            v3 = v11;
-                            if (0_i64 == -1_i64) {
-                                return result;
-                            }
-                            { _block = CfgBlock::Labc2bff7; continue; }
-                        }
-                    }
-                    v12 = (v8.wrapping_add(296_i64));
-                    v13 = ((v9 as i64).wrapping_add(1_i64));
-                }
-                return result;
-                _block = CfgBlock::Labc2bff7;
-                continue;
+        }
+        v4 = v5;
+        if v5 >= a2 {
+            return;
+        }
+    }
+    let v7 = 296 * v4;
+    if *((a1 as *const u8).add(v7 as usize) as *const i64) != -1 {
+        let v8 = (v7 + a1) as *const u64;
+        let v9 = *a3 as u64;
+        if *v8.add(8) > v9
+            && *(((*v8.add(7) as *const u8).add((4 * v9) as usize)) as *const u32) == *a3.add(1)
+        {
+            let v10 = *v8.add(5);
+            if v10 <= v9 {
+                sub_172658(v9, v10, 0x31BED80);
             }
-            CfgBlock::Labc2bff7 => {
-                v14 = (0_i64 as u64);
-                // field: Material::specular ([f32; 4] @ +64)
-                if (0_i64 <= (v14 as i64)) {
-                    return result;
+            let v11 = *v8.add(4) as *mut u8;
+            let v12 = (432 * v9) as usize;
+            if *v11.add(v12 + 416) == 1 {
+                let v13 = v11.add(v12);
+                if *(v13.add(208) as *const i32) == 4 {
+                    *(v13.add(256) as *mut f32) = a4;
                 }
-                v15 = (0_i64 as u32);
-                if (0_i64 != (v15 as i64)) {
-                    return result;
-                }
-                v16 = (0_i64 as u64);
-                if ((v16 as i64) <= (v14 as i64)) {
-                    panic!("index out of bounds");
-                }
-                // field: Material::uv0 ([f32; 4] @ +32)
-                v17 = 0_i64;
-                // field: SceneNode::has_children (bool @ +416)
-                if (0_i64 != 0_i64) {
-                    return result;
-                }
-                // field: Frame::cam_pos ([f32; 4] @ +256) | *(int32_t *)(v17 + 256) = (int32_t)__asm_movss_94(v18);
-                return result;
-                break;
             }
         }
     }
-    0_i64
 }
 
 // evidence=retdec-exact | addr=0xc2c060 | size=1357B | source=crates/kr-render/src/scene.rs:470
@@ -9675,143 +9596,64 @@ pub fn sub_c2c060(a1: i64, a2: i64, a3: i64, a4: i64, a5: i64, a6: u64) -> i64 {
 }
 
 // evidence=retdec-exact | addr=0xc2c5b0 | size=215B | source=crates/kr-render/src/scene.rs:470
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens)]
-pub fn sub_c2c5b0(a1: i64, a2: u64, a3: i64, a4: i64, a5: i64, a6: i64) -> i64 {
-    let mut result: i64 = 0_i64;
-    let mut v1: u16 = 0_u16;
-    let mut v10: i64 = 0_i64;
-    let mut v11: i64 = 0_i64;
-    let mut v12: i64 = 0_i64;
-    let mut v13: i64 = 0_i64;
-    let mut v14: u64 = 0_u64;
-    let mut v15: i32 = 0_i32;
-    let mut v16: u64 = 0_u64;
-    let mut v17: i64 = 0_i64;
-    let mut v2: u64 = 0_u64;
-    let mut v3: i64 = 0_i64;
-    let mut v4: i64 = 0_i64;
-    let mut v5: i64 = 0_i64;
-    let mut v6: i64 = 0_i64;
-    let mut v7: i64 = 0_i64;
-    let mut v8: i64 = 0_i64;
-    let mut v9: i64 = 0_i64;
-    #[derive(Copy, Clone)]
-    enum CfgBlock {
-        Entry,
-        Labc2c5e1,
-        Labc2c627,
+#[allow(unused_variables, unused_assignments, unused_mut)]
+pub unsafe fn sub_c2c5b0(a1: u64, a2: u64, a3: *const u32, a4: u8) {
+    use self::panic_oob_scene as sub_172658;
+
+    let mut v4: u64 = *((a3 as *const u16).add(4)) as u64;
+    let mut found = false;
+    if a2 <= v4 {
+        if a2 == 0 {
+            return;
+        }
+    } else if *((a1 as *const u8).add((296 * v4) as usize) as *const i64) != -1
+        && *((a1 as *const u8).add((296 * v4 + 288) as usize) as *const u16) == v4 as u16
+    {
+        if v4 >= a2 {
+            return;
+        }
+        found = true;
     }
-    let mut _block = CfgBlock::Entry;
-    let mut _steps: u32 = 0;
-    loop {
-        _steps = _steps.wrapping_add(1);
-        if _steps > 100_000 { break; }
-        match _block {
-            CfgBlock::Entry => {
-                v1 = (0_i64 as u16);
-                v2 = ((v1 as i64) as u64);
-                if ((v2 as i64) < (a2 as i64)) {
-                    v6 = 0_i64;
-                    if (0_i64 == -1_i64) {
-                        { _block = CfgBlock::Labc2c5e1; continue; }
-                    } else {
-                        v5 = a6;
-                        v4 = v6;
-                        v3 = v6;
-                        // field: Frame::fog ([f32; 4] @ +288)
-                        if (0_i64 != (v1 as i64)) {
-                            { _block = CfgBlock::Labc2c5e1; continue; }
-                        } else {
-                            { _block = CfgBlock::Labc2c627; continue; }
-                        }
-                    }
-                } else {
-                    if ((a2 as i64) == 0_i64) {
-                        return result;
-                    }
-                    { _block = CfgBlock::Labc2c5e1; continue; }
-                }
-                _block = CfgBlock::Labc2c5e1;
-                continue;
+    if !found {
+        let mut v5: u64;
+        let mut v6: u64;
+        v5 = 0;
+        v6 = 0;
+        while *((a1 as *const u8).add(v6 as usize) as *const i64) == -1
+            || *((a1 as *const u8).add(v6 as usize + 288) as *const u16) != v4 as u16
+        {
+            v5 += 1;
+            v6 += 296;
+            if 296 * a2 == v6 {
+                return;
             }
-            CfgBlock::Labc2c5e1 => {
-                v7 = 0_i64;
-                v8 = 0_i64;
-                v9 = 0_i64;
-                v10 = (v8.wrapping_add(a1));
-                if (0_i64 != -1_i64) {
-                    // field: Frame::fog ([f32; 4] @ +288)
-                    if (0_i64 == (v1 as i64)) {
-                        if (v9 >= (a2 as i64)) {
-                            return result;
-                        }
-                        v11 = 0_i64;
-                        v5 = v7;
-                        v4 = v9;
-                        v3 = v11;
-                        if (0_i64 == -1_i64) {
-                            return result;
-                        }
-                        { _block = CfgBlock::Labc2c627; continue; }
-                    }
-                }
-                v12 = (v8.wrapping_add(296_i64));
-                v13 = (v9.wrapping_add(1_i64));
-                v8 = v12;
-                while (v7 != v12) {
-                    v9 = v13;
-                    v10 = (v8.wrapping_add(a1));
-                    if (0_i64 != -1_i64) {
-                        // field: Frame::fog ([f32; 4] @ +288)
-                        if (0_i64 == (v1 as i64)) {
-                            if (v9 >= (a2 as i64)) {
-                                return result;
-                            }
-                            v11 = 0_i64;
-                            v5 = v7;
-                            v4 = v9;
-                            v3 = v11;
-                            if (0_i64 == -1_i64) {
-                                return result;
-                            }
-                            { _block = CfgBlock::Labc2c627; continue; }
-                        }
-                    }
-                    v12 = (v8.wrapping_add(296_i64));
-                    v13 = (v9.wrapping_add(1_i64));
-                    v8 = v12;
-                }
-                return result;
-                _block = CfgBlock::Labc2c627;
-                continue;
+        }
+        v4 = v5;
+        if v5 >= a2 {
+            return;
+        }
+    }
+    let v7 = 296 * v4;
+    if *((a1 as *const u8).add(v7 as usize) as *const i64) != -1 {
+        let v8 = (v7 + a1) as *const u64;
+        let v9 = *a3 as u64;
+        if *v8.add(8) > v9
+            && *(((*v8.add(7) as *const u8).add((4 * v9) as usize)) as *const u32) == *a3.add(1)
+        {
+            let v10 = *v8.add(5);
+            if v10 <= v9 {
+                sub_172658(v9, v10, 0x31BED80);
             }
-            CfgBlock::Labc2c627 => {
-                v14 = (0_i64 as u64);
-                // field: Material::specular ([f32; 4] @ +64)
-                if (0_i64 <= (v14 as i64)) {
-                    return result;
+            let v11 = *v8.add(4) as *mut u8;
+            let v12 = (432 * v9) as usize;
+            if *v11.add(v12 + 416) == 1 {
+                let v13 = v11.add(v12);
+                if *(v13.add(208) as *const i32) == 4 {
+                    *v13.add(292) = a4;
                 }
-                v15 = (0_i64 as i32);
-                if ((v15 as i64) != 0_i64) {
-                    return result;
-                }
-                v16 = (0_i64 as u64);
-                if ((v16 as i64) <= (v14 as i64)) {
-                    panic!("index out of bounds");
-                }
-                // field: Material::uv0 ([f32; 4] @ +32)
-                v17 = 0_i64;
-                // field: SceneNode::has_children (bool @ +416)
-                if (0_i64 != 0_i64) {
-                    return result;
-                }
-                // *(char *)(v17 + 292) = (char)a4;
-                return result;
-                break;
             }
         }
     }
-    0_i64
 }
 
 // split-locals | addr=0xc4a720 | source=crates/kr-render/src/scene.rs:470 | blocks=99 | chunks=3
@@ -10649,14 +10491,73 @@ pub fn sub_c62960() {
     todo!()
 }
 
+#[inline(never)]
+fn panic_oob_scene(idx: u64, len: u64, _loc: usize) -> ! {
+    panic!("scene index out of bounds: the len is {} but the index is {}", len, idx);
+}
+
+const IDENTITY_MAT4_F32: [f32; 16] = [
+    1.0, 0.0, 0.0, 0.0,
+    0.0, 1.0, 0.0, 0.0,
+    0.0, 0.0, 1.0, 0.0,
+    0.0, 0.0, 0.0, 1.0,
+];
+
 // evidence=native-exact | addr=0xc7cb40 | size=145B | source=crates/kr-render/src/scene.rs:470 | panic_locs=1
-pub fn sub_c7cb40() {
-    todo!()
+#[allow(unused_variables, unused_assignments, unused_mut)]
+pub unsafe fn sub_c7cb40(a1: *mut [f32; 16], a2: *const u64, a3: u32, a4: i32) -> u64 {
+    use self::panic_oob_scene as sub_172658;
+
+    let mut result: u64 = a3 as u64;
+    if *a2.add(8) <= a3 as u64
+        || *(((*a2.add(7) as *const u8).add((4 * (a3 as u64)) as usize)) as *const i32) != a4
+    {
+        a1.write_unaligned(IDENTITY_MAT4_F32);
+        return result;
+    }
+    let v5 = *a2.add(5);
+    if v5 <= a3 as u64 {
+        sub_172658(a3 as u64, v5, 0x31BED80);
+    }
+    let v6 = *a2.add(4) as *const u8;
+    result = 432 * (a3 as u64);
+    if *v6.add(result as usize + 416) == 1 {
+        let v7 = v6.add(result as usize) as *const u128;
+        let v8 = v7.add(4).read_unaligned();
+        let v9 = v7.add(5).read_unaligned();
+        let v10 = v7.add(6).read_unaligned();
+        let out_f32 = a1 as *mut f32;
+        (out_f32.add(12) as *mut u128).write_unaligned(v7.add(7).read_unaligned());
+        (out_f32.add(8) as *mut u128).write_unaligned(v10);
+        (out_f32.add(4) as *mut u128).write_unaligned(v9);
+        (out_f32 as *mut u128).write_unaligned(v8);
+    } else {
+        a1.write_unaligned(IDENTITY_MAT4_F32);
+    }
+    result
 }
 
 // evidence=native-exact | addr=0xc7cc10 | size=75B | source=crates/kr-render/src/scene.rs:470 | panic_locs=1
-pub fn sub_c7cc10() {
-    todo!()
+#[allow(unused_variables, unused_assignments, unused_mut)]
+pub unsafe fn sub_c7cc10(a1: *const u64, a2: u32, a3: i32) -> u64 {
+    use self::panic_oob_scene as sub_172658;
+
+    let v4 = a2 as u64;
+    if *a1.add(8) <= a2 as u64
+        || *(((*a1.add(7) as *const u8).add((4 * (a2 as u64)) as usize)) as *const i32) != a3
+    {
+        return 0;
+    }
+    let v5 = *a1.add(5);
+    if v5 <= v4 {
+        sub_172658(v4, v5, 0x31BED80);
+    }
+    let v6 = *a1.add(4);
+    let result: u64 = 0;
+    if *((v6 as *const u8).add((432 * v4 + 416) as usize)) != 0 {
+        return v6 + 432 * v4;
+    }
+    result
 }
 
 // evidence=native-exact | addr=0xc7cf70 | size=1099B | source=crates/kr-render/src/scene.rs:470 | panic_locs=1
@@ -10665,158 +10566,210 @@ pub fn sub_c7cf70() {
 }
 
 // evidence=native-exact | addr=0xc7d3c0 | size=147B | source=crates/kr-render/src/scene.rs:470 | panic_locs=2
-pub fn sub_c7d3c0() {
-    todo!()
-}
+#[allow(unused_variables, unused_assignments, unused_mut)]
+pub unsafe fn sub_c7d3c0(a1: *mut u8, a2: *const u8, a3: u32, a4: i32) {
+    use self::panic_oob_scene as sub_172658;
 
-// evidence=native-exact | addr=0xc7d460 | size=83B | source=crates/kr-render/src/scene.rs:470 | panic_locs=1
-pub fn sub_c7d460() {
-    todo!()
-}
-
-// evidence=retdec-exact | addr=0xccf430 | size=217B | source=crates/kr-render/src/scene.rs:470
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens)]
-pub fn sub_ccf430(a1: i64, a2: u64, a3: i64, a4: i64, a5: i64, a6: i64) -> i64 {
-    let mut result: i64 = 0_i64;
-    let mut v1: u16 = 0_u16;
-    let mut v10: i64 = 0_i64;
-    let mut v11: i64 = 0_i64;
-    let mut v12: i64 = 0_i64;
-    let mut v13: i64 = 0_i64;
-    let mut v14: u64 = 0_u64;
-    let mut v15: u32 = 0_u32;
-    let mut v16: u64 = 0_u64;
-    let mut v17: i64 = 0_i64;
-    let mut v2: u64 = 0_u64;
-    let mut v3: i64 = 0_i64;
-    let mut v4: i64 = 0_i64;
-    let mut v5: i64 = 0_i64;
-    let mut v6: i64 = 0_i64;
-    let mut v7: i64 = 0_i64;
-    let mut v8: i64 = 0_i64;
-    let mut v9: i64 = 0_i64;
-    #[derive(Copy, Clone)]
-    enum CfgBlock {
-        Entry,
-        Labccf468,
-        Labccf4f4,
-        Labccf4b7,
-    }
-    let mut _block = CfgBlock::Entry;
-    let mut _steps: u32 = 0;
-    loop {
-        _steps = _steps.wrapping_add(1);
-        if _steps > 100_000 { break; }
-        match _block {
-            CfgBlock::Entry => {
-                v1 = (0_i64 as u16);
-                v2 = ((v1 as i64) as u64);
-                if ((v2 as i64) < (a2 as i64)) {
-                    v6 = 0_i64;
-                    if (0_i64 == -1_i64) {
-                        { _block = CfgBlock::Labccf468; continue; }
-                    } else {
-                        v5 = a6;
-                        v4 = a5;
-                        v3 = v6;
-                        // field: Frame::fog ([f32; 4] @ +288)
-                        if (0_i64 != (v1 as i64)) {
-                            { _block = CfgBlock::Labccf468; continue; }
-                        } else {
-                            { _block = CfgBlock::Labccf4b7; continue; }
-                        }
-                    }
-                } else {
-                    if ((a2 as i64) == 0_i64) {
-                        return 0_i64;
-                    }
-                    { _block = CfgBlock::Labccf468; continue; }
-                }
-                _block = CfgBlock::Labccf468;
-                continue;
+    let v4 = *(a2.add(64) as *const u64);
+    let v5 = a3 as u64;
+    let mut v6: i32;
+    v6 = 0;
+    if v4 > v5 {
+        let v7 = *(a2.add(56) as *const *const u8);
+        if *(v7.add((4 * v5) as usize) as *const i32) == a4 {
+            if *(a2.add(40) as *const u64) <= v5 {
+                sub_172658(v5, *(a2.add(40) as *const u64), 0x31BED80);
             }
-            CfgBlock::Labccf468 => {
-                v7 = 0_i64;
-                v8 = 0_i64;
-                v9 = 0_i64;
-                v10 = (v8.wrapping_add(a1));
-                if (0_i64 != -1_i64) {
-                    // field: Frame::fog ([f32; 4] @ +288)
-                    if (0_i64 == (v1 as i64)) {
-                        if (v9 >= (a2 as i64)) {
-                            return 0_i64;
-                        } else {
-                            v11 = 0_i64;
-                            v5 = v9;
-                            v4 = v7;
-                            v3 = v11;
-                            if (0_i64 == -1_i64) {
-                                return 0_i64;
-                            } else {
-                                { _block = CfgBlock::Labccf4b7; continue; }
-                            }
-                        }
+            let v8 = *(a2.add(32) as *const *const u8);
+            let v9 = (432 * v5) as usize;
+            if *v8.add(v9 + 416) == 1 {
+                let v10 = *(v8.add(v9 + 364) as *const u32) as u64;
+                if v10 != 0xFFFFFFFF {
+                    if v4 <= v10 {
+                        sub_172658(v10, *(a2.add(64) as *const u64), 0x31D38D0);
                     }
+                    let v11 = *(v7.add((4 * v10) as usize) as *const i32);
+                    let v12 = *(a2.add(288) as *const i16);
+                    *(a1.add(4) as *mut u32) = v10 as u32;
+                    *(a1.add(8) as *mut i32) = v11;
+                    *(a1.add(12) as *mut i16) = v12;
+                    v6 = 1;
                 }
-                v12 = (v8.wrapping_add(296_i64));
-                v13 = (v9.wrapping_add(1_i64));
-                v8 = v12;
-                while (v7 != v12) {
-                    v9 = v13;
-                    v10 = (v8.wrapping_add(a1));
-                    if (0_i64 != -1_i64) {
-                        // field: Frame::fog ([f32; 4] @ +288)
-                        if (0_i64 == (v1 as i64)) {
-                            if (v9 >= (a2 as i64)) {
-                                return 0_i64;
-                            } else {
-                                v11 = 0_i64;
-                                v5 = v9;
-                                v4 = v7;
-                                v3 = v11;
-                                if (0_i64 == -1_i64) {
-                                    return 0_i64;
-                                } else {
-                                    { _block = CfgBlock::Labccf4b7; continue; }
-                                }
-                            }
-                        }
-                    }
-                    v12 = (v8.wrapping_add(296_i64));
-                    v13 = (v9.wrapping_add(1_i64));
-                    v8 = v12;
-                }
-                _block = CfgBlock::Labccf4f4;
-                continue;
-            }
-            CfgBlock::Labccf4f4 => {
-                return 0_i64;
-                _block = CfgBlock::Labccf4b7;
-                continue;
-            }
-            CfgBlock::Labccf4b7 => {
-                v14 = (0_i64 as u64);
-                // field: Material::specular ([f32; 4] @ +64)
-                if (0_i64 <= (v14 as i64)) {
-                    return 0_i64;
-                }
-                v15 = (0_i64 as u32);
-                if (0_i64 != (v15 as i64)) {
-                    return 0_i64;
-                }
-                v16 = (0_i64 as u64);
-                if ((v16 as i64) <= (v14 as i64)) {
-                    panic!("index out of bounds");
-                    return result;
-                }
-                // field: Material::uv0 ([f32; 4] @ +32)
-                v17 = 0_i64;
-                return 0_i64;
-                break;
             }
         }
     }
-    0_i64
+    *(a1 as *mut i32) = v6;
+}
+
+// evidence=native-exact | addr=0xc7d460 | size=83B | source=crates/kr-render/src/scene.rs:470 | panic_locs=1
+#[allow(unused_variables, unused_assignments, unused_mut)]
+pub unsafe fn sub_c7d460(a1: *const u64, a2: u32, a3: i32) -> *const u64 {
+    use self::panic_oob_scene as sub_172658;
+
+    let v3 = a2 as u64;
+    if *a1.add(8) > a2 as u64
+        && *(((*a1.add(7) as *const u8).add((4 * (a2 as u64)) as usize)) as *const i32) == a3
+    {
+        let v4 = *a1.add(5);
+        if v4 <= v3 {
+            sub_172658(v3, v4, 0x31BED80);
+        }
+    }
+    a1
+}
+
+#[cfg(test)]
+mod scene_node_tests {
+    use super::*;
+
+    #[test]
+    fn test_c7cb40_c7cc10_c7d3c0_c7d460_node_lookups() {
+        let mut nodes = vec![0u8; 432 * 2];
+        let gens: [i32; 2] = [7, 11];
+        // Mark node 0 active, parent = 1, matrix at +64..+128
+        nodes[416] = 1;
+        unsafe {
+            *(nodes.as_mut_ptr().add(364) as *mut u32) = 1;
+            let mat_ptr = nodes.as_mut_ptr().add(64) as *mut f32;
+            for i in 0..16 {
+                *mat_ptr.add(i) = (i + 1) as f32;
+            }
+        }
+        let mut scene = [0u64; 40];
+        scene[4] = nodes.as_ptr() as u64;
+        scene[5] = 2;
+        scene[7] = gens.as_ptr() as u64;
+        scene[8] = 2;
+        unsafe {
+            *(scene.as_mut_ptr() as *mut u8).add(288) = 9;
+            // sub_c7d460 validates generation and returns scene ptr
+            assert_eq!(sub_c7d460(scene.as_ptr(), 0, 7), scene.as_ptr());
+
+            // sub_c7cc10 returns pointer to active node 0, 0 for wrong gen
+            assert_eq!(sub_c7cc10(scene.as_ptr(), 0, 7), nodes.as_ptr() as u64);
+            assert_eq!(sub_c7cc10(scene.as_ptr(), 0, 99), 0);
+
+            // sub_c7cb40 copies mat4 for active node, identity for inactive node 1
+            let mut out_mat = [0.0f32; 16];
+            sub_c7cb40(&mut out_mat, scene.as_ptr(), 0, 7);
+            assert_eq!(out_mat[0], 1.0);
+            assert_eq!(out_mat[15], 16.0);
+            sub_c7cb40(&mut out_mat, scene.as_ptr(), 1, 11);
+            assert_eq!(out_mat, IDENTITY_MAT4_F32);
+
+            // sub_c7d3c0 resolves parent handle (idx=1, gen=11, scene_id=9)
+            let mut parent_out = [0u8; 16];
+            sub_c7d3c0(parent_out.as_mut_ptr(), scene.as_ptr() as *const u8, 0, 7);
+            assert_eq!(*(parent_out.as_ptr() as *const i32), 1);
+            assert_eq!(*(parent_out.as_ptr().add(4) as *const u32), 1);
+            assert_eq!(*(parent_out.as_ptr().add(8) as *const i32), 11);
+            assert_eq!(*(parent_out.as_ptr().add(12) as *const i16), 9);
+        }
+    }
+}
+
+// evidence=retdec-exact | addr=0xccf430 | size=217B | source=crates/kr-render/src/scene.rs:470
+#[allow(unused_variables, unused_assignments, unused_mut)]
+pub unsafe fn sub_ccf430(a1: u64, a2: u64, a3: *const u32) -> u64 {
+    use self::panic_oob_scene as sub_172658;
+
+    let mut v3: u64 = *((a3 as *const u16).add(4)) as u64;
+    let mut found = false;
+    if a2 <= v3 {
+        if a2 == 0 {
+            return 0;
+        }
+    } else if *((a1 as *const u8).add((296 * v3) as usize) as *const i64) != -1
+        && *((a1 as *const u8).add((296 * v3 + 288) as usize) as *const u16) == v3 as u16
+    {
+        if v3 < a2 {
+            found = true;
+        } else {
+            return 0;
+        }
+    }
+    let mut result: u64;
+    if !found {
+        result = 0;
+        let mut v5: u64;
+        let mut v6: u64;
+        v5 = 0;
+        v6 = 0;
+        while *((a1 as *const u8).add(v5 as usize) as *const i64) == -1
+            || *((a1 as *const u8).add(v5 as usize + 288) as *const u16) != v3 as u16
+        {
+            v6 += 1;
+            v5 += 296;
+            if 296 * a2 == v5 {
+                return result;
+            }
+        }
+        v3 = v6;
+        if v6 >= a2 {
+            return 0;
+        }
+    }
+    if *((a1 as *const u8).add((296 * v3) as usize) as *const i64) == -1 {
+        return 0;
+    }
+    let v7 = (296 * v3 + a1) as *const u64;
+    let v8 = *a3 as u64;
+    if *v7.add(8) <= v8
+        || *(((*v7.add(7) as *const u8).add((4 * v8) as usize)) as *const u32) != *a3.add(1)
+    {
+        return 0;
+    }
+    let v9 = *v7.add(5);
+    if v9 <= v8 {
+        sub_172658(v8, v9, 0x31BED80);
+    }
+    let v10 = *v7.add(4);
+    let v11 = 432 * v8;
+    result = 0;
+    if *((v10 as *const u8).add((v11 + 416) as usize)) != 0 {
+        return v10 + v11;
+    }
+    result
+}
+
+#[cfg(test)]
+mod scene_handle_tests {
+    use super::*;
+
+    #[test]
+    fn test_ccf430_c2bf80_c2c5b0_scene_handle_ops() {
+        let mut scenes = vec![0u8; 296 * 2];
+        let mut nodes = vec![0u8; 432];
+        let gens: [u32; 1] = [13];
+        nodes[416] = 1;
+        unsafe {
+            *(nodes.as_mut_ptr().add(208) as *mut i32) = 4;
+            let s1 = scenes.as_mut_ptr().add(296);
+            *(s1.add(288) as *mut u16) = 1;
+            let s1_q = s1 as *mut u64;
+            *s1_q.add(4) = nodes.as_mut_ptr() as u64;
+            *s1_q.add(5) = 1;
+            *s1_q.add(7) = gens.as_ptr() as u64;
+            *s1_q.add(8) = 1;
+
+            #[repr(C)]
+            struct Handle {
+                idx: u32,
+                gen_id: u32,
+                scene_id: u16,
+                _pad: u16,
+            }
+            let h = Handle { idx: 0, gen_id: 13, scene_id: 1, _pad: 0 };
+            let ptr = sub_ccf430(scenes.as_ptr() as u64, 2, &h as *const Handle as *const u32);
+            assert_eq!(ptr, nodes.as_ptr() as u64);
+
+            sub_c2bf80(scenes.as_ptr() as u64, 2, &h as *const Handle as *const u32, 75.5);
+            assert_eq!(*(nodes.as_ptr().add(256) as *const f32), 75.5);
+
+            sub_c2c5b0(scenes.as_ptr() as u64, 2, &h as *const Handle as *const u32, 1);
+            assert_eq!(nodes[292], 1);
+        }
+    }
 }
 
 // split-locals | addr=0xcbfc80 | source=crates/kr-render/src/scene.rs:490 | blocks=193 | chunks=5

@@ -2,16 +2,16 @@
 //! heartbeat scheduling (`5,000 ms`), and matchmaker game-list projection.
 
 use crate::protocol::{
-    axes_from_move_dir, ClientPacket, DEFAULT_TICK_RATE_HZ, HEARTBEAT_INTERVAL_MS,
+    axes_from_move_dir, ClientPacket, MpValue, DEFAULT_TICK_RATE_HZ, HEARTBEAT_INTERVAL_MS,
 };
 use crate::replication::{
     encode_add_players, encode_change_health, encode_chat, encode_do_damage,
     encode_end_game_for_player, encode_enter_ack, encode_get_kill_medals, encode_get_score,
-    encode_init_load_round_teams, encode_init_load_signal, encode_io_init, encode_kill_player,
-    encode_ready, encode_remove_player, encode_rounds, encode_socket_ping, encode_speech_bubble,
-    encode_start_game, encode_sync_failed, encode_sync_player_v27, encode_team_score,
-    encode_text_popup, encode_update_leaders, encode_update_players, encode_update_timer,
-    ReplicationTracker,
+    encode_init_load_round_teams, encode_init_load_round_teams_with_host, encode_init_load_signal,
+    encode_io_init, encode_kill_player, encode_ready, encode_remove_player, encode_rounds,
+    encode_socket_ping, encode_speech_bubble, encode_start_game, encode_sync_failed,
+    encode_sync_player_v27, encode_team_score, encode_text_popup, encode_update_leaders,
+    encode_update_players, encode_update_timer, ReplicationTracker,
 };
 use crate::scoring::{mode_rules_for, MatchPhase, RoundEvent, ScoringState, MODE_TEAMS};
 use crate::sim::{
@@ -19,7 +19,9 @@ use crate::sim::{
     step_vertical, tick_objectives, weapon_fire_direction, PlayerInputStep, PlayerSim,
     SpatialWorld, WeaponDef, STATE_HISTORY_WINDOW_MS,
 };
-use kr_assets::map_loader::{official_map_index, official_map_stem, MapError};
+use kr_assets::map_loader::{
+    load_custom_map_json, official_map_index, official_map_stem, MapError,
+};
 use kr_assets::tex_loader::native_assets_dir;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -75,6 +77,10 @@ pub struct Room {
     sim_agents: Vec<crate::simbots::SimAgent>,
     /// Whether the simulated players move and fight.
     sim_active: bool,
+    /// True when this room was created for or upgraded to a `?sandbox` session (`sbxh`).
+    pub is_sandbox: bool,
+    /// Socket id of the sandbox/custom host (encoded in S2C `"init"` arg `[5]`).
+    pub host_socket_id: Option<String>,
 }
 
 /// A player slot kept alive across a disconnect so a reconnecting client resumes the
@@ -163,6 +169,8 @@ impl Room {
             resumed_sids: HashSet::new(),
             sim_agents: Vec::new(),
             sim_active: true,
+            is_sandbox: false,
+            host_socket_id: None,
         }
     }
 
@@ -393,11 +401,19 @@ impl Room {
                     }
                     return;
                 }
-                let spawn_idx = self.players.len();
-                let spawn = self.world.spawn_for_index(spawn_idx);
                 let player_name = name.unwrap_or_else(|| format!("Guest_{sid}"));
                 let assigned_team = self.scoring.pick_team(&self.players, team.unwrap_or(0));
-                let mut player = PlayerSim::new(sid, player_name, assigned_team, spawn);
+                let tie_pick = self.scoring.spawn_counter;
+                self.scoring.spawn_counter = self.scoring.spawn_counter.wrapping_add(1);
+                let (spawn, spawn_yaw) = self.world.select_spawn_point_with_yaw(
+                    sid,
+                    assigned_team,
+                    &self.players,
+                    false,
+                    tie_pick,
+                );
+                let mut player =
+                    PlayerSim::new_with_yaw(sid, player_name, assigned_team, spawn, spawn_yaw);
                 let primary_wid = match class_index {
                     0 => 1,   // Triggerman -> Assault Rifle
                     1 => 0,   // Hunter -> Sniper Rifle
@@ -705,68 +721,15 @@ impl Room {
                 }
             }
             ClientPacket::Load => {
-                let already_loaded = self
-                    .clients
-                    .get(&sid)
-                    .map(|c| c.load_received)
-                    .unwrap_or(false);
-                let existing_frame = {
-                    let existing: Vec<(&str, &PlayerSim)> = self
-                        .players
-                        .iter()
-                        .map(|p| {
-                            let sock = self
-                                .clients
-                                .get(&p.id)
-                                .map(|c| c.socket_id.as_str())
-                                .unwrap_or("");
-                            (sock, p)
-                        })
-                        .collect();
-                    encode_add_players(&existing)
-                };
-                if already_loaded {
-                    // Late/duplicate `load` is idempotent: NEVER re-send `init`; only refresh `0` player list.
-                    self.send_to(sid, existing_frame);
-                } else {
-                    let now = now_ms();
-                    if let Some(slot) = self.clients.get_mut(&sid) {
-                        slot.load_received = true;
-                        slot.awaiting_pong = true;
-                        slot.last_ping_sent_ms = now;
-                        slot.next_ping_at_ms = now + HEARTBEAT_INTERVAL_MS;
-                    }
-                    let (sec, timer_state) = match self.scoring.phase {
-                        MatchPhase::Ended => (self.scoring.intermission_left_s.ceil() as i64, 1),
-                        _ => (self.scoring.time_left_s as i64, 0),
-                    };
-                    let round_id = format!("round-{}", self.round_number);
-                    let init_frame = encode_init_load_round_teams(
-                        self.world.map_index,
-                        self.mode_index,
-                        &self.world.map_name,
-                        self.tick_rate,
-                        &self.game_id,
-                        &round_id,
-                        (self.scoring.match_duration_s * 1000.0) as u64,
-                        &self.scoring.team_scores,
-                    );
-                    self.send_to(sid, init_frame);
-                    self.send_to(sid, encode_ready());
-                    self.send_to(sid, encode_update_timer(sec, timer_state));
-                    self.send_to(sid, encode_socket_ping());
-                    self.send_to(sid, existing_frame);
-                    // A resumed client owns a kept player slot. The new socket has never
-                    // been told where that slot is, so send its state now. Without this the
-                    // client sits at the origin until the next EnterGame.
-                    if let Some(player) = self.resumed_player(sid) {
-                        self.send_to(sid, encode_sync_player_v27(player, 0));
-                    }
-                    if !self.players.is_empty() {
-                        let refs: Vec<&PlayerSim> = self.players.iter().collect();
-                        self.send_to(sid, encode_update_leaders(&refs));
-                    }
+                self.send_init_handshake(sid, false);
+            }
+            ClientPacket::SandboxHost { payload } => {
+                self.is_sandbox = true;
+                if let Some(sock) = self.clients.get(&sid).map(|c| c.socket_id.clone()) {
+                    self.host_socket_id = Some(sock);
                 }
+                self.apply_sandbox_host_payload(&payload);
+                self.send_init_handshake(sid, true);
             }
             ClientPacket::SpeechBubble { kind, arg } => {
                 if kind == "welc" {
@@ -780,6 +743,150 @@ impl Room {
             ClientPacket::CaptchaResponse { .. }
             | ClientPacket::CheatCheckResponse { .. }
             | ClientPacket::Other { .. } => {}
+        }
+    }
+
+    /// Apply optional map/mode overrides carried in a C2S `["sbxh", payload]` frame.
+    fn apply_sandbox_host_payload(&mut self, payload: &MpValue) {
+        match payload {
+            MpValue::Str(s) => {
+                let trimmed = s.trim();
+                if trimmed.starts_with('{') {
+                    if let Ok(map) = load_custom_map_json(trimmed) {
+                        self.world = SpatialWorld::from_arena_map(self.world.map_index, &map);
+                    }
+                } else if !trimmed.is_empty() {
+                    if let Ok(w) = SpatialWorld::load_map(trimmed) {
+                        self.world = w;
+                    }
+                }
+            }
+            MpValue::Uint(idx) => {
+                if let Ok(w) = SpatialWorld::load_official(*idx as u32) {
+                    self.world = w;
+                }
+            }
+            MpValue::Int(idx) if *idx >= 0 => {
+                if let Ok(w) = SpatialWorld::load_official(*idx as u32) {
+                    self.world = w;
+                }
+            }
+            MpValue::Map(entries) => {
+                for (k, v) in entries {
+                    let Some(ks) = k.as_str() else { continue };
+                    match ks {
+                        "rawMapData" | "mapData" => {
+                            if let Some(s) = v.as_str() {
+                                if let Ok(map) = load_custom_map_json(s) {
+                                    self.world =
+                                        SpatialWorld::from_arena_map(self.world.map_index, &map);
+                                }
+                            }
+                        }
+                        "map" | "mapIndex" => {
+                            if let Some(idx) = v.as_u64() {
+                                if let Ok(w) = SpatialWorld::load_official(idx as u32) {
+                                    self.world = w;
+                                }
+                            } else if let Some(s) = v.as_str() {
+                                if let Ok(w) = SpatialWorld::load_map(s) {
+                                    self.world = w;
+                                }
+                            }
+                        }
+                        "mode" | "modeIndex" => {
+                            if let Some(m) = v.as_u64() {
+                                self.mode_index = m as u32;
+                                self.scoring.mode_index = self.mode_index;
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// Emit the initial `init` + `ready` + `t` + `pi` + `0` + `7` handshake for either
+    /// C2S `"load"` or C2S `"sbxh"` (sandbox host).
+    fn send_init_handshake(&mut self, sid: u32, force_reinit: bool) {
+        let already_loaded = self
+            .clients
+            .get(&sid)
+            .map(|c| c.load_received)
+            .unwrap_or(false);
+        let existing_frame = {
+            let existing: Vec<(&str, &PlayerSim)> = self
+                .players
+                .iter()
+                .map(|p| {
+                    let sock = self
+                        .clients
+                        .get(&p.id)
+                        .map(|c| c.socket_id.as_str())
+                        .unwrap_or("");
+                    (sock, p)
+                })
+                .collect();
+            encode_add_players(&existing)
+        };
+        if already_loaded && !force_reinit {
+            // Late/duplicate `load` is idempotent: NEVER re-send `init`; only refresh `0` player list.
+            self.send_to(sid, existing_frame);
+            return;
+        }
+        let now = now_ms();
+        if let Some(slot) = self.clients.get_mut(&sid) {
+            slot.load_received = true;
+            slot.awaiting_pong = true;
+            slot.last_ping_sent_ms = now;
+            slot.next_ping_at_ms = now + HEARTBEAT_INTERVAL_MS;
+        }
+        let (sec, timer_state) = match self.scoring.phase {
+            MatchPhase::Ended => (self.scoring.intermission_left_s.ceil() as i64, 1),
+            _ => (self.scoring.time_left_s as i64, 0),
+        };
+        let round_id = format!("round-{}", self.round_number);
+        let init_frame = if self.is_sandbox {
+            encode_init_load_round_teams_with_host(
+                self.world.map_index,
+                self.mode_index,
+                &self.world.map_name,
+                self.tick_rate,
+                &self.game_id,
+                &round_id,
+                (self.scoring.match_duration_s * 1000.0) as u64,
+                &self.scoring.team_scores,
+                self.host_socket_id.as_deref(),
+                false,
+            )
+        } else {
+            encode_init_load_round_teams(
+                self.world.map_index,
+                self.mode_index,
+                &self.world.map_name,
+                self.tick_rate,
+                &self.game_id,
+                &round_id,
+                (self.scoring.match_duration_s * 1000.0) as u64,
+                &self.scoring.team_scores,
+            )
+        };
+        self.send_to(sid, init_frame);
+        self.send_to(sid, encode_ready());
+        self.send_to(sid, encode_update_timer(sec, timer_state));
+        self.send_to(sid, encode_socket_ping());
+        self.send_to(sid, existing_frame);
+        // A resumed client owns a kept player slot. The new socket has never
+        // been told where that slot is, so send its state now. Without this the
+        // client sits at the origin until the next EnterGame.
+        if let Some(player) = self.resumed_player(sid) {
+            self.send_to(sid, encode_sync_player_v27(player, 0));
+        }
+        if !self.players.is_empty() {
+            let refs: Vec<&PlayerSim> = self.players.iter().collect();
+            self.send_to(sid, encode_update_leaders(&refs));
         }
     }
 
@@ -1440,6 +1547,176 @@ impl RoomManager {
 impl Default for RoomManager {
     fn default() -> Self {
         Self::new("sss", DEFAULT_TICK_RATE_HZ)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::sim::{SpawnMeta, WorldCollider, DEFAULT_DEATH_Y, SPATIAL_CELL_SIZE};
+    use crate::simbots::SimConfig;
+
+    #[test]
+    fn enter_game_with_prewarmed_bots_avoids_comp_and_team_only_spawns() {
+        let mut world = SpatialWorld {
+            map_index: 0,
+            map_name: "SpawnFilter".to_string(),
+            colliders: vec![WorldCollider {
+                x: 0.0,
+                y: -1.0,
+                z: 0.0,
+                half_x: 500.0,
+                half_y: 1.0,
+                half_z: 500.0,
+                ..Default::default()
+            }],
+            ramps: Vec::new(),
+            grid: HashMap::new(),
+            spawns: vec![
+                [-60.0, 0.0, 0.0],
+                [-40.0, 0.0, 0.0],
+                [-20.0, 0.0, 0.0],
+                [0.0, 0.0, 0.0],
+                [20.0, 0.0, 0.0],
+                [40.0, 0.0, 0.0],
+                [60.0, 0.0, 0.0],   // index 6: eligible non-comp spawn with non-zero yaw
+                [200.0, 0.0, 0.0],  // index 7: comp-only
+                [300.0, 0.0, 0.0],  // index 8: team-only
+            ],
+            spawn_meta: vec![
+                SpawnMeta { team: 0, comp: false, team_only: false, yaw: 0.0 },
+                SpawnMeta { team: 0, comp: false, team_only: false, yaw: 0.0 },
+                SpawnMeta { team: 0, comp: false, team_only: false, yaw: 0.0 },
+                SpawnMeta { team: 0, comp: false, team_only: false, yaw: 0.0 },
+                SpawnMeta { team: 0, comp: false, team_only: false, yaw: 0.0 },
+                SpawnMeta { team: 0, comp: false, team_only: false, yaw: 0.0 },
+                SpawnMeta { team: 0, comp: false, team_only: false, yaw: std::f64::consts::FRAC_PI_2 },
+                SpawnMeta { team: 0, comp: true, team_only: false, yaw: 0.0 },
+                SpawnMeta { team: 1, comp: false, team_only: true, yaw: 0.0 },
+            ],
+            objectives: Vec::new(),
+            death_y: DEFAULT_DEATH_Y,
+        };
+        world.insert_collider_into_grid(0, SPATIAL_CELL_SIZE);
+
+        let mut room = Room::with_world("SSS:test", "sss", 20, world);
+        room.enable_simulated_players(&SimConfig::default()); // 6 prewarmed bots on spawns[0..6]
+        assert_eq!(room.players.len(), 6);
+
+        let sid = room.add_client(Some("human"));
+        room.handle_packet(sid, ClientPacket::Load);
+        room.handle_packet(
+            sid,
+            ClientPacket::EnterGame {
+                class_index: 0,
+                team: Some(0),
+                spectate: false,
+                name: Some("vida".into()),
+            },
+        );
+
+        let human = room.players.iter().find(|p| p.id == sid).expect("human spawned");
+        let spawn_idx = room
+            .world
+            .spawns
+            .iter()
+            .position(|&s| (s[0] - human.x).abs() < 1e-6 && (s[2] - human.z).abs() < 1e-6)
+            .expect("human at a known spawn");
+        let meta = room.world.spawn_meta[spawn_idx];
+        assert!(!meta.comp, "human must NOT spawn on a comp=true spawn (idx={spawn_idx})");
+        assert!(!meta.team_only, "human must NOT spawn on a team_only=true spawn (idx={spawn_idx})");
+        assert_eq!(spawn_idx, 6, "human should get the unoccupied non-comp spawn[6]");
+        assert!(
+            (human.yaw - std::f64::consts::FRAC_PI_2).abs() < 1e-9,
+            "human yaw must initialize from spawn.yaw, got {}",
+            human.yaw
+        );
+    }
+
+    #[test]
+    fn sandbox_host_sbxh_parses_and_emits_init_and_ready() {
+        use crate::protocol::{
+            decode_s2c_frame, encode_c2s_frame, parse_client_packet, AhNumState, C2sPacketId,
+            S2cPacketId,
+        };
+
+        // 1. Wire decode of C2S ["sbxh", {}] must produce ClientPacket::SandboxHost (not Other).
+        let mut ah = AhNumState::new();
+        let raw = encode_c2s_frame(
+            &C2sPacketId::Custom("sbxh".to_string()),
+            &[MpValue::Map(Vec::new())],
+            &mut ah,
+        );
+        let mut recv_ah = AhNumState::new();
+        let pkt = parse_client_packet(&raw, &mut recv_ah, false).expect("decode sbxh");
+        assert!(
+            matches!(pkt, ClientPacket::SandboxHost { .. }),
+            "expected SandboxHost, got {pkt:?}"
+        );
+
+        // 2. Handling SandboxHost in a Room must immediately send S2C init (with host_id) + ready.
+        let mut world = SpatialWorld {
+            map_index: 0,
+            map_name: "SandboxTest".to_string(),
+            colliders: vec![WorldCollider {
+                x: 0.0,
+                y: -1.0,
+                z: 0.0,
+                half_x: 500.0,
+                half_y: 1.0,
+                half_z: 500.0,
+                ..Default::default()
+            }],
+            ramps: Vec::new(),
+            grid: HashMap::new(),
+            spawns: vec![[10.0, 0.0, -20.0]],
+            spawn_meta: vec![SpawnMeta {
+                team: 0,
+                comp: false,
+                team_only: false,
+                yaw: 0.0,
+            }],
+            objectives: Vec::new(),
+            death_y: DEFAULT_DEATH_Y,
+        };
+        world.insert_collider_into_grid(0, SPATIAL_CELL_SIZE);
+        let mut room = Room::with_world("SBX:test1", "sss", 20, world);
+        let sid = room.add_client(Some("sbx-user"));
+        let expected_sock = room.clients.get(&sid).unwrap().socket_id.clone();
+        let _ = room.drain_outbound(sid); // drain initial io-init + load
+
+        room.handle_packet(sid, pkt);
+        assert!(room.is_sandbox);
+        assert_eq!(room.host_socket_id.as_deref(), Some(expected_sock.as_str()));
+
+        let frames = room.drain_outbound(sid);
+        let mut saw_init = false;
+        let mut saw_ready = false;
+        for f in &frames {
+            let (id, args, _) = decode_s2c_frame(f).expect("decode S2C frame");
+            if id == S2cPacketId::InitGame {
+                saw_init = true;
+                assert_eq!(args[5].as_str(), Some(expected_sock.as_str()), "init[5] host_id");
+                assert_eq!(args[14].as_bool(), Some(false), "init[14] is_official=false in sandbox");
+            } else if id == S2cPacketId::Ready {
+                saw_ready = true;
+                assert_eq!(args[0].as_u64(), Some(1));
+            }
+        }
+        assert!(saw_init, "sbxh must emit S2C init so client does not time out after 5s");
+        assert!(saw_ready, "sbxh must emit S2C ready");
+
+        // 3. Subsequent EnterGame spawns the player cleanly in the sandbox room.
+        room.handle_packet(
+            sid,
+            ClientPacket::EnterGame {
+                class_index: 0,
+                team: Some(0),
+                spectate: false,
+                name: Some("vida".into()),
+            },
+        );
+        assert!(room.players.iter().any(|p| p.id == sid && p.alive));
     }
 }
 

@@ -366,6 +366,8 @@ pub enum ClientPacket {
     },
     /// `["load"]`
     Load,
+    /// `["sbxh", payload]` (sandbox host request sent by `?sandbox` clients on S2C `"load"`)
+    SandboxHost { payload: MpValue },
     /// `["sb", kind, arg]` (e.g. `["sb", "welc", saved_username_or_nil]` sent right after `["ready", 1]`)
     SpeechBubble { kind: String, arg: Option<String> },
     /// Multi-frame delta-compressed `"q"` batch (`krunker_link.c:3484-3596`).
@@ -774,6 +776,9 @@ pub fn parse_client_packet(
             hash: args.get(2).and_then(|v| v.as_str()).unwrap_or("").to_string(),
         },
         "load" => ClientPacket::Load,
+        "sbxh" => ClientPacket::SandboxHost {
+            payload: args.into_iter().next().unwrap_or(MpValue::Nil),
+        },
         "sb" => {
             let kind = args
                 .first()

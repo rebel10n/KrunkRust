@@ -38094,19 +38094,79 @@ pub fn sub_9be6d0(mut a1: i64, mut a2: i64, mut a3: i64, mut a4: i64, mut a5: i6
     l._ret
 }
 
+#[cfg(not(target_arch = "wasm32"))]
+extern "C" {
+    fn free(ptr: *mut core::ffi::c_void);
+}
+
+#[inline]
+unsafe fn free_c_ptr(ptr: *mut core::ffi::c_void) {
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        free(ptr);
+    }
+    #[cfg(target_arch = "wasm32")]
+    {
+        let _ = ptr;
+    }
+}
+
 // evidence=ida-playable | addr=0x9bf4f0 | size=52B | source=crates/kr-platform/src/http.rs:?
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
+#[allow(unused_variables, unused_assignments, unused_mut, unused_parens, dead_code)]
 pub fn sub_9bf4f0(mut a1: i64) {
-    let mut v1: i64 = 0_i64;
-    #[allow(non_snake_case)] let free = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    if (a1 != 2_i64) {
-        if ((a1.wrapping_add(32_i64)) != 0_i64) {
-            v1 = a1;
-            let _ = free(&[(a1.wrapping_add(40_i64))]);
-            a1 = v1;
+    use self::free_c_ptr as free;
+    unsafe {
+        let base = a1 as *const u8;
+        if (base as *const u32).read_unaligned() != 2 {
+            if (base.add(32) as *const u64).read_unaligned() != 0 {
+                let v1 = a1;
+                let p1 = (base.add(40) as *const *mut core::ffi::c_void).read_unaligned();
+                free(p1);
+                a1 = v1;
+            }
+            if ((a1 as *const u8).add(8) as *const u64).read_unaligned() != 0 {
+                let p2 = ((a1 as *const u8).add(16) as *const *mut core::ffi::c_void).read_unaligned();
+                free(p2);
+            }
         }
-        if ((a1.wrapping_add(8_i64)) != 0_i64) {
-            let _ = free(&[(a1.wrapping_add(16_i64))]);
+    }
+}
+
+#[cfg(test)]
+mod lifted_platform_http_tests {
+    use super::sub_9bf4f0;
+
+    #[cfg(not(target_arch = "wasm32"))]
+    extern "C" {
+        fn malloc(size: usize) -> *mut core::ffi::c_void;
+    }
+
+    #[test]
+    fn test_9bf4f0_skips_when_tag_is_two() {
+        let mut buf = [0u8; 48];
+        buf[0..4].copy_from_slice(&2u32.to_le_bytes());
+        buf[8..16].copy_from_slice(&16u64.to_le_bytes());
+        buf[16..24].copy_from_slice(&0xdeadbeefu64.to_le_bytes());
+        buf[32..40].copy_from_slice(&16u64.to_le_bytes());
+        buf[40..48].copy_from_slice(&0xdeadbeefu64.to_le_bytes());
+        // Tag == 2 must not touch or free either pointer.
+        sub_9bf4f0(buf.as_mut_ptr() as i64);
+    }
+
+    #[test]
+    fn test_9bf4f0_frees_nonzero_cap_buffers() {
+        #[cfg(not(target_arch = "wasm32"))]
+        unsafe {
+            let p1 = malloc(32);
+            let p2 = malloc(64);
+            assert!(!p1.is_null() && !p2.is_null());
+            let mut buf = [0u8; 48];
+            buf[0..4].copy_from_slice(&0u32.to_le_bytes());
+            buf[8..16].copy_from_slice(&64u64.to_le_bytes());
+            buf[16..24].copy_from_slice(&(p2 as u64).to_le_bytes());
+            buf[32..40].copy_from_slice(&32u64.to_le_bytes());
+            buf[40..48].copy_from_slice(&(p1 as u64).to_le_bytes());
+            sub_9bf4f0(buf.as_mut_ptr() as i64);
         }
     }
 }

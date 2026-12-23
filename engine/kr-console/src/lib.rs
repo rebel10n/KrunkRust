@@ -5,10 +5,17 @@
 pub mod commands;
 pub mod console;
 pub mod history;
+pub mod mods;
 
-pub use commands::{CommandKind, CommandOutcome, CommandRegistry, CommandSpec};
+pub use commands::{CommandKind, CommandOutcome, CommandRegistry, CommandSpec, ModCommand};
 pub use console::{
-    ConsoleLogLevel, ConsoleLogLine, DevConsole, REAL_CHAT_INPUT_ID, REAL_CHAT_LIST_ID,
-    REAL_DEBUG_STATS_ID, REAL_UI_BASE_ID,
+    ConsoleLogLevel, ConsoleLogLine, DevConsole, CONSOLE_HINTS_ID, REAL_CHAT_INPUT_ID,
+    REAL_CHAT_LIST_ID, REAL_DEBUG_STATS_ID, REAL_UI_BASE_ID,
 };
 pub use history::CommandHistory;
+pub use mods::{
+    format_key_bind, AutoBhopState, BhopMode, KeybindSlot, ModAction, ModConfig, ModManager,
+    MODS_BHOP_MODE_ROW_ID, MODS_BIND_BHOP_ID, MODS_BIND_CYCLE_ID, MODS_BIND_DEV_CONSOLE_ID,
+    MODS_CONTROLS_ROOT_ID, MODS_DEV_CONSOLE_ROW_ID, MODS_FORCE_OFFLINE_ROW_ID,
+    MODS_SETTINGS_ROOT_ID,
+};

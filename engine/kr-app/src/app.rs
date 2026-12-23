@@ -6,7 +6,7 @@ use kr_audio::synth::AudioSynth;
 use kr_data::game_data::GameData;
 use kr_entity::world_types::{GameMode, SimInput};
 use kr_hud::overlay::build_hud_draw_list;
-use kr_console::DevConsole;
+use kr_console::{DevConsole, ModAction, ModCommand};
 use kr_hud::overlay::dom_hud::{paint_cmds_to_draw_list, UiDrawList};
 use kr_ui::kr_document::KrUiDocument;
 use kr_input::controller::InputController;
@@ -668,6 +668,104 @@ fn apply_console_layout_style(
     rect
 }
 
+fn keycode_to_dom_code(code: KeyCode) -> Option<&'static str> {
+    Some(match code {
+        KeyCode::Backquote => "Backquote",
+        KeyCode::Escape => "Escape",
+        KeyCode::Space => "Space",
+        KeyCode::Enter => "Enter",
+        KeyCode::Tab => "Tab",
+        KeyCode::Backspace => "Backspace",
+        KeyCode::Minus => "Minus",
+        KeyCode::Equal => "Equal",
+        KeyCode::BracketLeft => "BracketLeft",
+        KeyCode::BracketRight => "BracketRight",
+        KeyCode::Backslash => "Backslash",
+        KeyCode::Semicolon => "Semicolon",
+        KeyCode::Quote => "Quote",
+        KeyCode::Comma => "Comma",
+        KeyCode::Period => "Period",
+        KeyCode::Slash => "Slash",
+        KeyCode::ArrowUp => "ArrowUp",
+        KeyCode::ArrowDown => "ArrowDown",
+        KeyCode::ArrowLeft => "ArrowLeft",
+        KeyCode::ArrowRight => "ArrowRight",
+        KeyCode::ShiftLeft => "ShiftLeft",
+        KeyCode::ShiftRight => "ShiftRight",
+        KeyCode::ControlLeft => "ControlLeft",
+        KeyCode::ControlRight => "ControlRight",
+        KeyCode::AltLeft => "AltLeft",
+        KeyCode::AltRight => "AltRight",
+        KeyCode::KeyA => "KeyA",
+        KeyCode::KeyB => "KeyB",
+        KeyCode::KeyC => "KeyC",
+        KeyCode::KeyD => "KeyD",
+        KeyCode::KeyE => "KeyE",
+        KeyCode::KeyF => "KeyF",
+        KeyCode::KeyG => "KeyG",
+        KeyCode::KeyH => "KeyH",
+        KeyCode::KeyI => "KeyI",
+        KeyCode::KeyJ => "KeyJ",
+        KeyCode::KeyK => "KeyK",
+        KeyCode::KeyL => "KeyL",
+        KeyCode::KeyM => "KeyM",
+        KeyCode::KeyN => "KeyN",
+        KeyCode::KeyO => "KeyO",
+        KeyCode::KeyP => "KeyP",
+        KeyCode::KeyQ => "KeyQ",
+        KeyCode::KeyR => "KeyR",
+        KeyCode::KeyS => "KeyS",
+        KeyCode::KeyT => "KeyT",
+        KeyCode::KeyU => "KeyU",
+        KeyCode::KeyV => "KeyV",
+        KeyCode::KeyW => "KeyW",
+        KeyCode::KeyX => "KeyX",
+        KeyCode::KeyY => "KeyY",
+        KeyCode::KeyZ => "KeyZ",
+        KeyCode::Digit0 => "Digit0",
+        KeyCode::Digit1 => "Digit1",
+        KeyCode::Digit2 => "Digit2",
+        KeyCode::Digit3 => "Digit3",
+        KeyCode::Digit4 => "Digit4",
+        KeyCode::Digit5 => "Digit5",
+        KeyCode::Digit6 => "Digit6",
+        KeyCode::Digit7 => "Digit7",
+        KeyCode::Digit8 => "Digit8",
+        KeyCode::Digit9 => "Digit9",
+        KeyCode::F1 => "F1",
+        KeyCode::F2 => "F2",
+        KeyCode::F3 => "F3",
+        KeyCode::F4 => "F4",
+        KeyCode::F5 => "F5",
+        KeyCode::F6 => "F6",
+        KeyCode::F7 => "F7",
+        KeyCode::F8 => "F8",
+        KeyCode::F9 => "F9",
+        KeyCode::F10 => "F10",
+        KeyCode::F11 => "F11",
+        KeyCode::F12 => "F12",
+        _ => return None,
+    })
+}
+
+fn key_event_dom_code(
+    physical_key: PhysicalKey,
+    logical_key: &winit::keyboard::Key,
+) -> Option<&'static str> {
+    if let PhysicalKey::Code(code) = physical_key {
+        if let Some(dom) = keycode_to_dom_code(code) {
+            return Some(dom);
+        }
+    }
+    match logical_key {
+        winit::keyboard::Key::Character(s) if s == "`" || s == "~" => Some("Backquote"),
+        winit::keyboard::Key::Named(winit::keyboard::NamedKey::F8) => Some("F8"),
+        winit::keyboard::Key::Named(winit::keyboard::NamedKey::F10) => Some("F10"),
+        winit::keyboard::Key::Named(winit::keyboard::NamedKey::Escape) => Some("Escape"),
+        _ => None,
+    }
+}
+
 fn is_console_toggle_key(
     state: ElementState,
     repeat: bool,
@@ -716,6 +814,7 @@ struct InteractiveApp {
     last_frame: Instant,
     accumulator: f32,
     fps_smooth: f32,
+    last_player_y: f32,
     fatal_error: Option<String>,
 }
 
@@ -784,9 +883,10 @@ impl InteractiveApp {
                         doc.set_id_style(id, "display", "none");
                     }
                     doc.set_id_style("uiBase", "display", "block");
+                    let _ = console.mods.mount_settings(doc);
                     console.open = false;
                     console_sync(&console, doc, false);
-                    eprintln!("console: mounted on #uiBase (Backquote/F10 toggles)");
+                    eprintln!("console: mounted on #uiBase (Backquote/F10 toggles, B bhop, F8 cycle)");
                 }
             }
             None => eprintln!("console: body.html KrUiDocument failed to load"),
@@ -797,6 +897,7 @@ impl InteractiveApp {
             .map(|id| spawn_live_link(id, selected_class as u8));
         let mut input = InputController::new();
         let local = sim.local_player();
+        let last_player_y = local.pos.y;
         input.set_look(local.yaw, local.pitch);
 
         Ok(Self {
@@ -826,8 +927,55 @@ impl InteractiveApp {
             last_frame: Instant::now(),
             accumulator: 0.0,
             fps_smooth: 60.0,
+            last_player_y,
             fatal_error: None,
         })
+    }
+
+    /// Execute any pending client-side mod commands queued by `DevConsole::submit`.
+    fn apply_pending_mod_actions(&mut self) {
+        let actions: Vec<ModCommand> = std::mem::take(&mut self.console.pending_mod_actions);
+        for action in actions {
+            match action {
+                ModCommand::CycleMap => {
+                    self.cycle_map();
+                }
+                ModCommand::ChangeMap(name) => match load_arena_map(&name) {
+                    Ok((map, resolved_name)) => {
+                        self.selected_map = resolved_name;
+                        self.sim.set_map(map);
+                        let local = self.sim.local_player();
+                        self.last_player_y = local.pos.y;
+                        self.input.set_look(local.yaw, local.pitch);
+                    }
+                    Err(err) => {
+                        self.console.log(
+                            kr_console::console::ConsoleLogLevel::Warn,
+                            format!("map '{name}' failed: {err}"),
+                        );
+                    }
+                },
+                ModCommand::Reconnect => {
+                    if let Some(id) = self.cfg.live.clone() {
+                        self.live = Some(spawn_live_link(id, self.selected_class as u8));
+                    } else if let Some(ref ws_url) = self.cfg.connect {
+                        self.net = Some(NetClient::connect(ws_url.clone()));
+                    } else if let Ok((map, resolved_name)) = load_arena_map(&self.selected_map) {
+                        self.selected_map = resolved_name;
+                        self.sim.set_map(map);
+                        let local = self.sim.local_player();
+                        self.last_player_y = local.pos.y;
+                        self.input.set_look(local.yaw, local.pitch);
+                    }
+                }
+                ModCommand::ResolutionScaleMillis(_)
+                | ModCommand::Shadows(_)
+                | ModCommand::ShowFps(_)
+                | ModCommand::Bhop(_)
+                | ModCommand::Bind { .. }
+                | ModCommand::Unbind { .. } => {}
+            }
+        }
     }
 
     /// Keyboard input while the dev console is open: typed text, Backspace, Up/Down history,
@@ -858,8 +1006,21 @@ impl InteractiveApp {
             return;
         }
         match &key_ev.logical_key {
+            Key::Named(NamedKey::Tab) => {
+                if self.console.apply_tab_completion().is_some() {
+                    console_sync(&self.console, doc, true);
+                }
+            }
             Key::Named(NamedKey::Enter) => {
                 let line = std::mem::take(&mut self.console.input_buffer);
+                if self.console.handle_chat_command(&line, doc) {
+                    self.apply_pending_mod_actions();
+                    if let Some(doc2) = self.ui_doc.as_mut() {
+                        console_sync(&self.console, doc2, true);
+                    }
+                    self.console_ui = None;
+                    return;
+                }
                 let outcome = self.console.submit(&line, doc);
                 use kr_console::commands::CommandOutcome;
                 // The registry only prints for local commands. Say plainly what this client
@@ -896,7 +1057,10 @@ impl InteractiveApp {
                     }
                     _ => {}
                 }
-                console_sync(&self.console, doc, true);
+                self.apply_pending_mod_actions();
+                if let Some(doc2) = self.ui_doc.as_mut() {
+                    console_sync(&self.console, doc2, true);
+                }
                 // Echo the console log to stderr so output is capturable (the DOM log pane
                 // currently renders only one line, a kr-ui layout defect).
                 let n = self.console.logs.len();
@@ -907,16 +1071,19 @@ impl InteractiveApp {
             }
             Key::Named(NamedKey::Backspace) => {
                 self.console.input_buffer.pop();
+                self.console.reset_tab_completion();
                 console_sync(&self.console, doc, true);
             }
             Key::Named(NamedKey::ArrowUp) => {
                 if let Some(h) = self.console.history.prev() {
                     self.console.input_buffer = h.to_string();
+                    self.console.reset_tab_completion();
                     console_sync(&self.console, doc, true);
                 }
             }
             Key::Named(NamedKey::ArrowDown) => {
                 self.console.input_buffer = self.console.history.next().unwrap_or("").to_string();
+                self.console.reset_tab_completion();
                 console_sync(&self.console, doc, true);
             }
             _ => {
@@ -924,6 +1091,7 @@ impl InteractiveApp {
                     let printable: String = text.chars().filter(|c| !c.is_control()).collect();
                     if !printable.is_empty() {
                         self.console.input_buffer.push_str(&printable);
+                        self.console.reset_tab_completion();
                         console_sync(&self.console, doc, true);
                     }
                 }
@@ -1096,7 +1264,15 @@ impl InteractiveApp {
         physical_key: PhysicalKey,
         logical_key: &winit::keyboard::Key,
     ) -> bool {
-        if !is_console_toggle_key(state, repeat, physical_key, logical_key) {
+        if !self.console.mods.config.dev_console_enabled || self.console.mods.is_capturing() {
+            return false;
+        }
+        let configured_match = state == ElementState::Pressed
+            && !repeat
+            && !self.console.mods.config.dev_console_key.is_empty()
+            && key_event_dom_code(physical_key, logical_key)
+                .is_some_and(|c| c.eq_ignore_ascii_case(&self.console.mods.config.dev_console_key));
+        if !configured_match && !is_console_toggle_key(state, repeat, physical_key, logical_key) {
             return false;
         }
         if let Some(doc) = self.ui_doc.as_mut() {
@@ -1112,6 +1288,76 @@ impl InteractiveApp {
             );
         }
         true
+    }
+
+    /// Handle native `krunk.io` mod keybinds (`KeyB` Auto Bhop, `F8` Cycle Map, keybind capture,
+    /// and session `bind` commands). Returns true when consumed.
+    fn handle_mod_key_event(&mut self, key_ev: &winit::event::KeyEvent) -> bool {
+        if key_ev.state != ElementState::Pressed || key_ev.repeat {
+            return false;
+        }
+        let Some(code) = key_event_dom_code(key_ev.physical_key, &key_ev.logical_key) else {
+            return false;
+        };
+        let action = self
+            .console
+            .mods
+            .on_key_press(code, self.console.open, self.console_active);
+        match action {
+            ModAction::None => false,
+            ModAction::ToggleConsole => {
+                if let Some(doc) = self.ui_doc.as_mut() {
+                    self.console.toggle(doc);
+                    self.console_active = false;
+                    console_sync(&self.console, doc, false);
+                    self.console_ui = None;
+                    self.input.clear_keys();
+                }
+                true
+            }
+            ModAction::CapturedBind { .. } | ModAction::CaptureCancelled => {
+                if let Some(doc) = self.ui_doc.as_mut() {
+                    self.console.mods.sync_settings_dom(doc);
+                }
+                true
+            }
+            ModAction::CycleBhop(mode) => {
+                self.console.log(
+                    kr_console::console::ConsoleLogLevel::Info,
+                    format!("Bhop - {}", mode.label()),
+                );
+                if let Some(doc) = self.ui_doc.as_mut() {
+                    self.console.mods.sync_settings_dom(doc);
+                    console_sync(&self.console, doc, self.console_active);
+                }
+                self.console_ui = None;
+                eprintln!("mods: Bhop - {}", mode.label());
+                true
+            }
+            ModAction::CycleMap => {
+                self.cycle_map();
+                self.console.log(
+                    kr_console::console::ConsoleLogLevel::Info,
+                    format!("cycle -> {}", self.selected_map),
+                );
+                if let Some(doc) = self.ui_doc.as_mut() {
+                    console_sync(&self.console, doc, self.console_active);
+                }
+                self.console_ui = None;
+                true
+            }
+            ModAction::RunBoundCommand(cmd) => {
+                if let Some(doc) = self.ui_doc.as_mut() {
+                    let _ = self.console.submit(&cmd, doc);
+                }
+                self.apply_pending_mod_actions();
+                if let Some(doc) = self.ui_doc.as_mut() {
+                    console_sync(&self.console, doc, self.console_active);
+                }
+                self.console_ui = None;
+                true
+            }
+        }
     }
 
     // ADAPTER wrapping IDA 0x5e9d00 (lobby -> playing transition)
@@ -1231,7 +1477,21 @@ impl InteractiveApp {
                     let _ = self.sim.drain_sound_events();
                 }
                 AppScreen::Playing => {
-                    let sim_input = self.input.to_sim_input();
+                    let mut sim_input = self.input.to_sim_input();
+                    let local = self.sim.local_player();
+                    let on_ground = local.vel.y.abs() < 0.01
+                        && (local.pos.y - self.last_player_y).abs() < 0.01;
+                    let moving = sim_input.forward.abs() > 0.05 || sim_input.right.abs() > 0.05;
+                    let (bhop_jump, bhop_crouch) = self.console.mods.bhop.tick(
+                        moving,
+                        on_ground,
+                        local.vel.y,
+                        sim_input.jump,
+                        sim_input.crouch,
+                    );
+                    sim_input.jump = bhop_jump;
+                    sim_input.crouch = bhop_crouch;
+                    self.last_player_y = local.pos.y;
                     self.sim.step(FIXED_DT, &sim_input);
                     self.selected_class = self.sim.local_player().class_index;
                     let events = self.sim.drain_sound_events();
@@ -1426,6 +1686,11 @@ impl ApplicationHandler for InteractiveApp {
                     key_ev.physical_key,
                     &key_ev.logical_key,
                 ) =>
+            {
+                return;
+            }
+            WindowEvent::KeyboardInput { event: key_ev, .. }
+                if self.handle_mod_key_event(key_ev) =>
             {
                 return;
             }

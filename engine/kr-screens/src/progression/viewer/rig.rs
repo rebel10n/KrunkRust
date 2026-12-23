@@ -9712,7 +9712,30 @@ pub fn sub_d21ede() {
     todo!()
 }
 
-// evidence=native-neighbor | addr=0xd2202e | size=21B | source=crates/kr-screens/src/progression/viewer/rig.rs:? | panic_locs=0
-pub fn sub_d2202e() {
-    todo!()
+// evidence=ida-playable | addr=0xd2202e | size=21B | source=crates/kr-screens/src/progression/viewer/rig.rs:?
+#[allow(unused_variables, unused_assignments, unused_mut, unused_parens, dead_code)]
+pub fn sub_d2202e(mut a1: i64, mut a2: i64) -> i8 {
+    unsafe {
+        let p1 = a1 as *const u8;
+        let p2 = a2 as *const u8;
+        ((*p1.add(424) | *p2.add(859) | *p2.add(860)) & 1) as i8
+    }
+}
+
+#[cfg(test)]
+mod lifted_viewer_rig_tests {
+    use super::sub_d2202e;
+
+    #[test]
+    fn test_d2202e_dirty_flag_or() {
+        let mut s1 = vec![0u8; 512];
+        let mut s2 = vec![0u8; 900];
+        assert_eq!(sub_d2202e(s1.as_ptr() as i64, s2.as_ptr() as i64), 0);
+        s2[860] = 1;
+        assert_eq!(sub_d2202e(s1.as_ptr() as i64, s2.as_ptr() as i64), 1);
+        s2[860] = 2;
+        assert_eq!(sub_d2202e(s1.as_ptr() as i64, s2.as_ptr() as i64), 0);
+        s1[424] = 3;
+        assert_eq!(sub_d2202e(s1.as_ptr() as i64, s2.as_ptr() as i64), 1);
+    }
 }

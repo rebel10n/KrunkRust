@@ -1478,42 +1478,76 @@ pub fn sub_971720(mut a1: i64, mut a2: i64, mut a3: i64, mut a4: i64) -> i64 {
 
 // evidence=ida-playable | addr=0x971870 | size=141B | source=crates/kr-assets/src/loaders/fbx/binary.rs:24
 #[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
-pub fn sub_971870(mut a1: i64, mut a2: i64, mut a3: i64) -> i64 {
-    let mut result: i64 = 0_i64;
-    let mut v10: i64 = 0_i64;
-    let mut v6: u64 = 0_u64;
-    let mut v7: u64 = 0_u64;
-    let mut v8: u64 = 0_u64;
-    let mut v9: i64 = 0_i64;
-    #[allow(non_snake_case)] let malloc = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let qmemcpy = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let sub_16c973 = |_a: &[i64]| -> i64 { panic!("allocation failed") };
-    #[allow(non_snake_case)] let sub_172550 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let sub_971900 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    result = (a2.wrapping_add(1_i64));
-    v6 = ((a2.wrapping_add(2_i64)) as u64);
-    v7 = (((v6 as i64).wrapping_add(a3)) as u64);
-    if (((v6 as i64).wrapping_add(a3)) <= result) {
-        if ((v7 as i64) < (v6 as i64)) {
-            let _ = sub_172550(&[(v6 as i64), (v7 as i64), result, 0_i64]);
+pub unsafe fn sub_971870(a1: *mut usize, a2: *mut usize, a3: usize) -> *mut core::ffi::c_void {
+    extern "C" {
+        fn malloc(size: usize) -> *mut core::ffi::c_void;
+    }
+
+    let qmemcpy = |dst: *mut core::ffi::c_void, src: &str, n: usize| {
+        core::ptr::copy_nonoverlapping(src.as_ptr(), dst as *mut u8, n);
+    };
+    let sub_172550 = |start: u64, end: u64, len: usize| -> ! {
+        panic!("slice index starts at {start} but ends at {end} (len {len})")
+    };
+    let sub_16c973 = |align: usize, size: usize| -> ! {
+        panic!("memory allocation of {size} bytes (align {align}) failed")
+    };
+    let sub_971900 = |_v9: i64, _v10: i64| -> *mut core::ffi::c_void { unreachable!() };
+
+    let mut result: *mut core::ffi::c_void = *a2.add(1) as *mut core::ffi::c_void;
+    let v6: u64 = *a2.add(2) as u64;
+    let v7: u64 = v6.wrapping_add(a3 as u64);
+    if v6.wrapping_add(a3 as u64) <= result as usize as u64 {
+        if v7 < v6 {
+            sub_172550(v6, v7, result as usize);
         }
-        v8 = ((a2.wrapping_add((v6 as i64))) as u64);
-        let _ = ((a2.wrapping_add(2_i64)), (v7 as i64));
-        let _ = ((a1.wrapping_add(1_i64)), (v8 as i64));
-        let _ = ((a1.wrapping_add(2_i64)), a3);
-        let _ = (a1, -1_i64);
+        let v8: u64 = (*a2 as u64).wrapping_add(v6);
+        *a2.add(2) = v7 as usize;
+        *a1.add(1) = v8 as usize;
+        *a1.add(2) = a3;
+        *a1 = (-1_isize) as usize;
     } else {
-        result = malloc(&[27_i64]);
-        if (result != 0_i64) {
-            let _ = qmemcpy(&[result, ("FBX: unexpected end of file".as_ptr() as i64), 27_i64]);
-            let _ = (a1, 27_i64);
-            let _ = ((a1.wrapping_add(1_i64)), result);
-            let _ = ((a1.wrapping_add(2_i64)), 27_i64);
+        result = malloc(0x1B_usize);
+        if !result.is_null() {
+            qmemcpy(result, "FBX: unexpected end of file", 27);
+            *a1 = 27;
+            *a1.add(1) = result as usize;
+            *a1.add(2) = 27;
         } else {
-            let _ = sub_16c973(&[1_i64, 27_i64]);
-            return sub_971900(&[v9, v10]);
+            sub_16c973(1, 27);
+            return sub_971900(0, 0);
         }
     }
-    return result;
-    0_i64
+    result
+}
+
+#[cfg(test)]
+mod tests_fbx_binary {
+    use super::sub_971870;
+
+    extern "C" {
+        fn free(ptr: *mut core::ffi::c_void);
+    }
+
+    #[test]
+    fn test_971870_take_bytes_ok_and_eof() {
+        let data = b"Kaydara FBX Binary  \0\x1a\0";
+        let mut cursor = [data.as_ptr() as usize, data.len(), 0usize];
+        let mut out = [0usize; 3];
+
+        // Ok path: advance by 7 bytes
+        unsafe { sub_971870(out.as_mut_ptr(), cursor.as_mut_ptr(), 7) };
+        assert_eq!(out[0], (-1_isize) as usize);
+        assert_eq!(out[1], data.as_ptr() as usize);
+        assert_eq!(out[2], 7);
+        assert_eq!(cursor[2], 7);
+
+        // EOF path: requesting 100 more bytes allocates "FBX: unexpected end of file"
+        unsafe { sub_971870(out.as_mut_ptr(), cursor.as_mut_ptr(), 100) };
+        assert_eq!(out[0], 27);
+        assert_eq!(out[2], 27);
+        let msg = unsafe { core::slice::from_raw_parts(out[1] as *const u8, out[2]) };
+        assert_eq!(msg, b"FBX: unexpected end of file");
+        unsafe { free(out[1] as *mut core::ffi::c_void) };
+    }
 }

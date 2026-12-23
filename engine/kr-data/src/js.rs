@@ -6965,57 +6965,47 @@ pub fn sub_a52770(mut a1: i64, mut a2: i64, mut a3: i64, mut a4: f64) -> i64 {
 
 // evidence=ida-playable | addr=0xa07f50 | size=106B | source=crates/kr-data/src/js.rs:?
 #[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code, unreachable_patterns)]
-pub fn sub_a07f50(mut a1: i64, mut a2: i64, mut a3: u64) -> i64 {
-    let mut result: i64 = 0_i64;
-    let mut v5: i64 = 0_i64;
-    let mut v7: i64 = 0_i64;
-    #[allow(non_snake_case)] let memcpy = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let sub_19a930 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    let mut _pc: usize = 0;
-    let mut _steps: u32 = 0;
-    'cfg: loop {
-        _steps = _steps.wrapping_add(1);
-        if _steps > 100_000 { break 'cfg; }
-        match _pc {
-            0 => {
-                v5 = (a1.wrapping_add(2_i64));
-                result = (a1.wrapping_sub(v5));
-                _pc = if ((a3 as i64) > result) { 1 } else { 2 };
-            }
-            1 => {
-                v7 = a2;
-                let _ = sub_19a930(&[a1, (a1.wrapping_add(2_i64)), (a3 as i64), 1_i64, 1_i64]);
-                a2 = v7;
-                v5 = (a1.wrapping_add(2_i64));
-                _pc = 7;
-            }
-            2 => {
-                _pc = if ((a3 as i64) == 0_i64) { 3 } else { 6 };
-            }
-            3 => {
-                _pc = 4;
-            }
-            4 => {
-                let _ = ((a1.wrapping_add(2_i64)), ((a3 as i64).wrapping_add(v5)));
-                return result;
-            }
-            5 => {
-                _pc = 6;
-            }
-            6 => {
-                _pc = 7;
-            }
-            7 => {
-                result = memcpy(&[(v5.wrapping_add((a1.wrapping_add(1_i64)))), a2, (a3 as i64)]);
-                _pc = 4;
-            }
-            8 => {
-                break 'cfg;
-            }
-            _ => break 'cfg,
-        }
+pub unsafe fn sub_a07f50(a1: *mut usize, mut a2: *const core::ffi::c_void, a3: usize) -> *mut core::ffi::c_void {
+    extern "C" {
+        fn memcpy(
+            dst: *mut core::ffi::c_void,
+            src: *const core::ffi::c_void,
+            n: usize,
+        ) -> *mut core::ffi::c_void;
+        fn realloc(ptr: *mut core::ffi::c_void, size: usize) -> *mut core::ffi::c_void;
     }
-    0_i64
+
+    let sub_19a930 = |vec_hdr: *mut usize, len: usize, additional: usize, _align: usize, elem_size: usize| {
+        let cur_cap = *vec_hdr;
+        let needed = len.checked_add(additional).expect("capacity overflow");
+        let new_cap = cur_cap.saturating_mul(2).max(needed).max(8);
+        let cur_ptr = if cur_cap == 0 {
+            core::ptr::null_mut()
+        } else {
+            *vec_hdr.add(1) as *mut core::ffi::c_void
+        };
+        let new_ptr = realloc(cur_ptr, new_cap * elem_size);
+        if new_ptr.is_null() {
+            panic!("allocation failed");
+        }
+        *vec_hdr = new_cap;
+        *vec_hdr.add(1) = new_ptr as usize;
+    };
+
+    let mut v5: usize = *a1.add(2);
+    let mut result: *mut core::ffi::c_void = (*a1 - v5) as *mut core::ffi::c_void;
+    if a3 > result as usize {
+        let v7 = a2;
+        sub_19a930(a1, *a1.add(2), a3, 1, 1);
+        a2 = v7;
+        v5 = *a1.add(2);
+    } else if a3 == 0 {
+        *a1.add(2) = a3 + v5;
+        return result;
+    }
+    result = memcpy((*a1.add(1) + v5) as *mut core::ffi::c_void, a2, a3);
+    *a1.add(2) = a3 + v5;
+    result
 }
 
 // split-locals | addr=0xa52df0 | source=crates/kr-data/src/js.rs:? | blocks=178 | chunks=5
@@ -8697,18 +8687,84 @@ pub fn sub_a53680(mut a1: i64, mut a2: i32, mut a3: i128) {
 
 // evidence=ida-playable | addr=0xa53c60 | size=68B | source=crates/kr-data/src/js.rs:?
 #[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code, unreachable_patterns)]
-pub fn sub_a53c60(mut a1: i64, mut a2: f64) -> i64 {
-    let mut result: i64 = 0_i64;
-    let mut v4: i128 = 0_i128;
-    let mut v5: i64 = 0_i64;
-    #[allow(non_snake_case)] let sub_a07480 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    let _ = ((v4 as i64), 0_i64);
-    let _ = (((v4 as i64).wrapping_add(1_i64)), 1_i64);
-    v5 = 0_i64;
-    let _ = sub_a07480(&[(v4 as i64), (a2 as i64)]);
-    result = v5;
-    let _ = ((a1.wrapping_add(16_i64)), v5);
-    let _ = (a1, (v4 as i64));
-    return result;
-    0_i64
+pub unsafe fn sub_a53c60(a1: *mut u8, a2: f64) -> usize {
+    extern "C" {
+        fn malloc(size: usize) -> *mut core::ffi::c_void;
+    }
+
+    let sub_a07480 = |buf: &mut [usize; 3], val: f64| {
+        let formatted = if val.is_nan() {
+            "NaN".to_string()
+        } else if val == f64::INFINITY {
+            "Infinity".to_string()
+        } else if val == f64::NEG_INFINITY {
+            "-Infinity".to_string()
+        } else if val == 0.0 {
+            "0".to_string()
+        } else {
+            format!("{val}")
+        };
+        let bytes = formatted.as_bytes();
+        let len = bytes.len();
+        if len > 0 {
+            let ptr = malloc(len) as *mut u8;
+            if ptr.is_null() {
+                panic!("allocation failed");
+            }
+            core::ptr::copy_nonoverlapping(bytes.as_ptr(), ptr, len);
+            buf[0] = len;
+            buf[1] = ptr as usize;
+            buf[2] = len;
+        }
+    };
+
+    let mut v4: [usize; 3] = [0, 1, 0];
+    v4[0] = 0;
+    v4[1] = 1;
+    v4[2] = 0;
+    sub_a07480(&mut v4, a2);
+    let result: usize = v4[2];
+    *(a1.add(16) as *mut usize) = result;
+    *(a1 as *mut [usize; 2]) = [v4[0], v4[1]];
+    result
+}
+
+#[cfg(test)]
+mod tests_js {
+    use super::{sub_a07f50, sub_a53c60};
+
+    extern "C" {
+        fn free(ptr: *mut core::ffi::c_void);
+    }
+
+    #[test]
+    fn test_a07f50_extend_and_grow_vec() {
+        let mut hdr = [0usize; 3]; // [cap, ptr, len]
+        let part1 = b"hello ";
+        let part2 = b"krunker!";
+        unsafe {
+            sub_a07f50(hdr.as_mut_ptr(), part1.as_ptr() as *const _, part1.len());
+            // Zero-length append is a no-op
+            sub_a07f50(hdr.as_mut_ptr(), core::ptr::null(), 0);
+            sub_a07f50(hdr.as_mut_ptr(), part2.as_ptr() as *const _, part2.len());
+            assert_eq!(hdr[2], part1.len() + part2.len());
+            assert!(hdr[0] >= hdr[2]);
+            let slice = core::slice::from_raw_parts(hdr[1] as *const u8, hdr[2]);
+            assert_eq!(slice, b"hello krunker!");
+            free(hdr[1] as *mut core::ffi::c_void);
+        }
+    }
+
+    #[test]
+    fn test_a53c60_formats_f64_into_string() {
+        let mut out = [0usize; 3];
+        unsafe {
+            let len = sub_a53c60(out.as_mut_ptr() as *mut u8, 42.5);
+            assert_eq!(len, 4);
+            assert_eq!(out[2], 4);
+            let s = core::slice::from_raw_parts(out[1] as *const u8, out[2]);
+            assert_eq!(s, b"42.5");
+            free(out[1] as *mut core::ffi::c_void);
+        }
+    }
 }

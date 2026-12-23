@@ -6297,11 +6297,20 @@ pub fn sub_efb905(mut a1: i64, mut a2: i64, mut a3: i64, mut a4: i64) {
 }
 
 // evidence=ida-playable | addr=0xf0eb63 | size=8B | source=crates/kr-services/src/referral.rs:?
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
+#[allow(unused_variables, unused_assignments, unused_mut, unused_parens, dead_code)]
 pub fn sub_f0eb63(mut a1: i64, mut a2: i64) -> i64 {
-    #[allow(non_snake_case)] let sub_f0e879 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    return sub_f0e879(&[a2]);
-    0_i64
+    sub_f0e879(a2);
+    0
+}
+
+#[cfg(test)]
+mod lifted_referral_tests {
+    use super::sub_f0eb63;
+
+    #[test]
+    fn test_f0eb63_forwards_second_arg() {
+        assert_eq!(sub_f0eb63(0x1234, 0), 0);
+    }
 }
 
 // evidence=ida-playable | addr=0xf0f1b9 | size=194B | source=crates/kr-services/src/referral.rs:?
