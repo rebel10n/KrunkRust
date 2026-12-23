@@ -1368,6 +1368,13 @@ name = "kr-script"
 version = "0.1.0"
 
 [[package]]
+name = "kr-server"
+version = "0.1.0"
+dependencies = [
+ "kr-live",
+]
+
+[[package]]
 name = "kr-services"
 version = "0.1.0"
 dependencies = [
@@ -1389,6 +1396,10 @@ dependencies = [
  "kr-script",
  "serde",
 ]
+
+[[package]]
+name = "kr-snapshot"
+version = "0.1.0"
 
 [[package]]
 name = "kr-ui"

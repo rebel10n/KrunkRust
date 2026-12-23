@@ -20,8 +20,8 @@ jobs:
             linker: ""
           - name: linux-arm64
             triple: aarch64-unknown-linux-gnu
-            runner: ubuntu-latest
-            linker: aarch64-linux-gnu-gcc
+            runner: ubuntu-22.04-arm
+            linker: ""
     runs-on: ${{ matrix.runner }}
     steps:
       - name: Checkout repository
@@ -33,16 +33,9 @@ jobs:
           targets: ${{ matrix.triple }}
 
       - name: Install Linux dependencies
-        if: matrix.name == 'linux-x64'
         run: |
           sudo apt-get update
           sudo apt-get install -y libasound2-dev pkg-config
-
-      - name: Install Linux arm64 cross toolchain
-        if: matrix.name == 'linux-arm64'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y gcc-aarch64-linux-gnu pkg-config
 
       - name: Run fidelity gate
         run: |

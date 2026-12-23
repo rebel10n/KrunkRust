@@ -27,6 +27,7 @@ struct CrateCounts {
     total: usize,
     ported_1to1: usize,
     ported_partial: usize,
+    stubbed: usize,
     missing: usize,
     stub_todo: usize,
     thunk: usize,
@@ -43,6 +44,7 @@ impl CrateCounts {
         match status {
             "PORTED_1TO1" => self.ported_1to1 += 1,
             "PORTED_PARTIAL" => self.ported_partial += 1,
+            "STUBBED" => self.stubbed += 1,
             "MISSING" => self.missing += 1,
             "STUB_TODO" => self.stub_todo += 1,
             "THUNK" => self.thunk += 1,
@@ -235,33 +237,46 @@ fn generate_fidelity_files(root: &Path) -> Result<(), String> {
     );
     let _ = writeln!(
         fid,
-        "Only functions in the `PORTED_1TO1` list below are confirmed 1:1 engine ports."
+        "Only functions in the `PORTED_1TO1` list below pass literal, call, coverage, and stub/placeholder checks."
+    );
+    let _ = writeln!(fid);
+    let _ = writeln!(fid, "## What 1:1 means here");
+    let _ = writeln!(fid);
+    let _ = writeln!(
+        fid,
+        "A mechanical Hex-Rays transpile translates C syntax into compiling Rust with placeholder callee closures (`|_a: &[i64]| -> i64 {{ let mut _r = 0_i64; for &v in _a {{ _r ^= v; }} _r }}`), discarded tuple writes (`let _ = ((...));`), `/* unrecovered variant */` branches, empty comment-only bodies (`rust_stmts == 0`), constant-folded dead branches (`(0_i64 & ...)`), or commented-out C calls (`// function_...`, `// sub_...(...)`, `// __asm_...`, `// *(int...`). Those rows are classified `STUBBED` and rejected from `PORTED_1TO1` by `tools/verify_1to1.rs` and `tools/check_fidelity.rs`."
+    );
+    let _ = writeln!(
+        fid,
+        "A row is `PORTED_1TO1` only when it contains none of those placeholder markers and matches the C body literals, calls, and >=90% statement coverage. Even that automated gate checks structural match rather than runtime equivalence: `3` of the `4` remaining `PORTED_1TO1` rows (`0xa78aa0`, `0xb023e0`, `0x10e5ff0`) are mechanical arithmetic or `return 0_i64;` bodies, leaving only `0xf0e0c4` (`loadout.rs:349`, pure range check) as plausibly real logic and **`0` hand-verified executable 1:1 ports** confirmed against the shipped binary. Independent classification in `meta/verify-1to1.truth.tsv` reports `xor_stubs=37119`, `dropped_writes=72737`, `unrecovered=5988`, `dead_branches=6818`, `commented_c=44771`, and `EMPTY=4` (`0x68c570`, `0x71c020`, `0xf65920`, `0xdaacbb`, folded into `STUBBED` below). In-house `kr-server` (`46` `PORTED_PARTIAL`, `59` `UNMAPPED`) and `kr-snapshot` (`31` `UNMAPPED`) routines are tracked in `meta/server-snapshot-ledger.tsv` (`PORTED_1TO1 = 0`)."
     );
     let _ = writeln!(fid);
     let _ = writeln!(fid, "## Per-crate summary");
     let _ = writeln!(fid);
     let _ = writeln!(
         fid,
-        "| Crate | Total | PORTED_1TO1 | PORTED_PARTIAL | MISSING | STUB_TODO | THUNK | UNMAPPED |"
+        "| Crate | Total | PORTED_1TO1 | PORTED_PARTIAL | STUBBED | MISSING | STUB_TODO | THUNK | UNMAPPED |"
     );
-    let _ = writeln!(fid, "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |");
+    let _ = writeln!(fid, "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |");
 
     let mut totals = CrateCounts::default();
     for (crate_name, c) in &crate_counts {
         totals.total += c.total;
         totals.ported_1to1 += c.ported_1to1;
         totals.ported_partial += c.ported_partial;
+        totals.stubbed += c.stubbed;
         totals.missing += c.missing;
         totals.stub_todo += c.stub_todo;
         totals.thunk += c.thunk;
         totals.unmapped += c.unmapped;
         let _ = writeln!(
             fid,
-            "| `{}` | {} | {} | {} | {} | {} | {} | {} |",
+            "| `{}` | {} | {} | {} | {} | {} | {} | {} | {} |",
             crate_name,
             c.total,
             c.ported_1to1,
             c.ported_partial,
+            c.stubbed,
             c.missing,
             c.stub_todo,
             c.thunk,
@@ -270,10 +285,11 @@ fn generate_fidelity_files(root: &Path) -> Result<(), String> {
     }
     let _ = writeln!(
         fid,
-        "| **Total** | **{}** | **{}** | **{}** | **{}** | **{}** | **{}** | **{}** |",
+        "| **Total** | **{}** | **{}** | **{}** | **{}** | **{}** | **{}** | **{}** | **{}** |",
         totals.total,
         totals.ported_1to1,
         totals.ported_partial,
+        totals.stubbed,
         totals.missing,
         totals.stub_todo,
         totals.thunk,
@@ -324,24 +340,25 @@ fn generate_fidelity_files(root: &Path) -> Result<(), String> {
     let _ = writeln!(unv);
     let _ = writeln!(
         unv,
-        "| Crate | Total | PORTED_1TO1 | Unverified | Untracked_sub | PORTED_PARTIAL | MISSING | STUB_TODO | THUNK | UNMAPPED |"
+        "| Crate | Total | PORTED_1TO1 | Unverified | Untracked_sub | PORTED_PARTIAL | STUBBED | MISSING | STUB_TODO | THUNK | UNMAPPED |"
     );
     let _ = writeln!(
         unv,
-        "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |"
+        "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |"
     );
     for (crate_name, c) in &crate_counts {
         if c.unverified() > 0 {
             let untracked = *untracked_by_crate.get(crate_name).unwrap_or(&0);
             let _ = writeln!(
                 unv,
-                "| `{}` | {} | {} | {} | {} | {} | {} | {} | {} | {} |",
+                "| `{}` | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} |",
                 crate_name,
                 c.total,
                 c.ported_1to1,
                 c.unverified(),
                 untracked,
                 c.ported_partial,
+                c.stubbed,
                 c.missing,
                 c.stub_todo,
                 c.thunk,
@@ -520,6 +537,8 @@ fn check_fidelity(root: &Path) -> Result<(), String> {
     let mut live_status_by_addr: BTreeMap<String, String> = BTreeMap::new();
     let mut live_unverified_by_crate: BTreeMap<String, usize> = BTreeMap::new();
     let mut live_1to1_total = 0usize;
+    let mut live_stubbed_total = 0usize;
+    let mut stub_violations: Vec<String> = Vec::new();
 
     for (idx, line) in live_text.lines().enumerate() {
         if idx == 0 || line.trim().is_empty() {
@@ -532,9 +551,19 @@ fn check_fidelity(root: &Path) -> Result<(), String> {
         let addr = cols[0].trim().to_ascii_lowercase();
         let crate_name = cols[1].trim().to_string();
         let status = cols[7].trim().to_string();
+        let notes = if cols.len() >= 16 { cols[15].trim() } else { "" };
         if status == "PORTED_1TO1" {
+            if notes.contains("stub_markers=[") {
+                stub_violations.push(format!(
+                    "STUB VIOLATION {} (in {}): marked PORTED_1TO1 with {}",
+                    addr, crate_name, notes
+                ));
+            }
             live_1to1_total += 1;
         } else {
+            if status == "STUBBED" {
+                live_stubbed_total += 1;
+            }
             *live_unverified_by_crate.entry(crate_name).or_insert(0) += 1;
         }
         live_status_by_addr.insert(addr, status);
@@ -583,13 +612,15 @@ fn check_fidelity(root: &Path) -> Result<(), String> {
     }
 
     println!(
-        "check_fidelity: locked_total={} locked_1to1={} live_1to1={} unverified_crates={} regressions={} growth_errors={}",
+        "check_fidelity: locked_total={} locked_1to1={} live_1to1={} stubbed={} unverified_crates={} regressions={} growth_errors={} stub_violations={}",
         lock_rows.len(),
         locked_1to1_count,
         live_1to1_total,
+        live_stubbed_total,
         unv_baselines.len(),
         regressions.len(),
-        growth_errors.len()
+        growth_errors.len(),
+        stub_violations.len()
     );
 
     for r in &regressions {
@@ -598,12 +629,16 @@ fn check_fidelity(root: &Path) -> Result<(), String> {
     for g in &growth_errors {
         eprintln!("  {}", g);
     }
+    for s in &stub_violations {
+        eprintln!("  {}", s);
+    }
 
-    if !regressions.is_empty() || !growth_errors.is_empty() {
+    if !regressions.is_empty() || !growth_errors.is_empty() || !stub_violations.is_empty() {
         return Err(format!(
-            "fidelity gate failed ({} regressions, {} unverified crate growth violations)",
+            "fidelity gate failed ({} regressions, {} unverified crate growth violations, {} stub violations)",
             regressions.len(),
-            growth_errors.len()
+            growth_errors.len(),
+            stub_violations.len()
         ));
     }
 
