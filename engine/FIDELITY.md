@@ -75,6 +75,7 @@ Surviving `PORTED_1TO1` rows in `meta/verify-1to1.truth.tsv` (0):
   - `0x10416b0` `reset_player_ammo` (`sim.rs:672`, 33 LOC vs 164-line IDA function).
 - Additional `kr-server` `PORTED_PARTIAL` groups: `0xfe3030` (`proc_inputs_step`), `0x100aa70` (`resolve_hitscan`), `0x10566d0` (`tick_objectives`), `0x1036830` (`objective_pickup_ammo`, present in `meta/ida-playable/MANIFEST.tsv`, 5,370 B in `bodies.tar.gz`), `0xb77720`/`0x863ca0` (protocol), and `replication.rs` (21/22 S2C encoders).
 - `kr-server` server-only `UNMAPPED` files: `room.rs`, `scoring.rs`, `listener.rs`, `main.rs`, `lib.rs`, plus `bin/edge_harness.rs`.
+- Latest wire ledger and round-7 audit status (in `/home/dev/src/krunker-rs/crates/kr-server/WIRE_LEDGER.md`, awaiting fold into `engine/kr-server`): `2` `PORTED_1TO1` (`0xb08ed0` `percent_decode`, `0xff8e80` `player_collides_world`), `15` `PORTED_PARTIAL`, `6` file-groups `UNMAPPED`, **`23/23` S2C encoders byte-exact**. Verified across **`41/41`** harness checks, **`13/13`** `kr-server` tests, and **`19/19`** `kr-connect` tests; cleared to ship by the 7-round adversarial wire audit (client tree counts remain unchanged at `PORTED_1TO1 = 0` of `2,857`, `2,335 STUBBED`).
 
 ## Automated `check_fidelity` gate (`meta/verify-1to1.tsv`)
 
