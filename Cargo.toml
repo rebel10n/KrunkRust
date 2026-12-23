@@ -17,6 +17,7 @@ members = [
     "engine/kr-launcher",
     "engine/kr-live",
     "engine/kr-net",
+    "engine/kr-pages",
     "engine/kr-patch",
     "engine/kr-platform",
     "engine/kr-protocol",

@@ -1325,6 +1325,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "kr-pages"
+version = "0.1.0"
+dependencies = [
+ "kr-ui",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "kr-patch"
 version = "0.1.0"
 

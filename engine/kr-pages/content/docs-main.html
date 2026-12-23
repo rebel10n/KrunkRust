@@ -1,0 +1,127 @@
+<h1 id="getting-started-with-krunkscript">Getting Started with KrunkScript</h1>
+<p>KrunkScript is the scripting language for creating custom game modes and experiences in Krunker.</p>
+<blockquote>
+<p><strong>New in v10.0.3:</strong> precise hits, armour and breakable parts for boss AI, holding something in the left hand with <code>holdL</code>, and fixes between rounds. See <a href="https://docs.krunker.io/guides/whats-new#v10-0-3">What's New</a>.</p>
+</blockquote>
+<h2 id="what-is-krunkscript">What is KrunkScript?</h2>
+<p>KrunkScript is a statically-typed scripting language designed specifically for Krunker game development. It provides:</p>
+<ul>
+<li><strong>Client and Server Scripts</strong> - Code runs on either the client (player's browser) or server</li>
+<li><strong>Game Hooks</strong> - Entry points that respond to game events (spawns, deaths, inputs, etc.)</li>
+<li><strong>Rich API</strong> - Access to players, 3D objects, UI elements, networking, and more</li>
+<li><strong>Simple Syntax</strong> - Easy to learn, similar to JavaScript and C</li>
+</ul>
+<h2 id="your-first-script">Your First Script</h2>
+<p>Here's a simple client script that logs a message when the game starts:</p>
+<pre><code># Client Script
+
+public action start() {
+    GAME.log(&quot;Hello, Krunker!&quot;);
+}
+
+public action update(num delta) {
+    # Game loop runs here
+}
+</code></pre>
+<h2 id="client-vs-server-scripts">Client vs Server Scripts</h2>
+<p>KrunkScript separates code into two execution contexts:</p>
+<h3 id="client-scripts">Client Scripts</h3>
+<ul>
+<li>Run in the player's browser</li>
+<li>Handle rendering, UI, inputs, and local game state</li>
+<li>Access to <code>CAMERA</code>, <code>UI</code>, <code>INPUTS</code>, <code>SCENE</code> APIs</li>
+<li>Cannot be trusted for authoritative game logic</li>
+</ul>
+<h3 id="server-scripts">Server Scripts</h3>
+<ul>
+<li>Run on the game server</li>
+<li>Handle authoritative game state, scoring, and player management</li>
+<li>Access to <code>ADMIN</code>, <code>NETWORK.broadcast</code> APIs</li>
+<li>Can kick/ban players and manage the game</li>
+</ul>
+<h2 id="basic-concepts">Basic Concepts</h2>
+<h3 id="variables">Variables</h3>
+<pre><code>num score = 0;
+str playerName = &quot;Guest&quot;;
+bool isAlive = true;
+obj playerData = { x: 0, y: 0 };
+num[] scores = num [10, 20, 30];
+</code></pre>
+<h3 id="functions-actions">Functions (Actions)</h3>
+<pre><code># Simple function
+action sayHello() {
+    GAME.log(&quot;Hello!&quot;);
+}
+
+# Function with parameters and return value
+num action addNumbers(num a, num b) {
+    return a + b;
+}
+
+# Public functions are called by hooks
+public action start() {
+    sayHello();
+}
+</code></pre>
+<h3 id="hooks">Hooks</h3>
+<p>Hooks are special public functions that the game calls automatically:</p>
+<pre><code># Called when game starts
+public action start() {
+    # Initialize your game
+}
+
+# Called every frame
+public action update(num delta) {
+    # Update game state
+}
+
+# Called when a player spawns
+public action onPlayerSpawn(str id) {
+    GAME.log(&quot;Player spawned: &quot; + id);
+}
+</code></pre>
+<h2 id="script-types">Script Types</h2>
+<p>There are 2 types of scripts in KrunkScript:</p>
+<ul>
+<li><strong>client</strong> - Handles the core game logic on the client. This runs on the player's browser.</li>
+<li><strong>server</strong> - Handles the core game logic on the server. This runs on the game server.</li>
+</ul>
+<h2 id="disabling-default-behaviors">Disabling Default Behaviors</h2>
+<p>Krunker provides a lot of default behavior out of the box. You can disable specific behaviors to customize your game:</p>
+<pre><code>GAME.DEFAULT.disablePrediction();        # disable client prediction (client only)
+GAME.DEFAULT.disablePlayerBehaviour();   # disable all default player logic (client &amp; server)
+player.defaultMovement = false;          # disable movement, jumping &amp; crouching (client &amp; server)
+player.defaultVelocity = false;          # disable default velocity (client &amp; server)
+player.defaultRotation = false;          # disable default rotations (client &amp; server)
+player.disableShooting = true;           # disable shooting &amp; reloading
+player.disableMelee = true;              # disable melee
+player.disableDefault(&quot;jump&quot;);           # disable specific default behavior
+GAME.DEFAULT.disable3D();                # disable 3D Scene for 2D-only games (client only)
+GAME.INPUTS.disableDefault();            # don't send default inputs to server (client only)
+GAME.UI.hideDefault();                   # hide most default krunker UI (client only)
+GAME.UI.hideCrosshair();                 # hide crosshair (client only)
+GAME.PLAYERS.disableMeshes();            # hide default player models
+</code></pre>
+<h2 id="debugging">Debugging</h2>
+<p>Use the following functions to help when debugging:</p>
+<pre><code>GAME.log(&quot;Text&quot;);              # logs text to the browser console
+GAME.log(object);              # logs object to console
+GAME.log((str) number + &quot;text&quot;); # log number concatenated to string
+</code></pre>
+<h2 id="next-steps">Next Steps</h2>
+<ul>
+<li><a href="https://docs.krunker.io/language">Language Reference</a> - Complete language syntax</li>
+<li><a href="https://docs.krunker.io/hooks/client">Client Hooks</a> - All client-side hooks</li>
+<li><a href="https://docs.krunker.io/hooks/server">Server Hooks</a> - All server-side hooks</li>
+<li><a href="https://docs.krunker.io/api">API Reference</a> - Full API documentation</li>
+<li><a href="https://docs.krunker.io/examples">Examples</a> - Complete code examples</li>
+</ul>
+<h3 id="guides">Guides</h3>
+<ul>
+<li><a href="https://docs.krunker.io/guides/game-logic">Game Logic</a> - Players, movement, AIs, inputs, and collisions</li>
+<li><a href="https://docs.krunker.io/guides/scene-composition">Scene Composition</a> - 3D scene setup, lights, and objects</li>
+<li><a href="https://docs.krunker.io/guides/multiplayer-networking">Multiplayer &amp; Networking</a> - Client-server communication</li>
+<li><a href="https://docs.krunker.io/guides/data-storage">Data Storage</a> - Persistent data and cookies</li>
+<li><a href="https://docs.krunker.io/guides/trigger-logic">Trigger Logic</a> - Non-scripting game logic with triggers</li>
+<li><a href="https://docs.krunker.io/guides/resource-packs">Resource Packs &amp; Mods</a> - Custom assets, sounds, and CSS</li>
+</ul>
