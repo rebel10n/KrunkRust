@@ -386,7 +386,7 @@ pub fn connect_and_join_live(
     let tls = RustlsConnector::new();
     let mut client = MatchClient::connect_with_tls(
         &ws_url,
-        &[("Origin", "https://beta.krunk.io")],
+        &[("Origin", "https://rust.krunk.io")],
         &tls,
     )
     .map_err(|e| format!("ws connect failed ({ws_url}): {e}"))?;
@@ -730,7 +730,36 @@ mod tests {
         let mut last_pos: Option<Vec3> = None;
         let mut k_updates = 0usize;
 
-        for frame_idx in 0..200u32 {
+        // Wait for the live room to leave intermission if it happened to end mid-test.
+        let mut saw_end_game = false;
+        let wait_start = Instant::now();
+        let mut frame_idx = 0u32;
+        while frame_idx < 200 {
+            if saw_end_game {
+                if wait_start.elapsed() > Duration::from_secs(35) {
+                    panic!("live room remained in EndGame intermission for >35s");
+                }
+                let q_noop = enc.encode_single_frame(INPUT_INTERVAL_MS as u32, 0.0, 0.0, -1, false, false, false, false, false);
+                let _ = client.send_packet(&C2sPacketId::Input, &q_noop);
+                let dl = Instant::now() + Duration::from_millis(200);
+                while Instant::now() < dl {
+                    match client.poll_once() {
+                        Ok(MatchEvent::SocketPing) => { let _ = client.send_ping_reply(); }
+                        Ok(MatchEvent::SelfSynced { input_sn, .. }) => { let _ = client.send_sync_pong(input_sn); }
+                        Ok(MatchEvent::Numeric { opcode: 0x12, .. }) => {
+                            saw_end_game = false;
+                            first_pos = None;
+                            last_pos = None;
+                            k_updates = 0;
+                            frame_idx = 0;
+                            break;
+                        }
+                        Ok(_) => {}
+                        Err(_) => break,
+                    }
+                }
+                continue;
+            }
             // Send C2S "q" at 20 Hz (50 ms) walking forward (moveDir = 1)
             let q_args = enc.encode_single_frame(
                 INPUT_INTERVAL_MS as u32,
@@ -757,7 +786,14 @@ mod tests {
                     Ok(MatchEvent::SelfSynced { input_sn, .. }) => {
                         let _ = client.send_sync_pong(input_sn);
                     }
-                    Ok(MatchEvent::PlayersUpdated { .. }) => {
+                    Ok(MatchEvent::EndGame) => {
+                        saw_end_game = true;
+                        break;
+                    }
+                    Ok(MatchEvent::PlayersUpdated { count, .. }) => {
+                        if count == 0 {
+                            continue;
+                        }
                         k_updates += 1;
                         if let Some(self_sid) = client.state().self_sid {
                             if let Some(me) = client.state().players.get(&self_sid) {
@@ -773,6 +809,9 @@ mod tests {
                     Ok(_) => {}
                     Err(_) => break,
                 }
+            }
+            if !saw_end_game {
+                frame_idx += 1;
             }
         }
         let _ = client.close();
@@ -790,7 +829,7 @@ mod tests {
 
     #[test]
     fn test_live_boot_snapshot_3262787acff73bc4() {
-        let url = boot_snapshot_url("https://beta.krunk.io/", BOOT_SNAPSHOT_DEFAULT_BUILD_ID);
+        let url = boot_snapshot_url("https://rust.krunk.io/", BOOT_SNAPSHOT_DEFAULT_BUILD_ID);
         let t0 = Instant::now();
         let resp = fetch_https_decompressed(&url, None, false).expect("cold GET live snapshot");
         assert_eq!(resp.status, 200);
