@@ -16,10 +16,10 @@ jobs:
         include:
           - name: macos-x64
             triple: x86_64-apple-darwin
-            runner: macos-14
+            runner: macos-15-intel
           - name: macos-arm64
             triple: aarch64-apple-darwin
-            runner: macos-14
+            runner: macos-latest
     runs-on: ${{ matrix.runner }}
     steps:
       - name: Checkout repository

@@ -78,6 +78,7 @@ pub struct SeekGameRequest {
     pub captcha_token: Option<String>,
     pub client_key: Option<String>,
     pub client_uid: Option<String>,
+    pub access_token: Option<String>,
     pub version: String,
     pub game_id: Option<String>,
 }
@@ -94,6 +95,7 @@ impl Default for SeekGameRequest {
             captcha_token: None,
             client_key: None,
             client_uid: None,
+            access_token: None,
             version: DEFAULT_MM_VERSION.to_string(),
             game_id: None,
         }
@@ -130,6 +132,9 @@ impl SeekGameRequest {
         if let Some(ref cu) = self.client_uid {
             pairs.push(("clientUID", cu.clone()));
         }
+        if let Some(ref at) = self.access_token {
+            pairs.push(("accessToken", at.clone()));
+        }
         if !self.version.is_empty() {
             pairs.push(("version", self.version.clone()));
         }
@@ -162,8 +167,18 @@ pub struct SeekGameResponse {
 }
 
 impl SeekGameResponse {
-    /// Build the WebSocket URL matching `sub_B228E0` (`crates/kr-net/src/socket/native.rs:228`).
+    /// Build the WebSocket URL matching `sub_B228E0` and live capture `CONTRACT.json`
+    /// (`wss://<host>/ws?gameId=<id>&clientKey=<clientId>&at=<jwt>&luau=2`).
     pub fn ws_url(&self, client_key: Option<&str>) -> String {
+        self.ws_url_full(client_key, self.token.as_deref(), None)
+    }
+
+    pub fn ws_url_full(
+        &self,
+        client_key: Option<&str>,
+        access_token: Option<&str>,
+        luau_version: Option<u8>,
+    ) -> String {
         let (scheme, authority) = if self.host.starts_with("ws://") || self.host.starts_with("wss://") {
             let (s, rest) = self.host.split_once("://").unwrap();
             (s, rest.trim_end_matches('/').to_string())
@@ -188,13 +203,17 @@ impl SeekGameResponse {
         };
 
         let mut url = format!("{scheme}://{authority}/ws?gameId={}", url_encode(&self.game_id));
-        if let Some(ref tok) = self.token {
+        let ck = client_key.or(self.client_id.as_deref());
+        if let Some(key) = ck {
+            url.push_str("&clientKey=");
+            url.push_str(&url_encode(key));
+        }
+        if let Some(tok) = access_token {
             url.push_str("&at=");
             url.push_str(&url_encode(tok));
         }
-        if let Some(ck) = client_key {
-            url.push_str("&clientKey=");
-            url.push_str(&url_encode(ck));
+        if let Some(lv) = luau_version {
+            url.push_str(&format!("&luau={lv}"));
         }
         url
     }
@@ -218,6 +237,25 @@ pub struct MatchmakerClient {
 impl MatchmakerClient {
     pub fn new(config: MatchmakerConfig) -> Self {
         Self { config }
+    }
+
+    /// `GET /generate-token` -> `<unix_ts>:<16-char-nonce>:<44-char-base64-sig>` (`CONTRACT.json`).
+    pub fn generate_token(&self) -> Result<String, MatchmakerError> {
+        let url = format!("{}/generate-token", self.config.base_url.trim_end_matches('/'));
+        let resp = http_request("GET", &url, &[("Accept", "*/*")], None, self.config.timeout)?;
+        if !(200..300).contains(&resp.status) {
+            return Err(MatchmakerError::Session(SessionError::HttpStatus {
+                status: resp.status,
+                body: resp.body,
+            }));
+        }
+        let tok = resp.body.trim().to_string();
+        if tok.is_empty() {
+            return Err(MatchmakerError::InvalidResponse(
+                "empty validation token".to_string(),
+            ));
+        }
+        Ok(tok)
     }
 
     /// `GET /ping-list`

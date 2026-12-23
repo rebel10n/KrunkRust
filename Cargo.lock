@@ -1296,6 +1296,14 @@ name = "kr-launcher"
 version = "0.1.0"
 
 [[package]]
+name = "kr-live"
+version = "0.1.0"
+dependencies = [
+ "rustls",
+ "webpki-roots 0.26.11",
+]
+
+[[package]]
 name = "kr-net"
 version = "0.1.0"
 dependencies = [

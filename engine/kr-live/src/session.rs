@@ -13,11 +13,14 @@ use std::net::TcpStream;
 use std::time::Duration;
 
 use crate::json::{parse_json, JsonError, JsonValue};
+use crate::ws::{ByteStream, RustlsConnector, TlsConnector};
 
 pub const DEFAULT_API_BASE: &str = "https://api.krunker.io";
 pub const DEFAULT_BETA_API_BASE: &str = "https://api.beta.krunker.io";
 pub const DEFAULT_GAPI_BASE: &str = "https://gapi.svc.krunker.io";
 pub const DEFAULT_BETA_GAPI_BASE: &str = "https://gapi.beta.krunker.io";
+pub const DEFAULT_CRUCIBLE_BASE: &str = "https://crucible.frvr.com";
+pub const DEFAULT_STAGING_CRUCIBLE_BASE: &str = "https://staging.crucible.frvr.com";
 
 pub const COOKIE_ACCESS_TOKEN: &str = "__FRVR_auth_access_token";
 pub const COOKIE_REFRESH_TOKEN: &str = "__FRVR_auth_refresh_token";
@@ -67,6 +70,7 @@ impl From<JsonError> for SessionError {
 pub struct SessionConfig {
     pub api_base: String,
     pub gapi_base: String,
+    pub crucible_base: String,
     pub channel: String,
     pub timeout: Duration,
 }
@@ -76,6 +80,7 @@ impl Default for SessionConfig {
         Self {
             api_base: DEFAULT_API_BASE.to_string(),
             gapi_base: DEFAULT_GAPI_BASE.to_string(),
+            crucible_base: DEFAULT_CRUCIBLE_BASE.to_string(),
             channel: "web".to_string(),
             timeout: Duration::from_secs(10),
         }
@@ -86,6 +91,7 @@ impl Default for SessionConfig {
 pub struct AuthSession {
     pub access_token: String,
     pub refresh_token: Option<String>,
+    pub frvr_id: Option<String>,
     pub username: Option<String>,
     pub account_id: Option<String>,
 }
@@ -134,8 +140,7 @@ impl HttpResponse {
     }
 }
 
-/// Real HTTP/1.1 request over `std::net::TcpStream` (`http://` endpoints; returns
-/// `SessionError::TlsNotAvailable` for `https://` when no TLS terminator is configured).
+/// Real HTTP/1.1 request over `std::net::TcpStream` (`http://` and `https://` via [`RustlsConnector`]).
 pub fn http_request(
     method: &str,
     url: &str,
@@ -143,10 +148,23 @@ pub fn http_request(
     body: Option<&str>,
     timeout: Duration,
 ) -> Result<HttpResponse, SessionError> {
-    let rest = if url.starts_with("https://") {
-        return Err(SessionError::TlsNotAvailable(url.to_string()));
+    let tls = RustlsConnector::new();
+    http_request_with_tls(method, url, headers, body, timeout, &tls)
+}
+
+/// Real HTTP/1.1 request using an explicit [`TlsConnector`] for `https://` endpoints.
+pub fn http_request_with_tls(
+    method: &str,
+    url: &str,
+    headers: &[(&str, &str)],
+    body: Option<&str>,
+    timeout: Duration,
+    tls: &dyn TlsConnector,
+) -> Result<HttpResponse, SessionError> {
+    let (is_tls, rest) = if let Some(r) = url.strip_prefix("https://") {
+        (true, r)
     } else if let Some(r) = url.strip_prefix("http://") {
-        r
+        (false, r)
     } else {
         return Err(SessionError::InvalidUrl(url.to_string()));
     };
@@ -158,16 +176,28 @@ pub fn http_request(
     if authority.is_empty() {
         return Err(SessionError::InvalidUrl("missing host".to_string()));
     }
-    let addr = if authority.contains(':') {
-        authority.to_string()
+    let default_port = if is_tls { 443 } else { 80 };
+    let (host, port) = if let Some((h, p)) = authority.rsplit_once(':') {
+        let port = p
+            .parse::<u16>()
+            .map_err(|_| SessionError::InvalidUrl(url.to_string()))?;
+        (h, port)
     } else {
-        format!("{authority}:80")
+        (authority, default_port)
     };
+    let addr = format!("{host}:{port}");
 
-    let mut stream = TcpStream::connect(&addr)?;
-    stream.set_nodelay(true)?;
-    stream.set_read_timeout(Some(timeout))?;
-    stream.set_write_timeout(Some(timeout))?;
+    let tcp = TcpStream::connect(&addr)?;
+    tcp.set_nodelay(true)?;
+    tcp.set_read_timeout(Some(timeout))?;
+    tcp.set_write_timeout(Some(timeout))?;
+
+    let mut stream: Box<dyn ByteStream> = if is_tls {
+        tls.wrap_tls(host, tcp)
+            .map_err(|e| SessionError::TlsNotAvailable(e.to_string()))?
+    } else {
+        Box::new(tcp)
+    };
 
     let mut req = format!(
         "{method} {path_and_query} HTTP/1.1\r\n\
@@ -286,6 +316,66 @@ impl SessionClient {
 
     pub fn config(&self) -> &SessionConfig {
         &self.config
+    }
+
+    /// `POST /v1/auth/login` against FRVR Crucible with `{"platform":"anonymous"}`
+    /// (observed in `/home/dev/src/krunker-frontend/traffic/CONTRACT.json`: returns HTTP 201
+    /// `{accessToken, refreshToken, frvrId}`).
+    pub fn login_anonymous(&self) -> Result<AuthSession, SessionError> {
+        let url = format!(
+            "{}/v1/auth/login",
+            self.config.crucible_base.trim_end_matches('/')
+        );
+        let body = r#"{"platform":"anonymous"}"#;
+        let resp = http_request(
+            "POST",
+            &url,
+            &[
+                ("Accept", "*/*"),
+                ("Content-Type", "application/json"),
+            ],
+            Some(body),
+            self.config.timeout,
+        )?;
+        if !(200..300).contains(&resp.status) {
+            return Err(SessionError::HttpStatus {
+                status: resp.status,
+                body: resp.body,
+            });
+        }
+        match parse_login_outcome(&resp)? {
+            LoginOutcome::Authenticated(s) => Ok(s),
+            LoginOutcome::ChallengeRequired(_) => Err(SessionError::InvalidResponse(
+                "unexpected challenge for anonymous login".to_string(),
+            )),
+        }
+    }
+
+    /// `GET /guest/profile` against `gapi_base` with `Authorization: Bearer <token>`
+    /// (observed in `CONTRACT.json`).
+    pub fn fetch_guest_profile(&self, session: &AuthSession) -> Result<JsonValue, SessionError> {
+        let url = format!(
+            "{}/guest/profile",
+            self.config.gapi_base.trim_end_matches('/')
+        );
+        let auth = format!("Bearer {}", session.access_token);
+        let resp = http_request(
+            "GET",
+            &url,
+            &[
+                ("Accept", "application/json"),
+                ("Authorization", &auth),
+            ],
+            None,
+            self.config.timeout,
+        )?;
+        if !(200..300).contains(&resp.status) {
+            return Err(SessionError::HttpStatus {
+                status: resp.status,
+                body: resp.body,
+            });
+        }
+        Ok(parse_json(&resp.body)?)
     }
 
     /// `POST /auth/login/email` with `{"email": ..., "password": ...}`
@@ -446,6 +536,10 @@ pub fn parse_login_outcome(resp: &HttpResponse) -> Result<LoginOutcome, SessionE
             .and_then(JsonValue::as_str)
             .map(str::to_string)
             .or_else(|| resp.cookie(COOKIE_REFRESH_TOKEN));
+        let frvr_id = obj
+            .get("frvrId")
+            .and_then(JsonValue::as_str)
+            .map(str::to_string);
         let username = obj
             .get("username")
             .or_else(|| obj.get("name"))
@@ -462,6 +556,7 @@ pub fn parse_login_outcome(resp: &HttpResponse) -> Result<LoginOutcome, SessionE
         return Ok(LoginOutcome::Authenticated(AuthSession {
             access_token,
             refresh_token,
+            frvr_id,
             username,
             account_id,
         }));

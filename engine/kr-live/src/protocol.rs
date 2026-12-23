@@ -22,6 +22,32 @@ pub const KRUNKER_AHKEY: u16 = 0x43e1;
 pub const KRUNKER_AHNUM_STEP: u8 = 0xe1;
 pub const KRUNKER_AHNUM_EXEMPT_WIRE: &str = "cptR";
 
+/// Flat player-list stride for S2C `"0"` (`ADD_PLAYERS`) from `krunker_build.h`.
+pub const ADD_PLAYERS_STRIDE: usize = 53;
+/// Flat player-list stride for S2C `"k"` (`UPDATE_PLAYERS`) from `krunker_build.h`.
+pub const UPDATE_PLAYERS_STRIDE: usize = 13;
+/// Minimum state array length for S2C `"l"` (`SYNC_PLAYER`) from `krunker_build.h`.
+pub const SYNC_PLAYER_MIN_FIELDS: usize = 26;
+
+/// Server-to-client heartbeat (`pi` -> `po`) interval in ms (`NET_PING_INTERVAL = 5.0f`,
+/// `io_po setTimeout 5e3`; IDA `0x801070:3541`, `0x7bfb60:1046`, `0x2cbac0:415`).
+pub const HEARTBEAT_INTERVAL_MS: u64 = 5_000;
+/// Stale heartbeat retry interval in ms (`io_po` retry).
+pub const HEARTBEAT_RETRY_MS: u64 = 10_000;
+/// Client-side stall / sync-failure watchdog threshold in ms
+/// (IDA `0x7bfb60` line 1046 `<= 5000.0`, `0x2cbac0` line 415 `+ 5000.0`, `krunker_link.c:3140`).
+pub const HEARTBEAT_WATCHDOG_MS: u64 = 5_000;
+/// Lobby / flow connection timeout in ms (IDA `0x810470` line 619 `<= 15000.0`).
+pub const FLOW_TIMEOUT_MS: u64 = 15_000;
+/// Client input pump tick budget in ms (~60 Hz, IDA `0x7bfb60` line 1026 `> 16.0`).
+pub const INPUT_TICK_MS: u64 = 16;
+
+/// Range of numeric S2C opcodes in `sub_B807D0` (`0x00..=0x9A`; `sub_863CA0` switches on `0x08..=0x84`).
+pub const S2C_NUMERIC_OPCODE_MIN: u8 = 0x08;
+pub const S2C_NUMERIC_OPCODE_MAX: u8 = 0x84;
+/// Default 2-byte S2C frame trailer stripped by `sub_B7FF40` (`buf[0..len-2]`).
+pub const S2C_DEFAULT_TRAILER: [u8; 2] = [0x00, 0x00];
+
 /// Tracks the per-connection `ahNum` 2-byte frame trailer counter.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct AhNumState {
@@ -445,8 +471,8 @@ impl<'a> MpReader<'a> {
             0xdf => MpTag::Map(self.read_be32()),
             // C: default: if (v6 > 0xDF) -> negative fixint (char)v6; else err=1, pos=len, Nil
             0xe0..=0xff => MpTag::Int(i64::from(b as i8)),
-            // 0xC1 (never used in MessagePack)
-            0xc1 => {
+            // 0xC1 (never used in MessagePack) or unreachable < 0xC0
+            _ => {
                 self.err = true;
                 self.pos = len;
                 MpTag::Nil
@@ -781,10 +807,53 @@ pub enum S2cPacketId {
     CheatCheck,    // "cc"
     RpcSuccess,    // "_0"
     RpcError,      // "_1"
+    /// Numeric S2C opcode from `kr_services_ingame_sub_863ca0` (`0x08..=0x84`) or raw uint ID.
+    Numeric(u8),
     Unknown(String),
 }
 
 impl S2cPacketId {
+    /// Map a numeric S2C discriminant from `sub_B807D0` (`0x00..=0x9A`, covering all 125
+    /// `kr_services_ingame_sub_863ca0` slots `0x08..=0x84`) to its canonical `S2cPacketId`.
+    pub fn from_numeric(opcode: u8) -> Self {
+        match opcode {
+            0x00 => S2cPacketId::IoInit,
+            0x03 => S2cPacketId::RpcSuccess,
+            0x04 => S2cPacketId::RpcError,
+            0x07 => S2cPacketId::AddPlayers,
+            0x08 => S2cPacketId::UpdateNames,
+            0x09 => S2cPacketId::UpdatePlayers,
+            0x0d => S2cPacketId::InitGame,
+            0x0f => S2cPacketId::InitLoad,
+            0x11 => S2cPacketId::Ready,
+            0x12 => S2cPacketId::StartGame,
+            0x18 => S2cPacketId::TeamScore,
+            0x19 => S2cPacketId::UpdateTimer,
+            0x1a => S2cPacketId::Error,
+            0x1b => S2cPacketId::Disconnect,
+            0x1e => S2cPacketId::SyncPlayer,
+            0x1f => S2cPacketId::SyncFailed,
+            0x28 => S2cPacketId::UpdateLeaders,
+            0x2a => S2cPacketId::AddChat,
+            0x2b => S2cPacketId::AddChatI18n,
+            0x2c => S2cPacketId::ShowTracer,
+            0x2d => S2cPacketId::GetAssist,
+            0x2e => S2cPacketId::ChangeHealth,
+            0x31 => S2cPacketId::GetKill,
+            0x39 => S2cPacketId::DoDamage,
+            0x3a => S2cPacketId::GetScore,
+            0x3f => S2cPacketId::UpdateAmmo,
+            0x44 => S2cPacketId::RemovePlayer,
+            0x45 => S2cPacketId::KillPlayer,
+            0x54 => S2cPacketId::SocketPing,
+            0x56 => S2cPacketId::EnterGame,
+            0x78 => S2cPacketId::EndGame,
+            0x7c => S2cPacketId::ScriptLog,
+            0x93 => S2cPacketId::CheatCheck,
+            other => S2cPacketId::Numeric(other),
+        }
+    }
+
     pub fn from_wire(wire: &str) -> Self {
         match wire {
             "io-init" => S2cPacketId::IoInit,
@@ -863,9 +932,66 @@ impl S2cPacketId {
             S2cPacketId::CheatCheck => "cc",
             S2cPacketId::RpcSuccess => "_0",
             S2cPacketId::RpcError => "_1",
+            S2cPacketId::Numeric(_) => "<numeric>",
             S2cPacketId::Unknown(s) => s.as_str(),
         }
     }
+
+    /// Return the `sub_B807D0` numeric discriminant (`0x00..=0x9A`) when known.
+    pub fn numeric_opcode(&self) -> Option<u8> {
+        match self {
+            S2cPacketId::IoInit => Some(0x00),
+            S2cPacketId::RpcSuccess => Some(0x03),
+            S2cPacketId::RpcError => Some(0x04),
+            S2cPacketId::AddPlayers => Some(0x07),
+            S2cPacketId::UpdateNames => Some(0x08),
+            S2cPacketId::UpdatePlayers => Some(0x09),
+            S2cPacketId::InitGame => Some(0x0d),
+            S2cPacketId::InitLoad => Some(0x0f),
+            S2cPacketId::Ready => Some(0x11),
+            S2cPacketId::StartGame => Some(0x12),
+            S2cPacketId::TeamScore => Some(0x18),
+            S2cPacketId::UpdateTimer => Some(0x19),
+            S2cPacketId::Error => Some(0x1a),
+            S2cPacketId::Disconnect => Some(0x1b),
+            S2cPacketId::SyncPlayer => Some(0x1e),
+            S2cPacketId::SyncFailed => Some(0x1f),
+            S2cPacketId::UpdateLeaders => Some(0x28),
+            S2cPacketId::AddChat => Some(0x2a),
+            S2cPacketId::AddChatI18n => Some(0x2b),
+            S2cPacketId::ShowTracer => Some(0x2c),
+            S2cPacketId::GetAssist => Some(0x2d),
+            S2cPacketId::ChangeHealth => Some(0x2e),
+            S2cPacketId::GetKill => Some(0x31),
+            S2cPacketId::DoDamage => Some(0x39),
+            S2cPacketId::GetScore => Some(0x3a),
+            S2cPacketId::UpdateAmmo => Some(0x3f),
+            S2cPacketId::RemovePlayer => Some(0x44),
+            S2cPacketId::KillPlayer => Some(0x45),
+            S2cPacketId::SocketPing => Some(0x54),
+            S2cPacketId::EnterGame => Some(0x56),
+            S2cPacketId::EndGame => Some(0x78),
+            S2cPacketId::ScriptLog => Some(0x7c),
+            S2cPacketId::CheatCheck => Some(0x93),
+            S2cPacketId::Numeric(op) => Some(*op),
+            _ => None,
+        }
+    }
+}
+
+/// Encode an S2C Krunker packet `[wire_name, ...args]` plus the mandatory 2-byte trailer
+/// expected by `sub_B7FF40` (`buf[0..len-2]` MessagePack + 2 trailer bytes).
+pub fn encode_s2c_frame(id: &S2cPacketId, args: &[MpValue]) -> Vec<u8> {
+    let mut arr = Vec::with_capacity(1 + args.len());
+    match id {
+        S2cPacketId::Numeric(op) => arr.push(MpValue::Uint(u64::from(*op))),
+        other => arr.push(MpValue::Str(other.wire_name().to_string())),
+    }
+    arr.extend_from_slice(args);
+    let mut out = Vec::with_capacity(34);
+    encode_value(&MpValue::Array(arr), &mut out);
+    out.extend_from_slice(&S2C_DEFAULT_TRAILER);
+    out
 }
 
 /// Encode a C2S Krunker packet `[wire_name, ...args]` plus the 2-byte `ahNum` trailer.
@@ -886,9 +1012,44 @@ pub fn encode_c2s_frame(
     out
 }
 
-/// Decode a raw binary WebSocket frame into `(packet_id, args, trailing_bytes)`.
-/// S2C frames are MessagePack arrays `[wire_name, ...args]` (servers may optionally
-/// append 2 trailer bytes, which `MpReader` leaves untouched after the root array).
+/// Decode a raw C2S binary WebSocket frame into `(wire_name, args, ah_trailer)` (for server use).
+pub fn decode_c2s_frame(bytes: &[u8]) -> Result<(String, Vec<MpValue>, Vec<u8>), ProtocolError> {
+    if bytes.is_empty() {
+        return Err(ProtocolError::EmptyFrame);
+    }
+    let mut reader = MpReader::new(bytes);
+    let root = reader.read_value();
+    if reader.is_err() {
+        return Err(ProtocolError::Truncated);
+    }
+    let trailer = bytes[reader.pos()..].to_vec();
+    let items = match root {
+        MpValue::Array(v) => v,
+        other => {
+            return Err(ProtocolError::UnexpectedType {
+                expected: "array",
+                got: other.kind(),
+            })
+        }
+    };
+    if items.is_empty() {
+        return Err(ProtocolError::InvalidPacket(
+            "empty c2s packet array".to_string(),
+        ));
+    }
+    let wire = items[0]
+        .as_str()
+        .ok_or_else(|| ProtocolError::UnexpectedType {
+            expected: "str",
+            got: items[0].kind(),
+        })?
+        .to_string();
+    Ok((wire, items[1..].to_vec(), trailer))
+}
+
+/// Decode a raw binary S2C WebSocket frame into `(packet_id, args, trailing_bytes)`.
+/// Supports BOTH symbolic MessagePack string IDs (`["k", ...]`) and numeric S2C opcodes
+/// (`[0x08..=0x84, ...]` from `kr_services_ingame_sub_863ca0`).
 pub fn decode_s2c_frame(bytes: &[u8]) -> Result<(S2cPacketId, Vec<MpValue>, Vec<u8>), ProtocolError> {
     if bytes.is_empty() {
         return Err(ProtocolError::EmptyFrame);
@@ -913,12 +1074,18 @@ pub fn decode_s2c_frame(bytes: &[u8]) -> Result<(S2cPacketId, Vec<MpValue>, Vec<
             "empty packet array".to_string(),
         ));
     }
-    let wire = items[0]
-        .as_str()
-        .ok_or_else(|| ProtocolError::UnexpectedType {
-            expected: "str",
-            got: items[0].kind(),
-        })?;
-    let id = S2cPacketId::from_wire(wire);
+    let id = match &items[0] {
+        MpValue::Str(wire) => S2cPacketId::from_wire(wire),
+        MpValue::Uint(n) if *n <= u64::from(u8::MAX) => S2cPacketId::from_numeric(*n as u8),
+        MpValue::Int(n) if (0..=i64::from(u8::MAX)).contains(n) => {
+            S2cPacketId::from_numeric(*n as u8)
+        }
+        other => {
+            return Err(ProtocolError::UnexpectedType {
+                expected: "str or u8 opcode",
+                got: other.kind(),
+            })
+        }
+    };
     Ok((id, items[1..].to_vec(), trailer))
 }

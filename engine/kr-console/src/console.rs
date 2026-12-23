@@ -86,10 +86,17 @@ impl DevConsole {
             .ok_or_else(|| format!("missing real body.html element #{REAL_UI_BASE_ID}"))?;
 
         if ui.doc.by_id(CONSOLE_ROOT_ID).is_none() {
-            let root = ui.doc.create_element("div");
-            ui.doc.set_attr(root, "id", CONSOLE_ROOT_ID);
-            ui.doc
-                .set_attr(root, "class", "frvr-dev-tools-ui__commands-list debugInfo");
+            let root = ui.doc.create_element(
+                base_id,
+                "div",
+                vec![
+                    ("id".to_string(), CONSOLE_ROOT_ID.to_string()),
+                    (
+                        "class".to_string(),
+                        "frvr-dev-tools-ui__commands-list debugInfo".to_string(),
+                    ),
+                ],
+            );
             ui.doc.set_style(root, "position", "absolute");
             ui.doc.set_style(root, "left", "12px");
             ui.doc.set_style(root, "top", "12px");
@@ -99,19 +106,29 @@ impl DevConsole {
             ui.doc.set_style(root, "color", "#ffffff");
             ui.doc.set_style(root, "padding", "8px");
 
-            let log_div = ui.doc.create_element("div");
-            ui.doc.set_attr(log_div, "id", CONSOLE_LOG_ID);
-            ui.doc
-                .set_attr(log_div, "class", "frvr-dev-tools-ui__server-response");
+            let _log_div = ui.doc.create_element(
+                root,
+                "div",
+                vec![
+                    ("id".to_string(), CONSOLE_LOG_ID.to_string()),
+                    (
+                        "class".to_string(),
+                        "frvr-dev-tools-ui__server-response".to_string(),
+                    ),
+                ],
+            );
 
-            let input_div = ui.doc.create_element("div");
-            ui.doc.set_attr(input_div, "id", CONSOLE_INPUT_ID);
-            ui.doc
-                .set_attr(input_div, "class", "frvr-dev-tools-ui__average-fps");
-
-            ui.doc.append_child(root, log_div);
-            ui.doc.append_child(root, input_div);
-            ui.doc.append_child(base_id, root);
+            let _input_div = ui.doc.create_element(
+                root,
+                "div",
+                vec![
+                    ("id".to_string(), CONSOLE_INPUT_ID.to_string()),
+                    (
+                        "class".to_string(),
+                        "frvr-dev-tools-ui__average-fps".to_string(),
+                    ),
+                ],
+            );
         }
 
         self.mounted = true;

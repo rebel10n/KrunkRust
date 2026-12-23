@@ -1,4 +1,5 @@
-//! Real RFC 6455 WebSocket client over `std::net::TcpStream`.
+//! Real RFC 6455 WebSocket client with pluggable [`TlsConnector`] and a default
+//! [`RustlsConnector`] backend (TLS 1.2 + TLS 1.3 via `rustls` + `ring` + `webpki-roots`).
 //!
 //! Transport rules match `sub_B228E0` (`crates/kr-net/src/socket/native.rs:228`):
 //! - `wss://` defaults to port 443; `ws://` defaults to port 80
@@ -11,10 +12,86 @@
 use std::fmt;
 use std::io::{self, Read, Write};
 use std::net::TcpStream;
+use std::sync::{Arc, OnceLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+use rustls::pki_types::ServerName;
+use rustls::{ClientConfig, ClientConnection, RootCertStore, StreamOwned};
 
 const WS_GUID: &str = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
 const MAX_FRAME_BYTES: usize = 4 * 1024 * 1024; // 4 MiB (krunker_ws.c)
+
+/// Pluggable bidirectional byte stream (plain TCP or TLS-wrapped TCP),
+/// mirroring `kr-connect::transport::ByteStream`.
+pub trait ByteStream: Read + Write + Send {}
+impl<T: Read + Write + Send> ByteStream for T {}
+
+/// Trait for upgrading a connected [`TcpStream`] to TLS for `https://` and `wss://` URLs,
+/// mirroring `kr-connect::transport::TlsConnector`.
+pub trait TlsConnector {
+    fn wrap_tls(&self, host: &str, stream: TcpStream) -> Result<Box<dyn ByteStream>, WsError>;
+}
+
+/// Real TLS 1.2 / TLS 1.3 connector backed by `rustls` (`ring` crypto provider + `webpki-roots`).
+#[derive(Debug, Clone)]
+pub struct RustlsConnector {
+    config: Arc<ClientConfig>,
+}
+
+impl Default for RustlsConnector {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl RustlsConnector {
+    pub fn new() -> Self {
+        static SHARED_CONFIG: OnceLock<Arc<ClientConfig>> = OnceLock::new();
+        let config = SHARED_CONFIG
+            .get_or_init(|| {
+                let mut root_store = RootCertStore::empty();
+                root_store.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
+                #[allow(deprecated)]
+                let provider = Arc::new(rustls::crypto::ring::default_provider());
+                let cfg = ClientConfig::builder_with_provider(provider)
+                    .with_safe_default_protocol_versions()
+                    .expect("rustls default TLS 1.2/1.3 versions")
+                    .with_root_certificates(root_store)
+                    .with_no_client_auth();
+                Arc::new(cfg)
+            })
+            .clone();
+        Self { config }
+    }
+}
+
+impl TlsConnector for RustlsConnector {
+    fn wrap_tls(&self, host: &str, stream: TcpStream) -> Result<Box<dyn ByteStream>, WsError> {
+        let server_name = ServerName::try_from(host.to_string())
+            .map_err(|_| WsError::InvalidUrl(format!("invalid TLS server name: {host}")))?;
+        let conn = ClientConnection::new(self.config.clone(), server_name)
+            .map_err(|e| WsError::TlsError(e.to_string()))?;
+        let mut tls_stream = StreamOwned::new(conn, stream);
+        // Complete the TLS handshake eagerly so handshake errors surface immediately.
+        tls_stream
+            .conn
+            .complete_io(&mut tls_stream.sock)
+            .map_err(WsError::Io)?;
+        Ok(Box::new(tls_stream))
+    }
+}
+
+/// Plaintext-only connector that rejects `wss://` / `https://` with [`WsError::TlsNotAvailable`].
+#[derive(Debug, Default, Clone, Copy)]
+pub struct NoTlsConnector;
+
+impl TlsConnector for NoTlsConnector {
+    fn wrap_tls(&self, host: &str, _stream: TcpStream) -> Result<Box<dyn ByteStream>, WsError> {
+        Err(WsError::TlsNotAvailable(format!(
+            "cannot establish TLS to {host} with NoTlsConnector"
+        )))
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WsCloseCode {
@@ -59,6 +136,7 @@ pub struct WsFrame {
 pub enum WsError {
     InvalidUrl(String),
     TlsNotAvailable(String),
+    TlsError(String),
     HandshakeFailed { status_line: String, close_code: u16 },
     InvalidAcceptKey { expected: String, got: String },
     Protocol(String),
@@ -71,9 +149,8 @@ impl fmt::Display for WsError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             WsError::InvalidUrl(u) => write!(f, "invalid websocket url: {u}"),
-            WsError::TlsNotAvailable(u) => {
-                write!(f, "wss:// requires a TLS transport or local TLS terminator: {u}")
-            }
+            WsError::TlsNotAvailable(u) => write!(f, "tls not available: {u}"),
+            WsError::TlsError(msg) => write!(f, "tls error: {msg}"),
             WsError::HandshakeFailed {
                 status_line,
                 close_code,
@@ -164,27 +241,40 @@ pub fn parse_ws_url(url: &str) -> Result<ParsedWsUrl, WsError> {
     })
 }
 
-/// Real RFC 6455 WebSocket client over TCP.
+/// Real RFC 6455 WebSocket client over plain TCP (`ws://`) or TLS (`wss://`).
 pub struct WsClient {
-    stream: TcpStream,
+    stream: Box<dyn ByteStream>,
     mask_state: u64,
     closed: bool,
 }
 
 impl WsClient {
-    /// Connect to a `ws://` endpoint and complete the RFC 6455 HTTP Upgrade handshake.
+    /// Connect to a `ws://` or `wss://` endpoint using the default [`RustlsConnector`].
     pub fn connect(url: &str, extra_headers: &[(&str, &str)]) -> Result<Self, WsError> {
+        let tls = RustlsConnector::new();
+        Self::connect_with_tls(url, extra_headers, &tls)
+    }
+
+    /// Connect using an explicit [`TlsConnector`] implementation.
+    pub fn connect_with_tls(
+        url: &str,
+        extra_headers: &[(&str, &str)],
+        tls: &dyn TlsConnector,
+    ) -> Result<Self, WsError> {
         let parsed = parse_ws_url(url)?;
-        if parsed.tls {
-            return Err(WsError::TlsNotAvailable(url.to_string()));
-        }
 
         let addr = format!("{}:{}", parsed.host, parsed.port);
-        let mut stream = TcpStream::connect(&addr)?;
+        let tcp = TcpStream::connect(&addr)?;
         // IDA 0xb228e0 line 480: setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &1, 4)
-        stream.set_nodelay(true)?;
-        stream.set_read_timeout(Some(Duration::from_secs(10)))?;
-        stream.set_write_timeout(Some(Duration::from_secs(10)))?;
+        tcp.set_nodelay(true)?;
+        tcp.set_read_timeout(Some(Duration::from_secs(10)))?;
+        tcp.set_write_timeout(Some(Duration::from_secs(10)))?;
+
+        let mut stream: Box<dyn ByteStream> = if parsed.tls {
+            tls.wrap_tls(&parsed.host, tcp)?
+        } else {
+            Box::new(tcp)
+        };
 
         let mut seed = SystemTime::now()
             .duration_since(UNIX_EPOCH)
@@ -201,7 +291,8 @@ impl WsClient {
         let ws_key = base64_encode(&nonce);
         let expected_accept = compute_accept_key(&ws_key);
 
-        let host_header = if parsed.port == 80 {
+        let default_port = if parsed.tls { 443 } else { 80 };
+        let host_header = if parsed.port == default_port {
             parsed.host.clone()
         } else {
             format!("{}:{}", parsed.host, parsed.port)
@@ -228,7 +319,6 @@ impl WsClient {
         stream.write_all(req.as_bytes())?;
         stream.flush()?;
 
-        // Read HTTP response headers up to \r\n\r\n
         let mut header_buf = Vec::with_capacity(512);
         let mut byte = [0u8; 1];
         while header_buf.len() < 16384 {
@@ -285,11 +375,6 @@ impl WsClient {
             mask_state: seed ^ 0xd6e8_feb8_6659_fd93,
             closed: false,
         })
-    }
-
-    pub fn set_read_timeout(&self, timeout: Option<Duration>) -> Result<(), WsError> {
-        self.stream.set_read_timeout(timeout)?;
-        Ok(())
     }
 
     pub fn is_closed(&self) -> bool {
