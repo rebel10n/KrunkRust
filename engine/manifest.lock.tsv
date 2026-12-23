@@ -2401,12 +2401,12 @@ addr	crate	module	fn	source_file	line	status
 0x12f3e30	kr-ui	kr_ui_dom	sub_12f3e30	engine/kr-ui/src/dom.rs	317	STUBBED
 0x12f40b0	kr-ui	kr_ui_interact	sub_12f40b0	engine/kr-ui/src/interact.rs	1167	STUBBED
 0x12f41f0	kr-ui	kr_ui_dom	sub_12f41f0	engine/kr-ui/src/dom.rs	317	STUBBED
-0x12f5590	kr-ui	kr_ui_dom	sub_12f5590	engine/kr-ui/src/dom.rs	317	STUBBED
+0x12f5590	kr-ui	kr_ui_dom	sub_12f5590	engine/kr-ui/src/dom.rs	317	PORTED_PARTIAL
 0x12f5770	kr-ui	kr_ui_interact	sub_12f5770	engine/kr-ui/src/interact.rs	317	STUBBED
 0x12f5e90	kr-ui	kr_ui_css_sheet	sub_12f5e90	engine/kr-ui/src/css/sheet.rs	442	STUBBED
 0x12fb700	kr-ui	kr_ui_text	sub_12fb700	engine/kr-ui/src/text.rs	396	STUBBED
 0x12fc910	kr-ui	kr_ui_dom	sub_12fc910	engine/kr-ui/src/dom.rs	317	STUBBED
-0x12fc9a0	kr-ui	kr_ui_dom	sub_12fc9a0	engine/kr-ui/src/dom.rs	317	STUBBED
+0x12fc9a0	kr-ui	kr_ui_dom	sub_12fc9a0	engine/kr-ui/src/dom.rs	317	PORTED_PARTIAL
 0x12fca10	kr-ui	kr_ui_dom	sub_12fca10	engine/kr-ui/src/dom.rs		STUBBED
 0x12fcbc0	kr-ui	kr_ui_dom	sub_12fcbc0	engine/kr-ui/src/dom.rs	317	STUBBED
 0x12fcd30	kr-ui	kr_ui_dom	sub_12fcd30	engine/kr-ui/src/dom.rs	317	STUBBED
@@ -2422,13 +2422,13 @@ addr	crate	module	fn	source_file	line	status
 0x1304840	kr-ui	kr_ui_image	sub_1304840	engine/kr-ui/src/image.rs	1518	STUBBED
 0x1307c10	kr-ui	kr_ui_canvas	sub_1307c10	engine/kr-ui/src/canvas.rs	898	STUBBED
 0x1308070	kr-ui	kr_ui_dom	sub_1308070	engine/kr-ui/src/dom.rs	317	STUBBED
-0x1308180	kr-ui	kr_ui_interact	sub_1308180	engine/kr-ui/src/interact.rs	598	STUBBED
-0x130cf50	kr-ui	kr_ui_interact	sub_130cf50	engine/kr-ui/src/interact.rs		STUBBED
+0x1308180	kr-ui	kr_ui_interact	sub_1308180	engine/kr-ui/src/interact.rs	598	PORTED_PARTIAL
+0x130cf50	kr-ui	kr_ui_interact	sub_130cf50	engine/kr-ui/src/interact.rs		STUB_TODO
 0x130d180	kr-ui	kr_ui_interact	sub_130d180	engine/kr-ui/src/interact.rs	509	STUBBED
 0x130d9c0	kr-ui	kr_ui_dom	sub_130d9c0	engine/kr-ui/src/dom.rs	324	STUBBED
 0x130e130	kr-ui	kr_ui_dom	sub_130e130	engine/kr-ui/src/dom.rs	324	STUBBED
 0x130e290	kr-ui	kr_ui_builder	sub_130e290	engine/kr-ui/src/builder.rs	223	STUBBED
-0x130ee30	kr-ui	kr_ui_dom	sub_130ee30	engine/kr-ui/src/dom.rs	324	STUBBED
+0x130ee30	kr-ui	kr_ui_dom	sub_130ee30	engine/kr-ui/src/dom.rs	324	PORTED_PARTIAL
 0x130f4c0	kr-ui	kr_ui_builder	sub_130f4c0	engine/kr-ui/src/builder.rs	218	STUBBED
 0x130f870	kr-ui	kr_ui_builder	sub_130f870	engine/kr-ui/src/builder.rs	290	STUBBED
 0x1310d10	kr-ui	kr_ui_dom	sub_1310d10	engine/kr-ui/src/dom.rs	317	STUBBED
@@ -2439,22 +2439,22 @@ addr	crate	module	fn	source_file	line	status
 0x13130d0	kr-ui	kr_ui_dom	sub_13130d0	engine/kr-ui/src/dom.rs	317	STUBBED
 0x1313980	kr-ui	kr_ui_builder	sub_1313980	engine/kr-ui/src/builder.rs	324	STUBBED
 0x1314360	kr-ui	kr_ui_dom	sub_1314360	engine/kr-ui/src/dom.rs	324	STUBBED
-0x1314490	kr-ui	kr_ui_builder	sub_1314490	engine/kr-ui/src/builder.rs	434	STUBBED
-0x13144b0	kr-ui	kr_ui_builder	sub_13144b0	engine/kr-ui/src/builder.rs		STUBBED
+0x1314490	kr-ui	kr_ui_builder	sub_1314490	engine/kr-ui/src/builder.rs	434	PORTED_PARTIAL
+0x13144b0	kr-ui	kr_ui_builder	sub_13144b0	engine/kr-ui/src/builder.rs		PORTED_PARTIAL
 0x13144d0	kr-ui	kr_ui_builder	sub_13144d0	engine/kr-ui/src/builder.rs		STUBBED
 0x1314560	kr-ui	kr_ui_builder	sub_1314560	engine/kr-ui/src/builder.rs	218	STUBBED
 0x13147d0	kr-ui	kr_ui_builder	sub_13147d0	engine/kr-ui/src/builder.rs	218	STUBBED
 0x1314870	kr-ui	kr_ui_builder	sub_1314870	engine/kr-ui/src/builder.rs		STUBBED
 0x13148d0	kr-ui	kr_ui_builder	sub_13148d0	engine/kr-ui/src/builder.rs	218	STUBBED
 0x1314ab0	kr-ui	kr_ui_dom	sub_1314ab0	engine/kr-ui/src/dom.rs	324	STUBBED
-0x1314c60	kr-ui	kr_ui_dom	sub_1314c60	engine/kr-ui/src/dom.rs	317	STUBBED
+0x1314c60	kr-ui	kr_ui_dom	sub_1314c60	engine/kr-ui/src/dom.rs	317	PORTED_PARTIAL
 0x1314cd0	kr-ui	kr_ui_dom	sub_1314cd0	engine/kr-ui/src/dom.rs		STUBBED
 0x1314de0	kr-ui	kr_ui_dom	sub_1314de0	engine/kr-ui/src/dom.rs	324	STUBBED
 0x1314fb0	kr-ui	kr_ui_dom	sub_1314fb0	engine/kr-ui/src/dom.rs		STUBBED
 0x13150d0	kr-ui	kr_ui_dom	sub_13150d0	engine/kr-ui/src/dom.rs		STUBBED
 0x1315160	kr-ui	kr_ui_dom	sub_1315160	engine/kr-ui/src/dom.rs	324	STUBBED
 0x1315340	kr-ui	kr_ui_dom	sub_1315340	engine/kr-ui/src/dom.rs		STUBBED
-0x1315470	kr-ui	kr_ui_dom	sub_1315470	engine/kr-ui/src/dom.rs		STUBBED
+0x1315470	kr-ui	kr_ui_dom	sub_1315470	engine/kr-ui/src/dom.rs		PORTED_PARTIAL
 0x1315480	kr-ui	kr_ui_dom	sub_1315480	engine/kr-ui/src/dom.rs	317	STUBBED
 0x1315900	kr-ui	kr_ui_builder	sub_1315900	engine/kr-ui/src/builder.rs	218	STUBBED
 0x1317d80	kr-ui	kr_ui_widgets	sub_1317d80	engine/kr-ui/src/widgets.rs	222	STUBBED
@@ -2485,11 +2485,11 @@ addr	crate	module	fn	source_file	line	status
 0x1325e60	kr-ui	kr_ui_dom	sub_1325e60	engine/kr-ui/src/dom.rs	324	STUBBED
 0x1325f50	kr-ui	kr_ui_builder	sub_1325f50	engine/kr-ui/src/builder.rs	218	STUBBED
 0x1327b10	kr-ui	kr_ui_dom	sub_1327b10	engine/kr-ui/src/dom.rs	324	STUBBED
-0x1327f00	kr-ui	kr_ui_dom	sub_1327f00	engine/kr-ui/src/dom.rs		STUBBED
-0x1327f50	kr-ui	kr_ui_dom	sub_1327f50	engine/kr-ui/src/dom.rs		STUBBED
+0x1327f00	kr-ui	kr_ui_dom	sub_1327f00	engine/kr-ui/src/dom.rs		PORTED_PARTIAL
+0x1327f50	kr-ui	kr_ui_dom	sub_1327f50	engine/kr-ui/src/dom.rs		PORTED_PARTIAL
 0x1327f80	kr-ui	kr_ui_dom	sub_1327f80	engine/kr-ui/src/dom.rs	317	STUBBED
 0x1328ae0	kr-ui	kr_ui_dom	sub_1328ae0	engine/kr-ui/src/dom.rs	87	STUBBED
-0x1328e20	kr-ui	kr_ui_dom	sub_1328e20	engine/kr-ui/src/dom.rs	317	STUBBED
+0x1328e20	kr-ui	kr_ui_dom	sub_1328e20	engine/kr-ui/src/dom.rs	317	PORTED_PARTIAL
 0x1328ea0	kr-ui	kr_ui_dom	sub_1328ea0	engine/kr-ui/src/dom.rs	317	STUBBED
 0x135fc60	kr-ui	kr_ui_canvas	sub_135fc60	engine/kr-ui/src/canvas.rs	898	STUBBED
 0x1360330	kr-ui	kr_ui_canvas	sub_1360330	engine/kr-ui/src/canvas.rs	898	STUBBED
@@ -2502,8 +2502,8 @@ addr	crate	module	fn	source_file	line	status
 0x137a1c0	kr-ui	kr_ui_dom	sub_137a1c0	engine/kr-ui/src/dom.rs	317	STUBBED
 0x137d510	kr-ui	kr_ui_domapi	sub_137d510	engine/kr-ui/src/domapi.rs	1022	STUBBED
 0x1381b70	kr-ui	kr_ui_dom	sub_1381b70	engine/kr-ui/src/dom.rs	317	STUBBED
-0x1382010	kr-ui	kr_ui_dom	sub_1382010	engine/kr-ui/src/dom.rs	317	STUBBED
-0x1382068	kr-ui	kr_ui_dom	sub_1382068	engine/kr-ui/src/dom.rs		STUBBED
+0x1382010	kr-ui	kr_ui_dom	sub_1382010	engine/kr-ui/src/dom.rs	317	PORTED_PARTIAL
+0x1382068	kr-ui	kr_ui_dom	sub_1382068	engine/kr-ui/src/dom.rs		PORTED_PARTIAL
 0x1382070	kr-ui	kr_ui_dom	sub_1382070	engine/kr-ui/src/dom.rs	317	STUBBED
 0x1388ea0	kr-ui	kr_ui_dom	sub_1388ea0	engine/kr-ui/src/dom.rs	317	STUBBED
 0x1389620	kr-ui	kr_ui_dom	sub_1389620	engine/kr-ui/src/dom.rs	317	STUBBED

@@ -22,5 +22,5 @@ Every crate listed below still has functions that are not `PORTED_1TO1`.
 | `kr-script` | 62 | 0 | 62 | 0 | 0 | 62 | 0 | 0 | 0 | 0 |
 | `kr-services` | 399 | 1 | 398 | 0 | 1 | 397 | 0 | 0 | 0 | 0 |
 | `kr-sim` | 95 | 0 | 95 | 0 | 3 | 91 | 0 | 0 | 0 | 1 |
-| `kr-ui` | 940 | 1 | 939 | 0 | 58 | 688 | 0 | 185 | 6 | 2 |
+| `kr-ui` | 940 | 1 | 939 | 0 | 71 | 674 | 0 | 186 | 6 | 2 |
 | `kr-uijs` | 111 | 0 | 111 | 0 | 0 | 102 | 0 | 0 | 7 | 2 |

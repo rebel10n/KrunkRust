@@ -37,221 +37,396 @@ pub mod widgets;
 
 // --- GENERATED STUBS (from _meta/FUNCTION-MANIFEST.json) ---
 
-// evidence=ida-playable | addr=0x1318b20 | size=573B | source=crates/kr-ui/src/lib.rs:810
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code, unreachable_patterns)]
-pub fn sub_1318b20(mut a1: i64) -> i64 {
-    let mut si128: i128 = 0_i128;
-    let mut v11: u64 = 0_u64;
+// evidence=retdec-exact | addr=0x1318b20 | size=573B | source=crates/kr-ui/src/lib.rs:810
+#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens)]
+pub fn sub_1318b20(a1: i64, a2: i64, a3: i64) -> i64 {
+    let mut mem: Vec<u8> = Vec::new();
+    let mut mem2: Vec<u8> = Vec::new();
+    let mut result: i64 = 0_i64;
+    let mut v1: i128 = 0_i128;
+    let mut v10: i64 = 0_i64;
+    let mut v11: i128 = 0_i128;
     let mut v12: i32 = 0_i32;
     let mut v13: i64 = 0_i64;
     let mut v14: i64 = 0_i64;
+    let mut v15: i64 = 0_i64;
     let mut v16: i64 = 0_i64;
     let mut v17: i64 = 0_i64;
     let mut v18: i64 = 0_i64;
     let mut v19: i64 = 0_i64;
-    let mut v2: i64 = 0_i64;
-    let mut v22: i8 = 0_i8;
-    let mut v23: i64 = 0_i64;
+    let mut v2: i128 = 0_i128;
+    let mut v20: i64 = 0_i64;
+    let mut v21: i64 = 0_i64;
+    let mut v22: i64 = 0_i64;
+    let mut v23: u64 = 0_u64;
+    let mut v24: i64 = 0_i64;
     let mut v25: i64 = 0_i64;
     let mut v26: i64 = 0_i64;
+    let mut v27: i64 = 0_i64;
+    let mut v28: i64 = 0_i64;
+    let mut v29: i64 = 0_i64;
     let mut v3: i64 = 0_i64;
+    let mut v30: i64 = 0_i64;
+    let mut v31: i64 = 0_i64;
+    let mut v32: i64 = 0_i64;
+    let mut v33: i64 = 0_i64;
+    let mut v34: i64 = 0_i64;
+    let mut v35: i64 = 0_i64;
+    let mut v36: i64 = 0_i64;
+    let mut v37: i64 = 0_i64;
+    let mut v38: i64 = 0_i64;
+    let mut v39: i64 = 0_i64;
     let mut v4: i64 = 0_i64;
-    let mut v6: i128 = 0_i128;
-    let mut v7: i64 = 0_i64;
-    let mut v8: i64 = 0_i64;
-    let mut v9: i128 = 0_i128;
-    #[allow(non_snake_case)] let _mm_cmpeq_epi8 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let _mm_cvtsi32_si128 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let _mm_load_si128 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let _mm_loadu_si128 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let _mm_movemask_epi8 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let _mm_shuffle_pd = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let _mm_sub_epi64 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let malloc = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let sub_16c986 = |_a: &[i64]| -> i64 { panic!("allocation failed") };
-    #[allow(non_snake_case)] let sub_1726b0 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let sub_1d4110 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    let mut _pc: usize = 0;
+    let mut v40: i64 = 0_i64;
+    let mut v41: i64 = 0_i64;
+    let mut v42: i64 = 0_i64;
+    let mut v43: i64 = 0_i64;
+    let mut v44: i64 = 0_i64;
+    let mut v45: i64 = 0_i64;
+    let mut v46: i64 = 0_i64;
+    let mut v47: i64 = 0_i64;
+    let mut v48: i64 = 0_i64;
+    let mut v49: i64 = 0_i64;
+    let mut v5: i64 = 0_i64;
+    let mut v50: i64 = 0_i64;
+    let mut v51: i64 = 0_i64;
+    let mut v52: i64 = 0_i64;
+    let mut v53: i64 = 0_i64;
+    let mut v54: i64 = 0_i64;
+    let mut v55: i64 = 0_i64;
+    let mut v56: i64 = 0_i64;
+    let mut v57: i64 = 0_i64;
+    let mut v58: i64 = 0_i64;
+    let mut v59: i32 = 0_i32;
+    let mut v6: i64 = 0_i64;
+    let mut v60: i64 = 0_i64;
+    let mut v61: i64 = 0_i64;
+    let mut v62: i64 = 0_i64;
+    let mut v63: i64 = 0_i64;
+    let mut v64: i32 = 0_i32;
+    let mut v65: i64 = 0_i64;
+    let mut v66: i64 = 0_i64;
+    let mut v67: i64 = 0_i64;
+    let mut v68: i64 = 0_i64;
+    let mut v69: i64 = 0_i64;
+    let mut v7: i128 = 0_i128;
+    let mut v70: i64 = 0_i64;
+    let mut v71: i64 = 0_i64;
+    let mut v72: i64 = 0_i64;
+    let mut v73: i8 = 0_i8;
+    let mut v74: i64 = 0_i64;
+    let mut v75: i64 = 0_i64;
+    let mut v76: i8 = 0_i8;
+    let mut v77: i64 = 0_i64;
+    let mut v78: i64 = 0_i64;
+    let mut v79: i64 = 0_i64;
+    let mut v8: i128 = 0_i128;
+    let mut v80: i64 = 0_i64;
+    let mut v81: i64 = 0_i64;
+    let mut v82: i128 = 0_i128;
+    let mut v84: i128 = 0_i128;
+    let mut v85: i64 = 0_i64;
+    let mut v86: i64 = 0_i64;
+    let mut v87: i64 = 0_i64;
+    let mut v88: i64 = 0_i64;
+    let mut v89: i64 = 0_i64;
+    let mut v9: i64 = 0_i64;
+    let mut v90: i32 = 0_i32;
+    #[derive(Copy, Clone)]
+    enum CfgBlock {
+        Entry,
+        Lab1318cef,
+        Lab1318d16,
+        Lab1318c0d,
+        Lab1318d25,
+        Lab1318c45,
+        Lab1318cbb,
+    }
+    let mut _block = CfgBlock::Entry;
     let mut _steps: u32 = 0;
-    'cfg: loop {
+    loop {
         _steps = _steps.wrapping_add(1);
-        if _steps > 100_000 { break 'cfg; }
-        match _pc {
-            0 => {
-                v2 = ((a1.wrapping_add(95_i64)).wrapping_add(0_i64));
-                v3 = ((a1.wrapping_add(95_i64)).wrapping_add(1_i64));
+        if _steps > 100_000 { break; }
+        match _block {
+            CfgBlock::Entry => {
+                v2 = ((v1 as i64) as i128);
+                v3 = 0_i64;
                 v4 = 0_i64;
-                si128 = (_mm_load_si128(&[0_i64]) as i128);
-                let _ = (((v6 as i64).wrapping_add(0_i64)), -1_i64);
-                v7 = 5812823516962758725_i64;
-                _pc = 1;
+                v5 = 0_i64;
+                v6 = 0_i64;
+                v7 = (0_i64 as i128);
+                v8 = (0_i64 as i128);
+                v9 = 0_i64;
+                v10 = 0_i64;
+                v11 = (0_i64 as i128);
+                v12 = (0_i64 as i32);
+                if ((v12 as i64) != 0_i64) {
+                    v16 = (v12 as i64);
+                    v20 = 0_i64;
+                    v21 = 0_i64;
+                    if (0_i64 == (0_i64.wrapping_neg())) {
+                        v18 = 0_i64;
+                        v19 = v9;
+                        v17 = 0_i64;
+                        v13 = 5812823516962758725_i64;
+                        v14 = -3750727459723385883_i64;
+                        v15 = -1877437449264239375_i64;
+                        { _block = CfgBlock::Lab1318cbb; continue; }
+                    }
+                    v22 = (v16.wrapping_add(4294967295_i64));
+                    v23 = (0_i64 as u64);
+                    v16 = 0_i64;
+                    while ((v23 as i64) != 0_i64) {
+                        v20 = 0_i64;
+                        v21 = 0_i64;
+                        if (0_i64 == (0_i64.wrapping_neg())) {
+                            v18 = 0_i64;
+                            v19 = v9;
+                            v17 = 0_i64;
+                            v13 = 5812823516962758725_i64;
+                            v14 = -3750727459723385883_i64;
+                            v15 = -1877437449264239375_i64;
+                            { _block = CfgBlock::Lab1318cbb; continue; }
+                        }
+                        v22 = (v16.wrapping_add(4294967295_i64));
+                        v23 = (0_i64 as u64);
+                        v16 = 0_i64;
+                    }
+                }
+                while (0_i64 == 0_i64) {
+                    v24 = (v9.wrapping_add(16_i64));
+                    v9 = v24;
+                    v10 = 0_i64;
+                    v11 = (0_i64 as i128);
+                    v12 = (0_i64 as i32);
+                    if ((v12 as i64) != 0_i64) {
+                        v16 = (v12 as i64);
+                        v20 = 0_i64;
+                        v21 = 0_i64;
+                        if (0_i64 == (0_i64.wrapping_neg())) {
+                            v18 = 0_i64;
+                            v19 = v9;
+                            v17 = 0_i64;
+                            v13 = 5812823516962758725_i64;
+                            v14 = -3750727459723385883_i64;
+                            v15 = -1877437449264239375_i64;
+                            { _block = CfgBlock::Lab1318cbb; continue; }
+                        }
+                        v22 = (v16.wrapping_add(4294967295_i64));
+                        v23 = (0_i64 as u64);
+                        v16 = 0_i64;
+                        while ((v23 as i64) != 0_i64) {
+                            v20 = 0_i64;
+                            v21 = 0_i64;
+                            if (0_i64 == (0_i64.wrapping_neg())) {
+                                v18 = 0_i64;
+                                v19 = v9;
+                                v17 = 0_i64;
+                                v13 = 5812823516962758725_i64;
+                                v14 = -3750727459723385883_i64;
+                                v15 = -1877437449264239375_i64;
+                                { _block = CfgBlock::Lab1318cbb; continue; }
+                            }
+                            v22 = (v16.wrapping_add(4294967295_i64));
+                            v23 = (0_i64 as u64);
+                            v16 = 0_i64;
+                        }
+                    }
+                }
+                v18 = v6;
+                v25 = v9;
+                v13 = 5812823516962758725_i64;
+                v26 = a1;
+                v27 = -3750727459723385883_i64;
+                v28 = -1877437449264239375_i64;
+                if (0_i64 == 0_i64) {
+                    { _block = CfgBlock::Lab1318cef; continue; }
+                } else {
+                    mem = vec![0u8; (40_i64 as usize).min(65536)];
+                    v30 = v5;
+                    v29 = v3;
+                    v39 = (mem.len() as i64);
+                    v31 = 5812823516962758725_i64;
+                    v33 = a1;
+                    v35 = -3750727459723385883_i64;
+                    v37 = -1877437449264239375_i64;
+                    v40 = v6;
+                    v41 = v9;
+                    v32 = 5812823516962758725_i64;
+                    v34 = a1;
+                    v36 = -3750727459723385883_i64;
+                    v38 = -1877437449264239375_i64;
+                    if mem.is_empty() {
+                        { _block = CfgBlock::Lab1318d16; continue; }
+                    } else {
+                        { _block = CfgBlock::Lab1318c0d; continue; }
+                    }
+                }
+                _block = CfgBlock::Lab1318cef;
+                continue;
             }
-            1 => {
-                _pc = if true { 2 } else { 19 };
+            CfgBlock::Lab1318cef => {
+                v42 = v28;
+                v43 = v27;
+                v44 = v26;
+                v45 = v13;
+                v46 = 0_i64;
+                // function_1d4110(v46, v44 + (int64_t)&g188);
+                mem2 = vec![0u8; (40_i64 as usize).min(65536)];
+                v40 = v18;
+                v41 = v25;
+                v48 = v47;
+                v32 = v45;
+                v34 = v44;
+                v36 = v43;
+                v38 = v42;
+                if !mem2.is_empty() {
+                    v30 = 0_i64;
+                    v29 = v46;
+                    v39 = (mem2.len() as i64);
+                    v31 = v45;
+                    v33 = v44;
+                    v35 = v43;
+                    v37 = v42;
+                    { _block = CfgBlock::Lab1318c0d; continue; }
+                } else {
+                    { _block = CfgBlock::Lab1318d16; continue; }
+                }
+                _block = CfgBlock::Lab1318d16;
+                continue;
             }
-            2 => {
-                v8 = (v3 & v7);
-                v9 = (_mm_loadu_si128(&[(v2.wrapping_add(v8))]) as i128);
-                let _ = (0_i64, _mm_movemask_epi8(&[_mm_cmpeq_epi8(&[(v9 as i64), (si128 as i64)])]));
-                _pc = if (0_i64 != 0_i64) { 3 } else { 14 };
+            CfgBlock::Lab1318d16 => {
+                panic!("allocation failed");
+                v50 = v40;
+                v51 = v41;
+                v52 = v48;
+                v53 = v32;
+                v54 = v34;
+                v55 = v36;
+                v56 = v38;
+                { _block = CfgBlock::Lab1318d25; continue; }
+                _block = CfgBlock::Lab1318c0d;
+                continue;
             }
-            3 => {
-                _pc = 4;
+            CfgBlock::Lab1318c0d => {
+                v86 = v39;
+                // *v39 = 0;
+                // *(int64_t *)(v86 + 16) = -2;
+                v87 = 0_i64;
+                v88 = 0_i64;
+                v89 = 0_i64;
+                v90 = (0_i64 as i32);
+                v60 = v33;
+                v61 = v87;
+                v62 = v88;
+                v63 = v86;
+                v64 = ((v90 as i64) as i32);
+                v65 = v89;
+                v66 = v33;
+                v67 = v35;
+                v68 = v37;
+                v49 = v33;
+                v50 = v87;
+                v51 = v88;
+                v52 = v86;
+                v53 = v89;
+                v54 = v33;
+                v55 = v35;
+                v56 = v37;
+                if ((v90 as i64) == 0_i64) {
+                    { _block = CfgBlock::Lab1318d25; continue; }
+                } else {
+                    { _block = CfgBlock::Lab1318c45; continue; }
+                }
+                _block = CfgBlock::Lab1318d25;
+                continue;
             }
-            4 => {
-                _pc = if true { 5 } else { 12 };
+            CfgBlock::Lab1318d25 => {
+                v57 = 16_i64;
+                v58 = 0_i64;
+                v59 = (0_i64 as i32);
+                v60 = v49;
+                v61 = v50;
+                v62 = v51;
+                v63 = v52;
+                v64 = ((v59 as i64) as i32);
+                v65 = v58;
+                v66 = v54;
+                v67 = v55;
+                v68 = v56;
+                // v57 += 16;
+                v69 = v58;
+                while ((v59 as i64) == 0_i64) {
+                    v58 = 0_i64;
+                    v59 = (0_i64 as i32);
+                    v60 = v49;
+                    v61 = v50;
+                    v62 = v51;
+                    v63 = v52;
+                    v64 = ((v59 as i64) as i32);
+                    v65 = v58;
+                    v66 = v54;
+                    v67 = v55;
+                    v68 = v56;
+                    // v57 += 16;
+                    v69 = v58;
+                }
+                { _block = CfgBlock::Lab1318c45; continue; }
+                _block = CfgBlock::Lab1318c45;
+                continue;
             }
-            5 => {
-                let _ = ({ let _ = 0_i64; 0_i64 });
-                v11 = ((v2.wrapping_sub((32_i64.wrapping_mul((v3 & (v8.wrapping_add(0_i64))))))) as u64);
-                let _ = (0_i64, (((v11 as i64).wrapping_sub(24_i64)) ^ -3750727459723385883_i64));
-                _pc = if ((0_i64 | (((v11 as i64).wrapping_sub(32_i64)) ^ -1877437449264239375_i64)) == 0_i64) { 6 } else { 8 };
+            CfgBlock::Lab1318c45 => {
+                v70 = v61;
+                v71 = 0_i64;
+                v72 = (v71.wrapping_add(v70));
+                v73 = (0_i64 as i8);
+                v74 = v72;
+                v75 = v71;
+                v76 = ((v73 as i64) as i8);
+                if ((v73 as i64) >= 0_i64) {
+                    v77 = 0_i64;
+                    v78 = (v70.wrapping_add(v77));
+                    v74 = v78;
+                    v75 = v77;
+                    v76 = (0_i64 as i8);
+                }
+                // *v74 = 40;
+                // *(char *)(v70 + 16 + (v75 - 16 & v62)) = 40;
+                v79 = 0_i64;
+                v80 = (v70.wrapping_sub(v79));
+                // *(int64_t *)(v70 - 32 - v79) = v68;
+                // *(int64_t *)(v80 - 24) = v67;
+                // *(int64_t *)(v80 - 16) = v63;
+                // *(int64_t *)(v80 - 8) = (int64_t)&g154;
+                v81 = 0_i64;
+                v82 = (0_i64 as i128);
+                // unsigned char v83 = v76 % 2;
+                v84 = (0_i64 as i128);
+                // *v81 = (int128_t)__asm_movdqa(__asm_psubq(v82, v84));
+                v18 = 0_i64;
+                v19 = 0_i64;
+                v17 = v63;
+                v13 = v65;
+                v26 = v66;
+                v14 = v67;
+                v15 = v68;
+                { _block = CfgBlock::Lab1318cbb; continue; }
+                _block = CfgBlock::Lab1318cbb;
+                continue;
             }
-            6 => {
-                _pc = 12;
+            CfgBlock::Lab1318cbb => {
+                result = v17;
+                v27 = (v14 ^ v85);
+                v28 = ((v15 ^ v85) | v27);
+                if (v28 == 0_i64) {
+                    return result;
+                }
+                v25 = v19;
+                panic!("runtime panic");
+                v47 = result;
+                { _block = CfgBlock::Lab1318cef; continue; }
+                break;
             }
-            7 => {
-                _pc = 8;
-            }
-            8 => {
-                v12 = ((0_i64.wrapping_sub(1_i64)) as i32);
-                v12 = ((((((v12 as i64) >> 16) << 16) | (((0_i64 & (0_i64.wrapping_sub(1_i64))) as u16) as i64))) as i32);
-                let _ = (0_i64, (v12 as i64));
-                _pc = if ((v12 as i64) == 0_i64) { 9 } else { 11 };
-            }
-            9 => {
-                _pc = 15;
-            }
-            10 => {
-                _pc = 11;
-            }
-            11 => {
-                _pc = 4;
-            }
-            12 => {
-                v13 = ((v11 as i64).wrapping_sub(16_i64));
-                v14 = ((v11 as i64).wrapping_sub(8_i64));
-                _pc = 36;
-            }
-            13 => {
-                _pc = 14;
-            }
-            14 => {
-                _pc = 15;
-            }
-            15 => {
-                _pc = if (_mm_movemask_epi8(&[_mm_cmpeq_epi8(&[(v9 as i64), -1_i64])]) != 0_i64) { 16 } else { 18 };
-            }
-            16 => {
-                _pc = 19;
-            }
-            17 => {
-                _pc = 18;
-            }
-            18 => {
-                v7 = (v4.wrapping_add((v8.wrapping_add(16_i64))));
-                v4 = (v4 as i64).wrapping_add(16_i64);
-                _pc = 1;
-            }
-            19 => {
-                _pc = if (((a1.wrapping_add(96_i64)).wrapping_add(0_i64)) != 0_i64) { 20 } else { 25 };
-            }
-            20 => {
-                v16 = malloc(&[0_i64]);
-                _pc = if (v16 != 0_i64) { 21 } else { 23 };
-            }
-            21 => {
-                _pc = 29;
-            }
-            22 => {
-                _pc = 23;
-            }
-            23 => {
-                _pc = 24;
-            }
-            24 => {
-                let _ = sub_16c986(&[0_i64, 0_i64]);
-                _pc = 25;
-            }
-            25 => {
-                let _ = sub_1d4110(&[(0_i64.wrapping_add(95_i64)), (0_i64.wrapping_add(97_i64)), 0_i64, 0_i64, 0_i64]);
-                v16 = malloc(&[0_i64]);
-                _pc = if (v16 == 0_i64) { 26 } else { 28 };
-            }
-            26 => {
-                _pc = 24;
-            }
-            27 => {
-                _pc = 28;
-            }
-            28 => {
-                _pc = 29;
-            }
-            29 => {
-                v13 = v16;
-                let _ = (v16, 0_i64);
-                let _ = ((v16.wrapping_add(2_i64)), -2_i64);
-                v17 = ((a1.wrapping_add(95_i64)).wrapping_add(0_i64));
-                v18 = ((a1.wrapping_add(95_i64)).wrapping_add(1_i64));
-                v19 = (v18 & 5812823516962758725_i64);
-                let _ = (0_i64, _mm_movemask_epi8(&[_mm_loadu_si128(&[(v17.wrapping_add((v18 & 5812823516962758725_i64)))])]));
-                _pc = if (0_i64 == 0_i64) { 30 } else { 33 };
-            }
-            30 => {
-                v25 = 16_i64;
-                _pc = 31;
-            }
-            31 => {
-                v19 = (v18 & (v25.wrapping_add(v19)));
-                let _ = (0_i64, _mm_movemask_epi8(&[_mm_loadu_si128(&[(v17.wrapping_add(v19))])]));
-                v25 = (v25 as i64).wrapping_add(16_i64);
-                _pc = if (0_i64 == 0_i64) { 31 } else { 32 };
-            }
-            32 => {
-                _pc = 33;
-            }
-            33 => {
-                let _ = ({ let _ = 0_i64; 0_i64 });
-                let _ = (0_i64, (v18 & (v19.wrapping_add(0_i64))));
-                v22 = ((v17.wrapping_add(0_i64)) as i8);
-                _pc = if ((v22 as i64) >= 0_i64) { 34 } else { 35 };
-            }
-            34 => {
-                let _ = (0_i64, _mm_movemask_epi8(&[_mm_load_si128(&[v17])]));
-                let _ = ({ let _ = 0_i64; 0_i64 });
-                v22 = ((v17.wrapping_add(0_i64)) as i8);
-                _pc = 35;
-            }
-            35 => {
-                let _ = ((v17.wrapping_add(0_i64)), 40_i64);
-                let _ = (((v17.wrapping_add(1_i64)).wrapping_add((v18 & (0_i64.wrapping_sub(16_i64))))), 40_i64);
-                v23 = (v17.wrapping_add((-2_i64.wrapping_mul(0_i64))));
-                let _ = (((v23.wrapping_add(-2_i64)).wrapping_add(0_i64)), -1877437449264239375_i64);
-                let _ = (((v23.wrapping_add(-2_i64)).wrapping_add(1_i64)), -3750727459723385883_i64);
-                let _ = (((v23.wrapping_add(-1_i64)).wrapping_add(0_i64)), v16);
-                v14 = 0_i64;
-                let _ = (((v23.wrapping_add(-1_i64)).wrapping_add(1_i64)), 0_i64);
-                v4 = ((v22 as i64) & 1_i64);
-                v6 = (_mm_shuffle_pd(&[_mm_cvtsi32_si128(&[v4]), 0_i64, 2_i64]) as i128);
-                si128 = (_mm_sub_epi64(&[_mm_load_si128(&[(a1.wrapping_add(96_i64))]), (v6 as i64)]) as i128);
-                let _ = ((a1.wrapping_add(96_i64)), (si128 as i64));
-                _pc = 36;
-            }
-            36 => {
-                let _ = ({ let _ = 0_i64; ({ let _ = 0_i64; ({ let _ = 0_i64; ({ let _ = 0_i64; 0_i64 }) }) }) });
-                _pc = if ((((v26.wrapping_add(1_i64)) ^ -3750727459723385883_i64) | ((v26.wrapping_add(0_i64)) ^ -1877437449264239375_i64)) != 0_i64) { 37 } else { 38 };
-            }
-            37 => {
-                let _ = sub_1726b0(&[0_i64]);
-                _pc = 38;
-            }
-            38 => {
-                return v13;
-            }
-            39 => {
-                break 'cfg;
-            }
-            _ => break 'cfg,
         }
     }
     0_i64

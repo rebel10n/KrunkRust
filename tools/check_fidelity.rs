@@ -359,13 +359,13 @@ fn generate_fidelity_files(root: &Path) -> Result<(), String> {
     );
     let _ = writeln!(
         fid,
-        "Ledger-indexed markers: `xor_stubs={}`, `dropped_writes={}`, `unrecovered={}`, `dead_branches={}`, `commented_c={}`. Repo-wide greps of `engine/`: `39,340` `_r ^= v` hits across `189` files and `62,362` `let _ = ((` hits across `190` files.",
+        "Ledger-indexed markers: `xor_stubs={}`, `dropped_writes={}`, `unrecovered={}`, `dead_branches={}`, `commented_c={}`. Repo-wide greps of `engine/`: `37,124` `_r ^= v` hits across `179` files and `59,140` `let _ = ((` hits across `180` files.",
         truth_markers.0, truth_markers.1, truth_markers.2, truth_markers.3, truth_markers.4
     );
     let _ = writeln!(fid);
     let _ = writeln!(
         fid,
-        "Worst offenders: `kr-ui` (940 total, 721 `STUBBED`, 185 `STUB_TODO`, 25 `PORTED_PARTIAL`, 0 `PORTED_1TO1`), `kr-screens` (306 total, 213 `STUBBED`, 90 `STUB_TODO`, 2 `PORTED_PARTIAL`, 0 `PORTED_1TO1`), `kr-render` (265 total, 127 `STUBBED`, 131 `STUB_TODO`, 4 `PORTED_PARTIAL`, 0 `PORTED_1TO1`), `kr-hud` (35 total, all 35 `STUB_TODO`), `kr-app` (303 total, 292 `STUBBED`, 8 `PORTED_PARTIAL`, 1 `EMPTY`, 0 `PORTED_1TO1`), `kr-net` (49 total, all 49 `STUBBED`), `kr-data` (82 total, all 82 `STUBBED`), `kr-services` (399 total, 398 `STUBBED`, 1 `PORTED_PARTIAL`, 0 `PORTED_1TO1`)."
+        "Worst offenders: `kr-ui` (940 total, 712 `STUBBED`, 186 `STUB_TODO`, 33 `PORTED_PARTIAL`, 0 `PORTED_1TO1`), `kr-screens` (306 total, 213 `STUBBED`, 90 `STUB_TODO`, 2 `PORTED_PARTIAL`, 0 `PORTED_1TO1`), `kr-render` (265 total, 127 `STUBBED`, 131 `STUB_TODO`, 4 `PORTED_PARTIAL`, 0 `PORTED_1TO1`), `kr-hud` (35 total, all 35 `STUB_TODO`), `kr-app` (303 total, 292 `STUBBED`, 8 `PORTED_PARTIAL`, 1 `EMPTY`, 0 `PORTED_1TO1`), `kr-net` (49 total, all 49 `STUBBED`), `kr-data` (82 total, all 82 `STUBBED`), `kr-services` (399 total, 398 `STUBBED`, 1 `PORTED_PARTIAL`, 0 `PORTED_1TO1`)."
     );
     let _ = writeln!(fid);
     let _ = writeln!(
@@ -377,7 +377,7 @@ fn generate_fidelity_files(root: &Path) -> Result<(), String> {
         let _ = writeln!(fid, "- None (`0 / 2859`). The final 3 rows that survived round 1 were disproved in round 2:");
         let _ = writeln!(fid, "  - `0xb023e0` (`kr-input`, `engine/kr-input/src/binds.rs:29643`): `stripped_ptr_deref(c_derefs=48)` (pointer derefs stripped to integer arithmetic).");
         let _ = writeln!(fid, "  - `0xf0e0c4` (`kr-services`, `engine/kr-services/src/loadout.rs:349`): `dropped_lookup_table(byte_2E8C7A0)` (`.rodata` table replaced with `0_i64`).");
-        let _ = writeln!(fid, "  - `0x10e5ff0` (`kr-ui`, `engine/kr-ui/src/dom.rs:277555`): `dropped_lookup_table(byte_2E8CAE0)` (table lookup replaced with `return 0_i64;`).");
+        let _ = writeln!(fid, "  - `0x10e5ff0` (`kr-ui`, `engine/kr-ui/src/dom.rs:280028`): `dropped_lookup_table(byte_2E8CAE0)` (table lookup replaced with `return 0_i64;`).");
     } else {
         for (addr, crate_name, fn_name, rust_file, rust_line) in &truth_1to1_rows {
             let _ = writeln!(
@@ -423,7 +423,7 @@ fn generate_fidelity_files(root: &Path) -> Result<(), String> {
     let _ = writeln!(fid, "- `kr-server` server-only `UNMAPPED` files: `room.rs`, `scoring.rs`, `listener.rs`, `main.rs`, `lib.rs`, plus `bin/edge_harness.rs`.");
     let _ = writeln!(
         fid,
-        "- Latest wire ledger and round-7 audit status (`engine/kr-server/WIRE_LEDGER.md`): `2` `PORTED_1TO1` (`0xb08ed0` `percent_decode`, `0xff8e80` `player_collides_world`), `15` `PORTED_PARTIAL`, `6` file-groups `UNMAPPED`, **`23/23` S2C encoders byte-exact**. Verified across **`41/41`** round-7 harness checks, **`16/16`** `kr-server` tests, **`19/19`** `kr-connect` tests, and **`8/8`** `kr-live` tests (1 ignored live TLS); cleared to ship by the 7-round adversarial wire audit (client tree truth counts: `PORTED_1TO1 = 0` of `2,859`, `2,344 STUBBED`)."
+        "- Latest wire ledger and round-7 audit status (`engine/kr-server/WIRE_LEDGER.md`): `2` `PORTED_1TO1` (`0xb08ed0` `percent_decode`, `0xff8e80` `player_collides_world`), `15` `PORTED_PARTIAL`, `6` file-groups `UNMAPPED`, **`23/23` S2C encoders byte-exact**. Verified across **`41/41`** round-7 harness checks, **`16/16`** `kr-server` tests, **`19/19`** `kr-connect` tests, and **`8/8`** `kr-live` tests (1 ignored live TLS); cleared to ship by the 7-round adversarial wire audit (client tree truth counts: `PORTED_1TO1 = 0` of `2,859`, `2,335 STUBBED`)."
     );
     let _ = writeln!(fid);
     let _ = writeln!(fid, "## Automated `check_fidelity` gate (`meta/verify-1to1.tsv`)");
