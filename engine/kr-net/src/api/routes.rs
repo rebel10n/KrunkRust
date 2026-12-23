@@ -1549,40 +1549,55 @@ pub fn sub_ed8f11(mut a1: i64) -> i8 {
     0_i8
 }
 
+#[cold]
+#[inline(never)]
+fn panic_routes_resumed_1728f0(_loc: usize) -> ! {
+    panic!("async fn resumed after completion (crates/kr-net/src/api/routes.rs)");
+}
+
+// External callee sub_EC4197 (inner future drop) is not in bodies.tar.gz.
+unsafe fn drop_inner_ec4197(_ptr: *mut i64) {}
+
+// External callee sub_EBEAD3 (inner future drop) is not in bodies.tar.gz.
+unsafe fn drop_inner_ebead3(_ptr: *mut i64) {}
+
+const ROUTE_HOSTED_TOURNA_PATH: &[u8] = b"/v1/hosted-tournaments/mine/recommended";
+const ROUTE_HOSTED_TOURNA_ERR: &[u8] = b"Could not get any recommended hosted tournaments for";
+
 // evidence=ida-playable | addr=0xecaed5 | size=166B | source=crates/kr-net/src/api/routes.rs:152
 // attributed_module=kr_net::api::routes | attr_crate=kr-net | attr_source=crates/kr-net/src/api/routes.rs:152 | confidence=high
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
+#[allow(unused_variables, unused_assignments, unused_mut, unused_parens, dead_code)]
 pub fn sub_ecaed5(mut a1: i64, mut a2: i64) -> i8 {
-    let mut result: i8 = 0_i8;
-    let mut v4: i64 = 0_i64;
-    #[allow(non_snake_case)] let sub_1728f0 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let sub_ec4197 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let sub_ecaf7b = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    if ((a2.wrapping_add(2168_i64)) != 0_i64) {
-        if ((a2.wrapping_add(2168_i64)) != 3_i64) {
-            let _ = sub_1728f0(&[0_i64]);
+    use self::drop_inner_ec4197 as sub_ec4197;
+    use self::panic_routes_resumed_1728f0 as sub_1728f0;
+    unsafe {
+        let state = a2 as *mut u8;
+        let q = a2 as *mut i64;
+        if *state.add(2168) != 0 {
+            if *state.add(2168) != 3 {
+                sub_1728f0(0);
+            }
+        } else {
+            let v4 = q.read_unaligned();
+            q.add(1).write_unaligned(-1);
+            (a2 as *mut u128).add(2).write_unaligned(0);
+            q.add(6).write_unaligned(0x0101_0101_0101_0101_i64);
+            q.add(7).write_unaligned(v4);
+            q.add(8).write_unaligned(ROUTE_HOSTED_TOURNA_PATH.as_ptr() as i64);
+            q.add(9).write_unaligned(39);
+            q.add(10).write_unaligned(ROUTE_HOSTED_TOURNA_ERR.as_ptr() as i64);
+            q.add(11).write_unaligned(52);
+            *state.add(2160) = 0;
         }
-    } else {
-        v4 = a2;
-        let _ = ((a2.wrapping_add(1_i64)), -1_i64);
-        let _ = ((a2.wrapping_add(2_i64)), 0_i64);
-        let _ = ((a2.wrapping_add(6_i64)), 72340172838076673_i64);
-        let _ = ((a2.wrapping_add(7_i64)), v4);
-        let _ = ((a2.wrapping_add(8_i64)), 0_i64);
-        let _ = ((a2.wrapping_add(9_i64)), 39_i64);
-        let _ = ((a2.wrapping_add(10_i64)), 0_i64);
-        let _ = ((a2.wrapping_add(11_i64)), 52_i64);
-        let _ = ((a2.wrapping_add(2160_i64)), 0_i64);
+        crate::http::sub_ecaf7b(a1, q.add(1) as i64, 0);
+        let mut result: i8 = 3;
+        if (a1 as *const i32).read_unaligned() != 2 {
+            sub_ec4197(q.add(1));
+            result = 1;
+        }
+        *state.add(2168) = result as u8;
+        result
     }
-    let _ = sub_ecaf7b(&[a1, (a2.wrapping_add(1_i64))]);
-    result = (3_i64 as i8);
-    if (a1 != 2_i64) {
-        let _ = sub_ec4197(&[(a2.wrapping_add(1_i64))]);
-        result = (1_i64 as i8);
-    }
-    let _ = ((a2.wrapping_add(2168_i64)), (result as i64));
-    return ((result as i64) as i8);
-    0_i8
 }
 
 // evidence=ida-playable | addr=0xcdf400 | size=421B | source=crates/kr-net/src/api/routes.rs:244
@@ -1664,142 +1679,273 @@ pub fn sub_cdf400(mut a1: i64, mut a2: i64, mut a3: i64) -> i8 {
     0_i8
 }
 
+const ROUTE_REFERRALS_PATH: &[u8] = b"/v1/referrals";
+
 // evidence=ida-playable | addr=0xecba31 | size=147B | source=crates/kr-net/src/api/routes.rs:275
 // attributed_module=kr_net::api::routes | attr_crate=kr-net | attr_source=crates/kr-net/src/api/routes.rs:275 | confidence=high
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
+#[allow(unused_variables, unused_assignments, unused_mut, unused_parens, dead_code)]
 pub fn sub_ecba31(mut a1: i64, mut a2: i64) -> i8 {
-    let mut result: i8 = 0_i8;
-    let mut v4: i64 = 0_i64;
-    #[allow(non_snake_case)] let sub_1728f0 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let sub_ebead3 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let sub_ecbac4 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    if ((a2.wrapping_add(2136_i64)) != 0_i64) {
-        if ((a2.wrapping_add(2136_i64)) != 3_i64) {
-            let _ = sub_1728f0(&[0_i64]);
+    use self::drop_inner_ebead3 as sub_ebead3;
+    use self::panic_routes_resumed_1728f0 as sub_1728f0;
+    unsafe {
+        let state = a2 as *mut u8;
+        let q = a2 as *mut i64;
+        if *state.add(2136) != 0 {
+            if *state.add(2136) != 3 {
+                sub_1728f0(0);
+            }
+        } else {
+            let v4 = q.read_unaligned();
+            q.add(1).write_unaligned(-1);
+            (a2 as *mut u128).add(2).write_unaligned(0);
+            q.add(6).write_unaligned(0x0202_0202_0202_0202_i64);
+            q.add(7).write_unaligned(v4);
+            q.add(8).write_unaligned(ROUTE_REFERRALS_PATH.as_ptr() as i64);
+            q.add(9).write_unaligned(13);
+            *state.add(2128) = 0;
         }
-    } else {
-        v4 = a2;
-        let _ = ((a2.wrapping_add(1_i64)), -1_i64);
-        let _ = ((a2.wrapping_add(2_i64)), 0_i64);
-        let _ = ((a2.wrapping_add(6_i64)), 144680345676153346_i64);
-        let _ = ((a2.wrapping_add(7_i64)), v4);
-        let _ = ((a2.wrapping_add(8_i64)), 0_i64);
-        let _ = ((a2.wrapping_add(9_i64)), 13_i64);
-        let _ = ((a2.wrapping_add(2128_i64)), 0_i64);
+        crate::http::sub_ecbac4(a1, q.add(1) as i64, 0);
+        let mut result: i8 = 3;
+        if (a1 as *const i32).read_unaligned() != 2 {
+            sub_ebead3(q.add(1));
+            result = 1;
+        }
+        *state.add(2136) = result as u8;
+        result
     }
-    let _ = sub_ecbac4(&[a1, (a2.wrapping_add(1_i64))]);
-    result = (3_i64 as i8);
-    if (a1 != 2_i64) {
-        let _ = sub_ebead3(&[(a2.wrapping_add(1_i64))]);
-        result = (1_i64 as i8);
-    }
-    let _ = ((a2.wrapping_add(2136_i64)), (result as i64));
-    return ((result as i64) as i8);
-    0_i8
 }
+
+#[cfg(test)]
+mod lifted_net_routes_tests {
+    use super::{sub_ecaed5, sub_ecba31};
+
+    #[test]
+    fn test_ecaed5_init_and_complete_state() {
+        let mut state = vec![0u8; 2176];
+        state[0..8].copy_from_slice(&0x123456789abcdef0u64.to_le_bytes());
+        state[2160] = 5;
+        state[2168] = 0;
+
+        let mut out: i32 = 2;
+        let rc = sub_ecaed5((&mut out as *mut i32) as i64, state.as_mut_ptr() as i64);
+        assert_eq!(rc, 3);
+        assert_eq!(state[2168], 3);
+        assert_eq!(i64::from_le_bytes(state[8..16].try_into().unwrap()), -1);
+        assert_eq!(i64::from_le_bytes(state[48..56].try_into().unwrap()), 0x0101_0101_0101_0101_i64);
+        assert_eq!(i64::from_le_bytes(state[56..64].try_into().unwrap()), 0x123456789abcdef0u64 as i64);
+        assert_eq!(i64::from_le_bytes(state[72..80].try_into().unwrap()), 39);
+        assert_eq!(i64::from_le_bytes(state[88..96].try_into().unwrap()), 52);
+        assert_eq!(state[2160], 0);
+
+        out = 0;
+        let rc2 = sub_ecaed5((&mut out as *mut i32) as i64, state.as_mut_ptr() as i64);
+        assert_eq!(rc2, 1);
+        assert_eq!(state[2168], 1);
+    }
+
+    #[test]
+    fn test_ecba31_init_and_complete_state() {
+        let mut state = vec![0u8; 2144];
+        state[0..8].copy_from_slice(&0x0f0e0d0c0b0a0908u64.to_le_bytes());
+        state[2128] = 9;
+        state[2136] = 0;
+
+        let mut out: i32 = 2;
+        let rc = sub_ecba31((&mut out as *mut i32) as i64, state.as_mut_ptr() as i64);
+        assert_eq!(rc, 3);
+        assert_eq!(state[2136], 3);
+        assert_eq!(i64::from_le_bytes(state[8..16].try_into().unwrap()), -1);
+        assert_eq!(i64::from_le_bytes(state[48..56].try_into().unwrap()), 0x0202_0202_0202_0202_i64);
+        assert_eq!(i64::from_le_bytes(state[56..64].try_into().unwrap()), 0x0f0e0d0c0b0a0908u64 as i64);
+        assert_eq!(i64::from_le_bytes(state[72..80].try_into().unwrap()), 13);
+        assert_eq!(state[2128], 0);
+
+        out = 0;
+        let rc2 = sub_ecba31((&mut out as *mut i32) as i64, state.as_mut_ptr() as i64);
+        assert_eq!(rc2, 1);
+        assert_eq!(state[2136], 1);
+    }
+
+    #[test]
+    fn test_ecba31_panics_when_resumed_after_done() {
+        let mut state = vec![0u8; 2144];
+        state[2136] = 1;
+        let mut out: i32 = 0;
+        let res = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            sub_ecba31((&mut out as *mut i32) as i64, state.as_mut_ptr() as i64);
+        }));
+        assert!(res.is_err());
+    }
+}
+
+// External callee sub_ED0474 (shop purchase request serializer) is not in bodies.tar.gz.
+unsafe fn serialize_shop_purchase_ed0474(out: *mut u128, _req: *const i64) {
+    out.write_unaligned(0);
+}
+
+// External callee sub_CDCC9F (inner future drop) is not in bodies.tar.gz.
+unsafe fn drop_inner_cdcc9f(_ptr: *mut i64) {}
+
+const ROUTE_SHOP_PURCHASE_PATH: &[u8] = b"/v1/shop/purchase";
 
 // evidence=ida-playable | addr=0xce6d05 | size=272B | source=crates/kr-net/src/api/routes.rs:312
 // attributed_module=kr_net::api::routes | attr_crate=kr-net | attr_source=crates/kr-net/src/api/routes.rs:312 | confidence=high
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
+#[allow(unused_variables, unused_assignments, unused_mut, unused_parens, dead_code)]
 pub fn sub_ce6d05(mut a1: i64, mut a2: i64, mut a3: i64) -> i8 {
-    let mut result: i8 = 0_i8;
-    let mut v11: i128 = 0_i128;
-    let mut v12: i64 = 0_i64;
-    let mut v13: i64 = 0_i64;
-    let mut v6: i64 = 0_i64;
-    let mut v7: i128 = 0_i128;
-    let mut v8: i64 = 0_i64;
-    let mut v9: i64 = 0_i64;
-    #[allow(non_snake_case)] let sub_1728f0 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let sub_cdcc9f = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let sub_ce6e4d = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let sub_ed0474 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    if ((a2.wrapping_add(2232_i64)) != 0_i64) {
-        if ((a2.wrapping_add(2232_i64)) != 3_i64) {
-            let _ = sub_1728f0(&[0_i64]);
+    use self::drop_inner_cdcc9f as sub_cdcc9f;
+    use self::panic_routes_resumed_1728f0 as sub_1728f0;
+    use self::serialize_shop_purchase_ed0474 as sub_ed0474;
+    unsafe {
+        let state = a2 as *mut u8;
+        let q = a2 as *mut i64;
+        if *state.add(2232) != 0 {
+            if *state.add(2232) != 3 {
+                sub_1728f0(0);
+            }
+        } else {
+            let v6 = q.add(2).read_unaligned();
+            let v7 = (q.add(5) as *const u128).read_unaligned();
+            let v8 = q.read_unaligned();
+            let v9 = q.add(1).read_unaligned();
+            let head = (q.add(3) as *const u128).read_unaligned();
+            (q.add(9) as *mut u128).write_unaligned(head);
+            (q.add(11) as *mut u128).write_unaligned(v7);
+            q.add(7).write_unaligned(v8);
+            q.add(8).write_unaligned(v9);
+            let mut v11: u128 = 0;
+            sub_ed0474(&mut v11, q.add(7));
+            let v13: i64 = 0x0202_0202_0202_0202_i64;
+            let mut v12 = [0i64; 3];
+            (v12.as_mut_ptr().add(1) as *mut u128).write_unaligned(0);
+            (q.add(13) as *mut u128).write_unaligned(v11);
+            q.add(17).write_unaligned(v12[2]);
+            q.add(18).write_unaligned(v13);
+            let v12_head = (v12.as_ptr() as *const u128).read_unaligned();
+            (q.add(15) as *mut u128).write_unaligned(v12_head);
+            q.add(19).write_unaligned(v6);
+            q.add(20).write_unaligned(ROUTE_SHOP_PURCHASE_PATH.as_ptr() as i64);
+            q.add(21).write_unaligned(17);
+            *state.add(2224) = 0;
         }
-    } else {
-        v6 = (a2.wrapping_add(2_i64));
-        v7 = ((a2.wrapping_add(5_i64)) as i128);
-        v8 = a2;
-        v9 = (a2.wrapping_add(1_i64));
-        let _ = ((a2.wrapping_add(9_i64)), (a2.wrapping_add(3_i64)));
-        let _ = ((a2.wrapping_add(11_i64)), (v7 as i64));
-        let _ = ((a2.wrapping_add(7_i64)), v8);
-        let _ = ((a2.wrapping_add(8_i64)), v9);
-        let _ = sub_ed0474(&[(v11 as i64), (a2.wrapping_add(7_i64))]);
-        v13 = 144680345676153346_i64;
-        let _ = ((v12.wrapping_add(1_i64)), 0_i64);
-        let _ = ((a2.wrapping_add(13_i64)), (v11 as i64));
-        let _ = ((a2.wrapping_add(17_i64)), (v12.wrapping_add(2_i64)));
-        let _ = ((a2.wrapping_add(18_i64)), v13);
-        let _ = ((a2.wrapping_add(15_i64)), v12);
-        let _ = ((a2.wrapping_add(19_i64)), v6);
-        let _ = ((a2.wrapping_add(20_i64)), 0_i64);
-        let _ = ((a2.wrapping_add(21_i64)), 17_i64);
-        let _ = ((a2.wrapping_add(2224_i64)), 0_i64);
+        crate::http::sub_ce6e4d(a1, q.add(13) as i64, a3);
+        let mut result: i8 = 3;
+        if (a1 as *const i64).read_unaligned() != -2 {
+            sub_cdcc9f(q.add(13));
+            result = 1;
+        }
+        *state.add(2232) = result as u8;
+        result
     }
-    let _ = sub_ce6e4d(&[a1, (a2.wrapping_add(13_i64)), a3]);
-    result = (3_i64 as i8);
-    if (a1 != -2_i64) {
-        let _ = sub_cdcc9f(&[(a2.wrapping_add(13_i64))]);
-        result = (1_i64 as i8);
-    }
-    let _ = ((a2.wrapping_add(2232_i64)), (result as i64));
-    return ((result as i64) as i8);
-    0_i8
 }
 
 // evidence=ida-playable | addr=0xed033a | size=272B | source=crates/kr-net/src/api/routes.rs:312
 // attributed_module=kr_net::api::routes | attr_crate=kr-net | attr_source=crates/kr-net/src/api/routes.rs:312 | confidence=high
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
+#[allow(unused_variables, unused_assignments, unused_mut, unused_parens, dead_code)]
 pub fn sub_ed033a(mut a1: i64, mut a2: i64, mut a3: i64) -> i8 {
-    let mut result: i8 = 0_i8;
-    let mut v11: i128 = 0_i128;
-    let mut v12: i64 = 0_i64;
-    let mut v13: i64 = 0_i64;
-    let mut v6: i64 = 0_i64;
-    let mut v7: i128 = 0_i128;
-    let mut v8: i64 = 0_i64;
-    let mut v9: i64 = 0_i64;
-    #[allow(non_snake_case)] let sub_1728f0 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let sub_ebead3 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let sub_ed0474 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let sub_ed05e7 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    if ((a2.wrapping_add(2232_i64)) != 0_i64) {
-        if ((a2.wrapping_add(2232_i64)) != 3_i64) {
-            let _ = sub_1728f0(&[0_i64]);
+    use self::drop_inner_ebead3 as sub_ebead3;
+    use self::panic_routes_resumed_1728f0 as sub_1728f0;
+    use self::serialize_shop_purchase_ed0474 as sub_ed0474;
+    unsafe {
+        let state = a2 as *mut u8;
+        let q = a2 as *mut i64;
+        if *state.add(2232) != 0 {
+            if *state.add(2232) != 3 {
+                sub_1728f0(0);
+            }
+        } else {
+            let v6 = q.add(2).read_unaligned();
+            let v7 = (q.add(5) as *const u128).read_unaligned();
+            let v8 = q.read_unaligned();
+            let v9 = q.add(1).read_unaligned();
+            let head = (q.add(3) as *const u128).read_unaligned();
+            (q.add(9) as *mut u128).write_unaligned(head);
+            (q.add(11) as *mut u128).write_unaligned(v7);
+            q.add(7).write_unaligned(v8);
+            q.add(8).write_unaligned(v9);
+            let mut v11: u128 = 0;
+            sub_ed0474(&mut v11, q.add(7));
+            let v13: i64 = 0x0202_0202_0202_0202_i64;
+            let mut v12 = [0i64; 3];
+            (v12.as_mut_ptr().add(1) as *mut u128).write_unaligned(0);
+            (q.add(13) as *mut u128).write_unaligned(v11);
+            q.add(17).write_unaligned(v12[2]);
+            q.add(18).write_unaligned(v13);
+            let v12_head = (v12.as_ptr() as *const u128).read_unaligned();
+            (q.add(15) as *mut u128).write_unaligned(v12_head);
+            q.add(19).write_unaligned(v6);
+            q.add(20).write_unaligned(ROUTE_SHOP_PURCHASE_PATH.as_ptr() as i64);
+            q.add(21).write_unaligned(17);
+            *state.add(2224) = 0;
         }
-    } else {
-        v6 = (a2.wrapping_add(2_i64));
-        v7 = ((a2.wrapping_add(5_i64)) as i128);
-        v8 = a2;
-        v9 = (a2.wrapping_add(1_i64));
-        let _ = ((a2.wrapping_add(9_i64)), (a2.wrapping_add(3_i64)));
-        let _ = ((a2.wrapping_add(11_i64)), (v7 as i64));
-        let _ = ((a2.wrapping_add(7_i64)), v8);
-        let _ = ((a2.wrapping_add(8_i64)), v9);
-        let _ = sub_ed0474(&[0_i64, (0_i64.wrapping_add(7_i64))]);
-        v13 = 144680345676153346_i64;
-        let _ = ((v12.wrapping_add(1_i64)), 0_i64);
-        let _ = ((a2.wrapping_add(13_i64)), (v11 as i64));
-        let _ = ((a2.wrapping_add(17_i64)), (v12.wrapping_add(2_i64)));
-        let _ = ((a2.wrapping_add(18_i64)), v13);
-        let _ = ((a2.wrapping_add(15_i64)), v12);
-        let _ = ((a2.wrapping_add(19_i64)), v6);
-        let _ = ((a2.wrapping_add(20_i64)), 0_i64);
-        let _ = ((a2.wrapping_add(21_i64)), 17_i64);
-        let _ = ((a2.wrapping_add(2224_i64)), 0_i64);
+        crate::http::sub_ed05e7(a1, q.add(13) as i64);
+        let mut result: i8 = 3;
+        if (a1 as *const i64).read_unaligned() != -2 {
+            sub_ebead3(q.add(13));
+            result = 1;
+        }
+        *state.add(2232) = result as u8;
+        result
     }
-    let _ = sub_ed05e7(&[a1, (0_i64.wrapping_add(13_i64)), a3]);
-    result = (3_i64 as i8);
-    if (a1 != -2_i64) {
-        let _ = sub_ebead3(&[(0_i64.wrapping_add(13_i64))]);
-        result = (1_i64 as i8);
+}
+
+#[cfg(test)]
+mod lifted_net_shop_purchase_tests {
+    use super::{sub_ce6d05, sub_ed033a};
+
+    #[test]
+    fn test_ce6d05_init_and_complete_state() {
+        let mut state = vec![0u8; 2240];
+        state[0..8].copy_from_slice(&11i64.to_le_bytes());
+        state[8..16].copy_from_slice(&22i64.to_le_bytes());
+        state[16..24].copy_from_slice(&33i64.to_le_bytes());
+        state[24..32].copy_from_slice(&44i64.to_le_bytes());
+        state[32..40].copy_from_slice(&55i64.to_le_bytes());
+        state[40..48].copy_from_slice(&66i64.to_le_bytes());
+        state[48..56].copy_from_slice(&77i64.to_le_bytes());
+        state[2224] = 9;
+        state[2232] = 0;
+
+        let mut out: i64 = -2;
+        let rc = sub_ce6d05((&mut out as *mut i64) as i64, state.as_mut_ptr() as i64, 0);
+        assert_eq!(rc, 3);
+        assert_eq!(state[2232], 3);
+        assert_eq!(i64::from_le_bytes(state[56..64].try_into().unwrap()), 11);
+        assert_eq!(i64::from_le_bytes(state[64..72].try_into().unwrap()), 22);
+        assert_eq!(i64::from_le_bytes(state[144..152].try_into().unwrap()), 0x0202_0202_0202_0202_i64);
+        assert_eq!(i64::from_le_bytes(state[152..160].try_into().unwrap()), 33);
+        assert_eq!(i64::from_le_bytes(state[168..176].try_into().unwrap()), 17);
+        assert_eq!(state[2224], 0);
+
+        out = 0;
+        let rc2 = sub_ce6d05((&mut out as *mut i64) as i64, state.as_mut_ptr() as i64, 0);
+        assert_eq!(rc2, 1);
+        assert_eq!(state[2232], 1);
     }
-    let _ = ((a2.wrapping_add(2232_i64)), (result as i64));
-    return ((result as i64) as i8);
-    0_i8
+
+    #[test]
+    fn test_ed033a_init_and_complete_state() {
+        let mut state = vec![0u8; 2240];
+        state[0..8].copy_from_slice(&101i64.to_le_bytes());
+        state[8..16].copy_from_slice(&102i64.to_le_bytes());
+        state[16..24].copy_from_slice(&103i64.to_le_bytes());
+        state[2224] = 4;
+        state[2232] = 0;
+
+        let mut out: i64 = -2;
+        let rc = sub_ed033a((&mut out as *mut i64) as i64, state.as_mut_ptr() as i64, 0);
+        assert_eq!(rc, 3);
+        assert_eq!(state[2232], 3);
+        assert_eq!(i64::from_le_bytes(state[56..64].try_into().unwrap()), 101);
+        assert_eq!(i64::from_le_bytes(state[64..72].try_into().unwrap()), 102);
+        assert_eq!(i64::from_le_bytes(state[152..160].try_into().unwrap()), 103);
+        assert_eq!(i64::from_le_bytes(state[168..176].try_into().unwrap()), 17);
+        assert_eq!(state[2224], 0);
+
+        out = 0;
+        let rc2 = sub_ed033a((&mut out as *mut i64) as i64, state.as_mut_ptr() as i64, 0);
+        assert_eq!(rc2, 1);
+        assert_eq!(state[2232], 1);
+    }
 }
 
 // evidence=ida-playable | addr=0xce78a5 | size=459B | source=crates/kr-net/src/api/routes.rs:317

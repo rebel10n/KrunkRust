@@ -1308,172 +1308,112 @@ pub fn sub_970c40(mut a1: i64, mut a2: i64, mut a3: u32) {
 // evidence=ida-playable | addr=0x971720 | size=322B | source=crates/kr-assets/src/loaders/fbx/binary.rs:24
 // attributed_module=kr_assets::loaders::fbx::binary | attr_crate=kr-assets | attr_source=crates/kr-assets/src/loaders/fbx/binary.rs:24 | confidence=high
 #[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
-pub fn sub_971720(mut a1: i64, mut a2: i64, mut a3: i64, mut a4: i64) -> i64 {
-    let mut result: i64 = 0_i64;
-    let mut size: u64 = 0_u64;
-    let mut src: i64 = 0_i64;
-    let mut v10: i64 = 0_i64;
-    let mut v12: i64 = 0_i64;
-    let mut v13: u64 = 0_u64;
-    let mut v14: i64 = 0_i64;
-    let mut v15: i64 = 0_i64;
-    let mut v16: i64 = 0_i64;
-    let mut v17: i64 = 0_i64;
-    let mut v18: i64 = 0_i64;
-    let mut v19: i64 = 0_i64;
-    let mut v20: i64 = 0_i64;
-    let mut v21: i64 = 0_i64;
-    let mut v22: i64 = 0_i64;
-    let mut v23: i64 = 0_i64;
-    let mut v24: i64 = 0_i64;
-    let mut v25: i64 = 0_i64;
-    let mut v4: u64 = 0_u64;
-    let mut v7: u64 = 0_u64;
-    let mut v8: u64 = 0_u64;
-    let mut v9: u64 = 0_u64;
-    #[allow(non_snake_case)] let malloc = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let memcpy = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let qmemcpy = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let sub_16c973 = |_a: &[i64]| -> i64 { panic!("allocation failed") };
-    #[allow(non_snake_case)] let sub_16c9a0 = |_a: &[i64]| -> i64 { panic!("capacity overflow") };
-    #[allow(non_snake_case)] let sub_172550 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let sub_30b8b0 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let sub_971870 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    let mut _pc: usize = 0;
-    let mut _steps: u32 = 0;
-    'cfg: loop {
-        _steps = _steps.wrapping_add(1);
-        if _steps > 100_000 { break 'cfg; }
-        match _pc {
-            0 => {
-                v7 = ((a2.wrapping_add(1_i64)) as u64);
-                v8 = ((a2.wrapping_add(2_i64)) as u64);
-                v9 = (((v8 as i64).wrapping_add(a3)) as u64);
-                _pc = if (((v8 as i64).wrapping_add(a3)) <= (v7 as i64)) { 1 } else { 23 };
-            }
-            1 => {
-                _pc = if ((v9 as i64) < (v8 as i64)) { 2 } else { 3 };
-            }
-            2 => {
-                let _ = sub_172550(&[(v8 as i64), ((v8 as i64).wrapping_add(a3)), (v7 as i64), 0_i64]);
-                _pc = 3;
-            }
-            3 => {
-                v13 = ((a2.wrapping_add((v8 as i64))) as u64);
-                let _ = ((a2.wrapping_add(2_i64)), (v9 as i64));
-                v14 = 0_i64;
-                _pc = if (a3 != 0_i64) { 4 } else { 11 };
-            }
-            4 => {
-                _pc = 5;
-            }
-            5 => {
-                _pc = if (((v13 as i64).wrapping_add(v14)) != 0_i64) { 6 } else { 10 };
-            }
-            6 => {
-                _pc = if (a3 == 0_i64) { 7 } else { 9 };
-            }
-            7 => {
-                v14 = a3;
-                _pc = 10;
-            }
-            8 => {
-                _pc = 9;
-            }
-            9 => {
-                _pc = 5;
-            }
-            10 => {
-                _pc = 11;
-            }
-            11 => {
-                let _ = sub_30b8b0(&[v25, (v13 as i64), v14, a4]);
-                v10 = v25;
-                result = src;
-                v4 = ((size as i64) as u64);
-                _pc = if (v25 == -1_i64) { 12 } else { 21 };
-            }
-            12 => {
-                _pc = if (((size as i64) & -9223372036854775808_i64) != 0_i64) { 13 } else { 14 };
-            }
-            13 => {
-                let _ = sub_16c9a0(&[v16, v17, v15]);
-                _pc = 14;
-            }
-            14 => {
-                _pc = if ((size as i64) != 0_i64) { 15 } else { 19 };
-            }
-            15 => {
-                v18 = src;
-                v19 = malloc(&[(size as i64)]);
-                _pc = if (v19 == 0_i64) { 16 } else { 18 };
-            }
-            16 => {
-                _pc = 28;
-            }
-            17 => {
-                _pc = 18;
-            }
-            18 => {
-                v20 = v18;
-                v21 = v19;
-                let _ = memcpy(&[v19, v20, (v4 as i64)]);
-                v10 = (v4 as i64);
-                result = v21;
-                _pc = 20;
-            }
-            19 => {
-                result = (0_i64.wrapping_add(1_i64));
-                v10 = 0_i64;
-                v4 = (0_i64 as u64);
-                _pc = 20;
-            }
-            20 => {
-                _pc = 21;
-            }
-            21 => {
-                v12 = 0_i64;
-                _pc = 25;
-            }
-            22 => {
-                _pc = 23;
-            }
-            23 => {
-                v10 = 27_i64;
-                result = malloc(&[27_i64]);
-                _pc = if (result != 0_i64) { 24 } else { 27 };
-            }
-            24 => {
-                let _ = qmemcpy(&[result, ("FBX: unexpected end of file".as_ptr() as i64), 27_i64]);
-                v12 = 1_i64;
-                v4 = (27_i64 as u64);
-                _pc = 25;
-            }
-            25 => {
-                let _ = ((a1.wrapping_add(1_i64)), v10);
-                let _ = ((a1.wrapping_add(2_i64)), result);
-                let _ = ((a1.wrapping_add(3_i64)), (v4 as i64));
-                let _ = (a1, v12);
-                return result;
-            }
-            26 => {
-                _pc = 27;
-            }
-            27 => {
-                let _ = sub_16c973(&[1_i64, 27_i64]);
-                _pc = 28;
-            }
-            28 => {
-                let _ = sub_16c973(&[1_i64, (v4 as i64)]);
-                return sub_971870(&[v23, v24, v22]);
-            }
-            29 => {
-                break 'cfg;
-            }
-            _ => break 'cfg,
-        }
+pub unsafe fn sub_971720(a1: *mut usize, a2: *mut usize, a3: usize) -> *mut core::ffi::c_void {
+    extern "C" {
+        fn malloc(size: usize) -> *mut core::ffi::c_void;
+        fn memcpy(
+            dst: *mut core::ffi::c_void,
+            src: *const core::ffi::c_void,
+            n: usize,
+        ) -> *mut core::ffi::c_void;
     }
-    0_i64
+
+    let qmemcpy = |dst: *mut core::ffi::c_void, src: &str, n: usize| {
+        core::ptr::copy_nonoverlapping(src.as_ptr(), dst as *mut u8, n);
+    };
+    let sub_172550 = |start: u64, end: u64, len: usize| -> ! {
+        panic!("slice index starts at {start} but ends at {end} (len {len})")
+    };
+    let sub_16c973 = |align: usize, size: usize| -> ! {
+        panic!("memory allocation of {size} bytes (align {align}) failed")
+    };
+    let sub_16c9a0 = || -> ! {
+        panic!("capacity overflow")
+    };
+    let sub_30b8b0 = |out: &mut [usize; 3], ptr: *const u8, len: usize| {
+        let bytes = core::slice::from_raw_parts(ptr, len);
+        match String::from_utf8_lossy(bytes) {
+            std::borrow::Cow::Borrowed(s) => {
+                out[0] = (-1_isize) as usize;
+                out[1] = s.as_ptr() as usize;
+                out[2] = s.len();
+            }
+            std::borrow::Cow::Owned(mut owned) => {
+                let p = owned.as_mut_ptr();
+                let l = owned.len();
+                let c = owned.capacity();
+                core::mem::forget(owned);
+                out[0] = c;
+                out[1] = p as usize;
+                out[2] = l;
+            }
+        }
+    };
+
+    let v7: u64 = *a2.add(1) as u64;
+    let v8: u64 = *a2.add(2) as u64;
+    let v9: u64 = v8.wrapping_add(a3 as u64);
+    let mut v10: usize;
+    let mut result: *mut core::ffi::c_void;
+    let mut v4: usize;
+    let v12: usize;
+    if v8.wrapping_add(a3 as u64) <= v7 {
+        if v9 < v8 {
+            sub_172550(v8, v9, v7 as usize);
+        }
+        let v13: *const u8 = (*a2 as *const u8).add(v8 as usize);
+        *a2.add(2) = v9 as usize;
+        let mut v14: usize = 0;
+        if a3 != 0 {
+            while *v13.add(v14) != 0 {
+                v14 += 1;
+                if a3 == v14 {
+                    v14 = a3;
+                    break;
+                }
+            }
+        }
+        let mut v25 = [0usize; 3];
+        sub_30b8b0(&mut v25, v13, v14);
+        v10 = v25[0];
+        result = v25[1] as *mut core::ffi::c_void;
+        v4 = v25[2];
+        if v10 as isize == -1 {
+            if (v4 as u64 & 0x8000_0000_0000_0000_u64) != 0 {
+                sub_16c9a0();
+            }
+            if v4 != 0 {
+                let dst = malloc(v4);
+                if dst.is_null() {
+                    sub_16c973(1, v4);
+                    return sub_971870(a1, a2, a3);
+                }
+                memcpy(dst, result as *const core::ffi::c_void, v4);
+                v10 = v4;
+                result = dst;
+            } else {
+                result = 1usize as *mut core::ffi::c_void;
+                v10 = 0;
+                v4 = 0;
+            }
+        }
+        v12 = 0;
+    } else {
+        v10 = 27;
+        result = malloc(0x1B_usize);
+        if result.is_null() {
+            sub_16c973(1, 27);
+            return sub_971870(a1, a2, a3);
+        }
+        qmemcpy(result, "FBX: unexpected end of file", 27);
+        v12 = 1;
+        v4 = 27;
+    }
+    *a1.add(1) = v10;
+    *a1.add(2) = result as usize;
+    *a1.add(3) = v4;
+    *a1 = v12;
+    result
 }
 
 // evidence=ida-playable | addr=0x971870 | size=141B | source=crates/kr-assets/src/loaders/fbx/binary.rs:24
@@ -1523,10 +1463,42 @@ pub unsafe fn sub_971870(a1: *mut usize, a2: *mut usize, a3: usize) -> *mut core
 
 #[cfg(test)]
 mod tests_fbx_binary {
-    use super::sub_971870;
+    use super::{sub_971720, sub_971870};
 
     extern "C" {
         fn free(ptr: *mut core::ffi::c_void);
+    }
+
+    #[test]
+    fn test_971720_read_nul_terminated_string() {
+        let data = b"Model\0junk\xff\xfe!";
+        let mut cursor = [data.as_ptr() as usize, data.len(), 0usize];
+        let mut out = [0usize; 4];
+
+        // Ok path stopping at NUL byte
+        unsafe { sub_971720(out.as_mut_ptr(), cursor.as_mut_ptr(), 10) };
+        assert_eq!(out[0], 0);
+        assert_eq!(out[3], 5);
+        assert_eq!(cursor[2], 10);
+        let s = unsafe { core::slice::from_raw_parts(out[2] as *const u8, out[3]) };
+        assert_eq!(s, b"Model");
+        unsafe { free(out[2] as *mut core::ffi::c_void) };
+
+        // Lossy UTF-8 path (owned allocation)
+        unsafe { sub_971720(out.as_mut_ptr(), cursor.as_mut_ptr(), 3) };
+        assert_eq!(out[0], 0);
+        let s = unsafe { String::from_raw_parts(out[2] as *mut u8, out[3], out[1]) };
+        assert_eq!(s, "\u{FFFD}\u{FFFD}!");
+        drop(s);
+
+        // EOF path
+        unsafe { sub_971720(out.as_mut_ptr(), cursor.as_mut_ptr(), 4) };
+        assert_eq!(out[0], 1);
+        assert_eq!(out[1], 27);
+        assert_eq!(out[3], 27);
+        let msg = unsafe { core::slice::from_raw_parts(out[2] as *const u8, out[3]) };
+        assert_eq!(msg, b"FBX: unexpected end of file");
+        unsafe { free(out[2] as *mut core::ffi::c_void) };
     }
 
     #[test]

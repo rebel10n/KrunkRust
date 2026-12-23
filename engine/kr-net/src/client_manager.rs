@@ -4815,49 +4815,145 @@ pub fn sub_83a530(mut a1: i64, mut a2: i64, mut a3: i64, mut a4: i64, mut a5: i6
 }
 
 // evidence=ida-playable | addr=0x840660 | size=334B | source=crates/kr-net/src/client_manager.rs:?
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
+#[allow(unused_variables, unused_assignments, unused_mut, unused_parens, dead_code)]
 pub fn sub_840660(mut a1: i64, mut a2: i64) -> i64 {
-    let mut v10: i8 = 0_i8;
-    let mut v11: i64 = 0_i64;
-    let mut v13: i64 = 0_i64;
-    let mut v14: i64 = 0_i64;
-    let mut v2: u32 = 0_u32;
-    let mut v5: i64 = 0_i64;
-    let mut v6: i64 = 0_i64;
-    #[allow(non_snake_case)] let sub_17776f0 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let v7 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    let _ = ({ let _ = (({ let _ = (0_i64, [0_i64]); 0_i64 }), [0_i64, 0_i64, 0_i64]); 0_i64 });
-    let _ = ({ let _ = (({ let _ = (0_i64, [0_i64]); 0_i64 }), [0_i64, 0_i64, 0_i64]); 0_i64 });
-    if (a1 != 255_i64) {
-        v5 = a2;
-        v6 = (a2.wrapping_add(1_i64));
-        let _ = (0_i64, (v6.wrapping_add(24_i64)));
-        v2 = ((((((v2 as i64) >> 8) << 8) | ((1_i64 as u8) as i64))) as u32);
-        if (v7(&[a2, 0_i64, 4_i64]) == 0_i64) {
-            if ((a2.wrapping_add(18_i64)) < 0_i64) {
-                if (v7(&[v5, 0_i64, 2_i64]) != 0_i64) {
-                    return (v2 as i64);
+    use self::format_inner_17776f0 as sub_17776f0;
+    unsafe {
+        let opt_tag = a1 as *const u8;
+        let fmt_ptr = a2 as *const u8;
+        type WriteStrFn = unsafe extern "C" fn(i64, *const u8, i64) -> u8;
+
+        if *opt_tag != 0xFF {
+            let v5 = (fmt_ptr as *const i64).read_unaligned();
+            let v6 = (fmt_ptr.add(8) as *const i64).read_unaligned();
+            let v7: WriteStrFn =
+                core::mem::transmute(((v6 as *const u8).add(24) as *const usize).read_unaligned());
+            let v2: u32 = 1;
+            if v7(v5, b"Some".as_ptr(), 4) == 0 {
+                let flags_byte = *(fmt_ptr.add(18) as *const i8);
+                if flags_byte < 0 {
+                    if v7(v5, b"(\n".as_ptr(), 2) != 0 {
+                        return v2 as i64;
+                    }
+                    let mut on_newline: u8 = 1;
+                    let mut pad_state = [v5, v6, (&mut on_newline as *mut u8) as i64];
+                    let pad_vtable: [usize; 4] = [0, 0, 0, pad_write_str_840660 as *const () as usize];
+                    let mut pad_fmt = [
+                        pad_state.as_mut_ptr() as i64,
+                        pad_vtable.as_ptr() as i64,
+                        (fmt_ptr.add(16) as *const i64).read_unaligned(),
+                    ];
+                    let pad_fmt_ptr = pad_fmt.as_mut_ptr() as i64;
+                    let pad_ws: WriteStrFn = core::mem::transmute(pad_vtable[3]);
+                    if sub_17776f0(a1, pad_fmt_ptr) != 0
+                        || pad_ws(pad_state.as_mut_ptr() as i64, b",\n".as_ptr(), 2) != 0
+                    {
+                        return v2 as i64;
+                    }
+                    return v7(v5, b")".as_ptr(), 1) as i64;
+                } else {
+                    if v7(v5, b"(".as_ptr(), 1) != 0 || sub_17776f0(a1, a2) != 0 {
+                        return v2 as i64;
+                    }
+                    let v5_after = (fmt_ptr as *const i64).read_unaligned();
+                    let v6_after = (fmt_ptr.add(8) as *const i64).read_unaligned();
+                    let ws_after: WriteStrFn = core::mem::transmute(
+                        ((v6_after as *const u8).add(24) as *const usize).read_unaligned(),
+                    );
+                    return ws_after(v5_after, b")".as_ptr(), 1) as i64;
                 }
-                v10 = (1_i64 as i8);
-                let _ = ((v14.wrapping_add(0_i64)), v5);
-                let _ = ((v14.wrapping_add(1_i64)), v6);
-                let _ = ((v14.wrapping_add(2_i64)), (v10 as i64));
-                v13 = (a2.wrapping_add(2_i64));
-                v11 = v14;
-                let _ = (0_i64, 0_i64);
-                if ((sub_17776f0(&[a1, v11]) != 0_i64) || (({ let _ = ((0_i64.wrapping_add(3_i64)), [v11, 0_i64, 2_i64]); 0_i64 }) != 0_i64)) {
-                    return (v2 as i64);
-                }
-                return ({ let _ = v5; ({ let _ = 0_i64; 1_i64 }) });
-            } else {
-                if ((v7(&[v5, 0_i64, 1_i64]) != 0_i64) || (sub_17776f0(&[a1, a2]) != 0_i64)) {
-                    return (v2 as i64);
-                }
-                return ({ let _ = a2; ({ let _ = 0_i64; 1_i64 }) });
             }
+            return v2 as i64;
         }
-        return (v2 as i64);
+        let data = (fmt_ptr as *const i64).read_unaligned();
+        let vtable = (fmt_ptr.add(8) as *const i64).read_unaligned() as *const u8;
+        let ws_none: WriteStrFn =
+            core::mem::transmute((vtable.add(24) as *const usize).read_unaligned());
+        ws_none(data, b"None".as_ptr(), 4) as i64
     }
-    return ({ let _ = a2; ({ let _ = 0_i64; 4_i64 }) });
-    0_i64
+}
+
+unsafe extern "C" fn pad_write_str_840660(state_ptr: i64, ptr: *const u8, len: i64) -> u8 {
+    let state = state_ptr as *const i64;
+    let inner_data = *state.add(0);
+    let inner_vtable = *state.add(1) as *const u8;
+    let on_newline = *state.add(2) as *mut u8;
+    type WriteStrFn = unsafe extern "C" fn(i64, *const u8, i64) -> u8;
+    let write_str: WriteStrFn = core::mem::transmute((inner_vtable.add(24) as *const usize).read_unaligned());
+    let bytes = core::slice::from_raw_parts(ptr, len.max(0) as usize);
+    for chunk in bytes.split_inclusive(|&b| b == b'\n') {
+        if *on_newline != 0 && write_str(inner_data, b"    ".as_ptr(), 4) != 0 {
+            return 1;
+        }
+        if write_str(inner_data, chunk.as_ptr(), chunk.len() as i64) != 0 {
+            return 1;
+        }
+        *on_newline = if chunk.last() == Some(&b'\n') { 1 } else { 0 };
+    }
+    0
+}
+
+// External callee sub_17776F0 (inner T::fmt) is not in bodies.tar.gz.
+unsafe fn format_inner_17776f0(val_ptr: i64, fmt_ptr: i64) -> i64 {
+    let fmt = fmt_ptr as *const u8;
+    let data = (fmt as *const i64).read_unaligned();
+    let vtable = (fmt.add(8) as *const i64).read_unaligned() as *const u8;
+    type WriteStrFn = unsafe extern "C" fn(i64, *const u8, i64) -> u8;
+    let write_str: WriteStrFn = core::mem::transmute((vtable.add(24) as *const usize).read_unaligned());
+    let s = format!("{:#x}", *(val_ptr as *const u8));
+    write_str(data, s.as_ptr(), s.len() as i64) as i64
+}
+
+#[cfg(test)]
+mod lifted_client_manager_tests {
+    use super::sub_840660;
+
+    unsafe extern "C" fn buf_write_str(data: i64, ptr: *const u8, len: i64) -> u8 {
+        let out = &mut *(data as *mut String);
+        let bytes = core::slice::from_raw_parts(ptr, len as usize);
+        if let Ok(s) = core::str::from_utf8(bytes) {
+            out.push_str(s);
+            0
+        } else {
+            1
+        }
+    }
+
+    fn run_debug_option(tag_and_val: &[u8], alternate: bool) -> (i64, String) {
+        let mut out = String::new();
+        let vtable: [usize; 4] = [0, 0, 0, buf_write_str as *const () as usize];
+        let mut flags: u64 = 0;
+        if alternate {
+            // byte offset +2 in flags => fmt + 18 has sign bit set (0x80).
+            flags = 0x80u64 << 16;
+        }
+        let fmt: [i64; 3] = [
+            (&mut out as *mut String) as i64,
+            vtable.as_ptr() as i64,
+            flags as i64,
+        ];
+        let rc = sub_840660(tag_and_val.as_ptr() as i64, fmt.as_ptr() as i64);
+        (rc, out)
+    }
+
+    #[test]
+    fn test_840660_none() {
+        let (rc, s) = run_debug_option(&[0xFF], false);
+        assert_eq!(rc, 0);
+        assert_eq!(s, "None");
+    }
+
+    #[test]
+    fn test_840660_some_compact() {
+        let (rc, s) = run_debug_option(&[0x2A], false);
+        assert_eq!(rc, 0);
+        assert_eq!(s, "Some(0x2a)");
+    }
+
+    #[test]
+    fn test_840660_some_alternate() {
+        let (rc, s) = run_debug_option(&[0x07], true);
+        assert_eq!(rc, 0);
+        assert_eq!(s, "Some(\n    0x7,\n)");
+    }
 }

@@ -5200,70 +5200,144 @@ pub fn sub_cd3bfe(mut a1: i64, mut a2: i64, mut a3: i64) -> i8 {
     l._ret
 }
 
+#[cold]
+#[inline(never)]
+fn panic_http_resumed_1728f0(_loc: usize) -> ! {
+    panic!("async fn resumed after completion (crates/kr-net/src/http.rs:247)");
+}
+
+// External callee sub_CD2C41 (inner future drop) is not in bodies.tar.gz.
+unsafe fn drop_inner_cd2c41(_ptr: *mut u8) {}
+
+// External callee sub_EA9A89 (inner future drop) is not in bodies.tar.gz.
+unsafe fn drop_inner_ea9a89(_ptr: *mut u8) {}
+
 // evidence=ida-playable | addr=0xcdd740 | size=136B | source=crates/kr-net/src/http.rs:247
 // attributed_module=kr_net::http | attr_crate=kr-net | attr_source=crates/kr-net/src/http.rs:247 | confidence=high
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
+#[allow(unused_variables, unused_assignments, unused_mut, unused_parens, dead_code)]
 pub fn sub_cdd740(mut a1: i64, mut a2: i64, mut a3: i64) -> i8 {
-    let mut result: i8 = 0_i8;
-    let mut v5: i64 = 0_i64;
-    #[allow(non_snake_case)] let sub_1728f0 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let sub_cd2c41 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let sub_cd3bfe = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    if ((a2.wrapping_add(2072_i64)) != 0_i64) {
-        if ((a2.wrapping_add(2072_i64)) != 3_i64) {
-            let _ = sub_1728f0(&[0_i64]);
+    use self::drop_inner_cd2c41 as sub_cd2c41;
+    use self::panic_http_resumed_1728f0 as sub_1728f0;
+    unsafe {
+        let base = a2 as *mut u8;
+        if *base.add(2072) != 0 {
+            if *base.add(2072) != 3 {
+                sub_1728f0(0);
+            }
+        } else {
+            let v5 = (base.add(16) as *const i64).read_unaligned();
+            (base.add(24) as *mut i64).write_unaligned(-1);
+            (base.add(48) as *mut u128).write_unaligned(0);
+            (base.add(64) as *mut i64).write_unaligned(0x0101_0101_0101_0101_i64);
+            let head = (base as *const u128).read_unaligned();
+            (base.add(72) as *mut u128).write_unaligned(head);
+            (base.add(88) as *mut i64).write_unaligned(v5);
+            *base.add(2064) = 0;
         }
-    } else {
-        v5 = (a2.wrapping_add(16_i64));
-        let _ = ((a2.wrapping_add(24_i64)), -1_i64);
-        let _ = ((a2.wrapping_add(48_i64)), 0_i64);
-        let _ = ((a2.wrapping_add(64_i64)), 72340172838076673_i64);
-        let _ = ((a2.wrapping_add(72_i64)), a2);
-        let _ = ((a2.wrapping_add(88_i64)), v5);
-        let _ = ((a2.wrapping_add(2064_i64)), 0_i64);
+        sub_cd3bfe(a1, a2.wrapping_add(24), a3);
+        let mut result: i8 = 3;
+        if (a1 as *const i64).read_unaligned() != -2 {
+            sub_cd2c41(base.add(24));
+            result = 1;
+        }
+        *base.add(2072) = result as u8;
+        result
     }
-    let _ = sub_cd3bfe(&[a1, (a2.wrapping_add(24_i64)), a3]);
-    result = (3_i64 as i8);
-    if (a1 != -2_i64) {
-        let _ = sub_cd2c41(&[(a2.wrapping_add(24_i64))]);
-        result = (1_i64 as i8);
-    }
-    let _ = ((a2.wrapping_add(2072_i64)), (result as i64));
-    return ((result as i64) as i8);
-    0_i8
 }
 
 // evidence=ida-playable | addr=0xec805d | size=136B | source=crates/kr-net/src/http.rs:247
 // attributed_module=kr_net::http | attr_crate=kr-net | attr_source=crates/kr-net/src/http.rs:247 | confidence=high
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
+#[allow(unused_variables, unused_assignments, unused_mut, unused_parens, dead_code)]
 pub fn sub_ec805d(mut a1: i64, mut a2: i64, mut a3: i64) -> i8 {
-    let mut result: i8 = 0_i8;
-    let mut v5: i64 = 0_i64;
-    #[allow(non_snake_case)] let sub_1728f0 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let sub_ea9a89 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let sub_eab86d = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    if ((a2.wrapping_add(2072_i64)) != 0_i64) {
-        if ((a2.wrapping_add(2072_i64)) != 3_i64) {
-            let _ = sub_1728f0(&[0_i64]);
+    use self::drop_inner_ea9a89 as sub_ea9a89;
+    use self::panic_http_resumed_1728f0 as sub_1728f0;
+    unsafe {
+        let base = a2 as *mut u8;
+        if *base.add(2072) != 0 {
+            if *base.add(2072) != 3 {
+                sub_1728f0(0);
+            }
+        } else {
+            let v5 = (base.add(16) as *const i64).read_unaligned();
+            (base.add(24) as *mut i64).write_unaligned(-1);
+            (base.add(48) as *mut u128).write_unaligned(0);
+            (base.add(64) as *mut i64).write_unaligned(0x0101_0101_0101_0101_i64);
+            let head = (base as *const u128).read_unaligned();
+            (base.add(72) as *mut u128).write_unaligned(head);
+            (base.add(88) as *mut i64).write_unaligned(v5);
+            *base.add(2064) = 0;
         }
-    } else {
-        v5 = (a2.wrapping_add(16_i64));
-        let _ = ((a2.wrapping_add(24_i64)), -1_i64);
-        let _ = ((a2.wrapping_add(48_i64)), 0_i64);
-        let _ = ((a2.wrapping_add(64_i64)), 72340172838076673_i64);
-        let _ = ((a2.wrapping_add(72_i64)), a2);
-        let _ = ((a2.wrapping_add(88_i64)), v5);
-        let _ = ((a2.wrapping_add(2064_i64)), 0_i64);
+        sub_eab86d(a1, a2.wrapping_add(24), a3);
+        let mut result: i8 = 3;
+        if (a1 as *const i64).read_unaligned() != -2 {
+            sub_ea9a89(base.add(24));
+            result = 1;
+        }
+        *base.add(2072) = result as u8;
+        result
     }
-    let _ = sub_eab86d(&[a1, (a2.wrapping_add(24_i64)), a3]);
-    result = (3_i64 as i8);
-    if (a1 != -2_i64) {
-        let _ = sub_ea9a89(&[(a2.wrapping_add(24_i64))]);
-        result = (1_i64 as i8);
+}
+
+#[cfg(test)]
+mod lifted_net_http_poll_tests {
+    use super::{sub_cdd740, sub_ec805d};
+
+    #[test]
+    fn test_cdd740_init_and_complete_state() {
+        let mut state = vec![0u8; 2080];
+        state[0..8].copy_from_slice(&0x1122334455667788u64.to_le_bytes());
+        state[8..16].copy_from_slice(&0x99aabbccddeeff00u64.to_le_bytes());
+        state[16..24].copy_from_slice(&0x0102030405060708u64.to_le_bytes());
+        state[2064] = 9;
+        state[2072] = 0;
+
+        let mut out: i64 = -2;
+        let rc = sub_cdd740((&mut out as *mut i64) as i64, state.as_mut_ptr() as i64, 0);
+        assert_eq!(rc, 3);
+        assert_eq!(state[2072], 3);
+        assert_eq!(i64::from_le_bytes(state[24..32].try_into().unwrap()), -1);
+        assert_eq!(i64::from_le_bytes(state[64..72].try_into().unwrap()), 0x0101_0101_0101_0101_i64);
+        assert_eq!(&state[72..96], &state[0..24]);
+        assert_eq!(state[2064], 0);
+
+        out = 0;
+        let rc2 = sub_cdd740((&mut out as *mut i64) as i64, state.as_mut_ptr() as i64, 0);
+        assert_eq!(rc2, 1);
+        assert_eq!(state[2072], 1);
     }
-    let _ = ((a2.wrapping_add(2072_i64)), (result as i64));
-    return ((result as i64) as i8);
-    0_i8
+
+    #[test]
+    fn test_cdd740_panics_when_resumed_after_done() {
+        let mut state = vec![0u8; 2080];
+        state[2072] = 1;
+        let mut out: i64 = 0;
+        let res = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            sub_cdd740((&mut out as *mut i64) as i64, state.as_mut_ptr() as i64, 0);
+        }));
+        assert!(res.is_err());
+    }
+
+    #[test]
+    fn test_ec805d_init_and_complete_state() {
+        let mut state = vec![0u8; 2080];
+        state[0..8].copy_from_slice(&0xaabbccddeeff0011u64.to_le_bytes());
+        state[8..16].copy_from_slice(&0x2233445566778899u64.to_le_bytes());
+        state[16..24].copy_from_slice(&0xdeadbeefcafebabeu64.to_le_bytes());
+        state[2064] = 7;
+        state[2072] = 0;
+
+        let mut out: i64 = -2;
+        let rc = sub_ec805d((&mut out as *mut i64) as i64, state.as_mut_ptr() as i64, 0);
+        assert_eq!(rc, 3);
+        assert_eq!(state[2072], 3);
+        assert_eq!(&state[72..96], &state[0..24]);
+        assert_eq!(state[2064], 0);
+
+        out = 0;
+        let rc2 = sub_ec805d((&mut out as *mut i64) as i64, state.as_mut_ptr() as i64, 0);
+        assert_eq!(rc2, 1);
+        assert_eq!(state[2072], 1);
+    }
 }
 
 // split-locals | addr=0x897c80 | source=crates/kr-net/src/http.rs:256 | blocks=74 | chunks=2

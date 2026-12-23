@@ -36087,115 +36087,157 @@ pub fn sub_9be410(mut a1: i64, mut a2: i64, mut a3: i64) -> i8 {
     0_i8
 }
 
+// External callee sub_B62340 (inner HTTP future drop) is not in bodies.tar.gz.
+unsafe fn drop_inner_http_b62340(_ptr: *mut u8) {}
+
+#[inline]
+unsafe fn interlocked_cmpxchg64_i64(ptr: *const i64, new_val: i64, old_val: i64) -> i64 {
+    use core::sync::atomic::{AtomicI64, Ordering};
+    let atomic = &*(ptr as *const AtomicI64);
+    match atomic.compare_exchange(old_val, new_val, Ordering::AcqRel, Ordering::Acquire) {
+        Ok(prev) => prev,
+        Err(prev) => prev,
+    }
+}
+
 // evidence=ida-playable | addr=0x132c610 | size=194B | source=crates/kr-platform/src/http.rs:?
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
+#[allow(unused_variables, unused_assignments, unused_mut, unused_parens, dead_code)]
 pub fn sub_132c610(mut a1: i64) {
-    let mut v2: i32 = 0_i32;
-    let mut v3: i64 = 0_i64;
-    let mut v4: i32 = 0_i32;
-    let mut v5: i64 = 0_i64;
-    #[allow(non_snake_case)] let _InterlockedCompareExchange64 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let free = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let sub_b62340 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    let mut _pc: usize = 0;
-    let mut _steps: u32 = 0;
-    'cfg: loop {
-        _steps = _steps.wrapping_add(1);
-        if _steps > 100_000 { break 'cfg; }
-        match _pc {
-            0 => {
-                v2 = ((a1.wrapping_add(104_i64)) as i32);
-                _pc = if ((a1.wrapping_add(104_i64)) != 0_i64) { 1 } else { 21 };
+    use self::drop_inner_http_b62340 as sub_b62340;
+    use self::free_c_ptr as free;
+    use self::interlocked_cmpxchg64_i64 as _InterlockedCompareExchange64;
+
+    unsafe {
+        let base = a1 as *mut u8;
+        let v2 = *base.add(104);
+        if *base.add(104) != 0 {
+            let v3: *mut u8;
+            let mut need_drop_inner = false;
+            if v2 == 3 {
+                let v4 = *base.add(202);
+                if v4 != 4 {
+                    if v4 == 3 {
+                        let v5 = (base.add(208) as *const i64).read_unaligned() as *mut u8;
+                        let target = (base.add(208) as *const i64).read_unaligned() as *const i64;
+                        if _InterlockedCompareExchange64(target, 132, 204) != 204 {
+                            let vtable = (v5.add(16) as *const i64).read_unaligned() as *const u8;
+                            let drop_fn: unsafe extern "C" fn(*mut u8) =
+                                core::mem::transmute((vtable.add(32) as *const usize).read_unaligned());
+                            drop_fn(v5);
+                        }
+                    }
+                    v3 = core::ptr::null_mut();
+                } else {
+                    v3 = base.add(208);
+                    need_drop_inner = true;
+                }
+            } else {
+                if v2 != 4 {
+                    return;
+                }
+                v3 = base.add(112);
+                need_drop_inner = true;
             }
-            1 => {
-                _pc = if ((v2 as i64) == 3_i64) { 2 } else { 10 };
+            if need_drop_inner {
+                sub_b62340(v3);
             }
-            2 => {
-                v4 = ((a1.wrapping_add(202_i64)) as i32);
-                _pc = if ((v4 as i64) != 4_i64) { 3 } else { 9 };
+            if *base.add(105) != 0 && (base.add(112) as *const i64).read_unaligned() > 0 {
+                let p = (base.add(120) as *const *mut core::ffi::c_void).read_unaligned();
+                free(p);
             }
-            3 => {
-                _pc = if ((v4 as i64) == 3_i64) { 4 } else { 7 };
+            *base.add(105) = 0;
+            if *base.add(106) != 0
+                && *base.add(80) >= 11
+                && (base.add(96) as *const u64).read_unaligned() != 0
+            {
+                let p = (base.add(88) as *const *mut core::ffi::c_void).read_unaligned();
+                free(p);
             }
-            4 => {
-                v5 = (a1.wrapping_add(208_i64));
-                _pc = if (_InterlockedCompareExchange64(&[(a1.wrapping_add(208_i64)), 132_i64, 204_i64]) != 204_i64) { 5 } else { 6 };
-            }
-            5 => {
-                // (*(void (**)(void))(*(_QWORD *)(v5 + 16) + 32LL))();
-                _pc = 6;
-            }
-            6 => {
-                _pc = 7;
-            }
-            7 => {
-                _pc = 15;
-            }
-            8 => {
-                _pc = 9;
-            }
-            9 => {
-                v3 = (a1.wrapping_add(208_i64));
-                _pc = 14;
-            }
-            10 => {
-                _pc = if ((v2 as i64) != 4_i64) { 11 } else { 13 };
-            }
-            11 => {
-                return;
-            }
-            12 => {
-                _pc = 13;
-            }
-            13 => {
-                v3 = (a1.wrapping_add(112_i64));
-                _pc = 14;
-            }
-            14 => {
-                let _ = sub_b62340(&[v3]);
-                _pc = 15;
-            }
-            15 => {
-                _pc = if (((a1.wrapping_add(105_i64)) != 0_i64) && ((a1.wrapping_add(112_i64)) > 0_i64)) { 16 } else { 17 };
-            }
-            16 => {
-                let _ = free(&[(a1.wrapping_add(120_i64))]);
-                _pc = 17;
-            }
-            17 => {
-                let _ = ((a1.wrapping_add(105_i64)), 0_i64);
-                _pc = if (((a1.wrapping_add(106_i64)) != 0_i64) && (((a1.wrapping_add(80_i64)) >= 11_i64) && ((a1.wrapping_add(96_i64)) != 0_i64))) { 18 } else { 19 };
-            }
-            18 => {
-                let _ = free(&[(a1.wrapping_add(88_i64))]);
-                _pc = 19;
-            }
-            19 => {
-                let _ = ((a1.wrapping_add(106_i64)), 0_i64);
-                return;
-            }
-            20 => {
-                _pc = 21;
-            }
-            21 => {
-                _pc = if (((a1.wrapping_add(24_i64)) >= 11_i64) && ((a1.wrapping_add(40_i64)) != 0_i64)) { 22 } else { 23 };
-            }
-            22 => {
-                let _ = free(&[(a1.wrapping_add(32_i64))]);
-                _pc = 23;
-            }
-            23 => {
-                _pc = if (a1 > 0_i64) { 24 } else { 25 };
-            }
-            24 => {
-                let _ = free(&[(a1.wrapping_add(8_i64))]);
-                _pc = 25;
-            }
-            25 => {
-                break 'cfg;
-            }
-            _ => break 'cfg,
+            *base.add(106) = 0;
+            return;
         }
+        if *base.add(24) >= 11 && (base.add(40) as *const u64).read_unaligned() != 0 {
+            let p = (base.add(32) as *const *mut core::ffi::c_void).read_unaligned();
+            free(p);
+        }
+        if (base as *const i64).read_unaligned() > 0 {
+            let p = (base.add(8) as *const *mut core::ffi::c_void).read_unaligned();
+            free(p);
+        }
+    }
+}
+
+#[cfg(test)]
+mod lifted_platform_http_drop_tests {
+    use super::sub_132c610;
+    use core::sync::atomic::{AtomicI64, Ordering};
+
+    #[cfg(not(target_arch = "wasm32"))]
+    extern "C" {
+        fn malloc(size: usize) -> *mut core::ffi::c_void;
+    }
+
+    #[test]
+    fn test_132c610_state_0_frees_owned_buffers() {
+        #[cfg(not(target_arch = "wasm32"))]
+        unsafe {
+            let p1 = malloc(32);
+            let p2 = malloc(64);
+            assert!(!p1.is_null() && !p2.is_null());
+            let mut buf = [0u8; 224];
+            buf[104] = 0;
+            buf[24] = 12;
+            buf[32..40].copy_from_slice(&(p1 as u64).to_le_bytes());
+            buf[40..48].copy_from_slice(&32u64.to_le_bytes());
+            buf[0..8].copy_from_slice(&64i64.to_le_bytes());
+            buf[8..16].copy_from_slice(&(p2 as u64).to_le_bytes());
+            sub_132c610(buf.as_mut_ptr() as i64);
+        }
+    }
+
+    #[test]
+    fn test_132c610_state_3_substate_3_cas_and_cleanup() {
+        static DROPPED: AtomicI64 = AtomicI64::new(0);
+        unsafe extern "C" fn on_drop(_ptr: *mut u8) {
+            DROPPED.fetch_add(1, Ordering::SeqCst);
+        }
+        DROPPED.store(0, Ordering::SeqCst);
+        let vtable: [usize; 5] = [0, 0, 0, 0, on_drop as *const () as usize];
+        let mut inner = [0u8; 32];
+        inner[0..8].copy_from_slice(&204i64.to_le_bytes());
+        inner[16..24].copy_from_slice(&(vtable.as_ptr() as u64).to_le_bytes());
+
+        let mut buf = [0u8; 224];
+        buf[104] = 3;
+        buf[105] = 1;
+        buf[106] = 1;
+        buf[202] = 3;
+        buf[208..216].copy_from_slice(&(inner.as_mut_ptr() as u64).to_le_bytes());
+
+        sub_132c610(buf.as_mut_ptr() as i64);
+        assert_eq!(i64::from_le_bytes(inner[0..8].try_into().unwrap()), 132);
+        assert_eq!(DROPPED.load(Ordering::SeqCst), 0);
+        assert_eq!(buf[105], 0);
+        assert_eq!(buf[106], 0);
+
+        // Second case: CAS fails because state is already 132 -> invokes vtable[+32].
+        buf[105] = 1;
+        buf[106] = 1;
+        sub_132c610(buf.as_mut_ptr() as i64);
+        assert_eq!(DROPPED.load(Ordering::SeqCst), 1);
+        assert_eq!(buf[105], 0);
+        assert_eq!(buf[106], 0);
+    }
+
+    #[test]
+    fn test_132c610_unknown_state_noop() {
+        let mut buf = [0u8; 224];
+        buf[104] = 2;
+        buf[105] = 1;
+        buf[106] = 1;
+        sub_132c610(buf.as_mut_ptr() as i64);
+        assert_eq!(buf[105], 1);
+        assert_eq!(buf[106], 1);
     }
 }
 

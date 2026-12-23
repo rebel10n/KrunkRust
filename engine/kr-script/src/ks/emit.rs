@@ -11789,368 +11789,241 @@ pub fn sub_e4d1b0(mut a1: i64, mut a2: i64, mut a3: u32, mut a4: i64, mut a5: u3
     }
 }
 
-// split-locals | addr=0xe501b0 | source=crates/kr-script/src/ks/emit.rs:1796 | blocks=70 | chunks=2
-#[allow(dead_code)]
-struct LocalsE501B0 {
-    a1: i64,
-    a2: i64,
-    a3: i64,
-    a4: f64,
-    result: i64,
-    v10: i64,
-    v11: i64,
-    v12: i32,
-    v13: i32,
-    v14: i32,
-    v15: i32,
-    v16: bool,
-    v18: i64,
-    v19: u64,
-    v20: i64,
-    v22: i64,
-    v23: i64,
-    v24: f64,
-    v5: i64,
-    v6: i8,
-    v7: i8,
-    v8: i64,
-    v9: i64,
-    _ret: i64,
+
+#[cfg(not(target_arch = "wasm32"))]
+#[inline(always)]
+unsafe fn emit_libc_malloc(size: usize) -> *mut core::ffi::c_void {
+    extern "C" {
+        fn malloc(size: usize) -> *mut core::ffi::c_void;
+    }
+    malloc(size)
 }
 
-// split-helper 1/2 | addr=0xe501b0 | source=crates/kr-script/src/ks/emit.rs:1796 | blocks=0..40
-#[inline(never)]
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code, unreachable_patterns)]
-fn sub_e501b0_part0(l: &mut LocalsE501B0, pc: usize) -> Option<usize> {
-    #[allow(non_snake_case)] let memcpy = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let sub_16c9a0 = |_a: &[i64]| -> i64 { panic!("capacity overflow") };
-    #[allow(non_snake_case)] let sub_308640 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    match pc {
-        0 => {
-            l.v5 = 1_i64;
-            return Some(if (l.a3 == 0_i64) { 1 } else { 3 });
-        }
-        1 => {
-            return Some(61);
-        }
-        2 => {
-            return Some(3);
-        }
-        3 => {
-            return Some(if ((l.a2 != 40_i64) || ((l.a2.wrapping_add((l.a3.wrapping_sub(1_i64)))) != 41_i64)) { 4 } else { 13 });
-        }
-        4 => {
-            return Some(5);
-        }
-        5 => {
-            return Some(if (l.a3 >= 0_i64) { 6 } else { 11 });
-        }
-        6 => {
-            l.v22 = l.a1;
-            l.v19 = (l.a3 as u64);
-            l.v23 = sub_308640(&[0_i64, 0_i64]);
-            return Some(if (l.v23 == 0_i64) { 7 } else { 9 });
-        }
-        7 => {
-            return Some(68);
-        }
-        8 => {
-            return Some(9);
-        }
-        9 => {
-            l.v5 = l.v23;
-            l.result = memcpy(&[0_i64, 0_i64, 0_i64]);
-            l.a1 = l.v22;
-            return Some(62);
-        }
-        10 => {
-            return Some(11);
-        }
-        11 => {
-            return Some(12);
-        }
-        12 => {
-            let _ = sub_16c9a0(&[l.a1, l.a2, l.a3]);
-            return Some(13);
-        }
-        13 => {
-            l.result = 0_i64;
-            l.v6 = (0_i64 as i8);
-            l.v7 = (0_i64 as i8);
-            l.v8 = l.a2;
-            l.v9 = 0_i64;
-            return Some(14);
-        }
-        14 => {
-            l.v10 = l.v9;
-            l.v11 = l.v8;
-            l.v12 = (l.v8 as i32);
-            return Some(if (((l.v12 as i64) & 128_i64) != 0_i64) { 15 } else { 22 });
-        }
-        15 => {
-            l.v13 = (((l.v12 as i64) & 31_i64) as i32);
-            l.v14 = (((l.v8.wrapping_add(1_i64)) & 63_i64) as i32);
-            return Some(if ((l.v12 as i64) <= 223_i64) { 16 } else { 17 });
-        }
-        16 => {
-            l.v8 = (l.v8 as i64).wrapping_add(2_i64);
-            l.v12 = (((l.v14 as i64) | ((l.v13 as i64).wrapping_shl((6_i64 as u32)))) as i32);
-            return Some(21);
-        }
-        17 => {
-            l.v15 = ((((l.v14 as i64).wrapping_shl((6_i64 as u32))) | ((l.v8.wrapping_add(2_i64)) & 63_i64)) as i32);
-            return Some(if ((l.v12 as i64) < 240_i64) { 18 } else { 19 });
-        }
-        18 => {
-            l.v8 = (l.v8 as i64).wrapping_add(3_i64);
-            l.v12 = ((((l.v13 as i64).wrapping_shl((12_i64 as u32))) | (l.v15 as i64)) as i32);
-            return Some(20);
-        }
-        19 => {
-            l.v8 = (l.v8 as i64).wrapping_add(4_i64);
-            l.v12 = (((((l.v12 as i64) & 7_i64).wrapping_shl((18_i64 as u32))) | (((l.v15 as i64).wrapping_shl((6_i64 as u32))) | ((l.v11.wrapping_add(3_i64)) & 63_i64))) as i32);
-            return Some(20);
-        }
-        20 => {
-            return Some(21);
-        }
-        21 => {
-            return Some(23);
-        }
-        22 => {
-            l.v8 = (l.v8 as i64).wrapping_add(1_i64) as i64;
-            return Some(23);
-        }
-        23 => {
-            l.v9 = (l.v8.wrapping_add((l.v10.wrapping_sub(l.v11))));
-            return Some(if (((l.v6 as i64) & 1_i64) != 0_i64) { 24 } else { 36 });
-        }
-        24 => {
-            l.v6 = (1_i64 as i8);
-            return Some(if (((l.v7 as i64) & 1_i64) != 0_i64) { 25 } else { 27 });
-        }
-        25 => {
-            return Some(33);
-        }
-        26 => {
-            return Some(27);
-        }
-        27 => {
-            return Some(if ((l.v12 as i64) == 34_i64) { 28 } else { 31 });
-        }
-        28 => {
-            l.v7 = (0_i64 as i8);
-            return Some(29);
-        }
-        29 => {
-            l.v6 = (0_i64 as i8);
-            return Some(14);
-        }
-        30 => {
-            return Some(31);
-        }
-        31 => {
-            return Some(if ((l.v12 as i64) != 92_i64) { 32 } else { 34 });
-        }
-        32 => {
-            return Some(33);
-        }
-        33 => {
-            l.v7 = (0_i64 as i8);
-            return Some(35);
-        }
-        34 => {
-            l.v7 = (1_i64 as i8);
-            l.v6 = (1_i64 as i8);
-            return Some(35);
-        }
-        35 => {
-            return Some(48);
-        }
-        36 => {
-            return Some(if ((l.v12 as i64) != 34_i64) { 37 } else { 47 });
-        }
-        37 => {
-            return Some(if ((l.v12 as i64) == 40_i64) { 38 } else { 39 });
-        }
-        38 => {
-            l.result = (l.result.wrapping_add(1_i64));
-            return Some(45);
-        }
-        39 => {
-            return Some(if ((l.v12 as i64) == 41_i64) { 40 } else { 44 });
-        }
-        _ => None,
-    }
+#[cfg(target_arch = "wasm32")]
+#[inline(always)]
+unsafe fn emit_libc_malloc(size: usize) -> *mut core::ffi::c_void {
+    let layout = std::alloc::Layout::from_size_align(size.max(1), 1).expect("valid layout");
+    std::alloc::alloc(layout) as *mut core::ffi::c_void
 }
 
-// split-helper 2/2 | addr=0xe501b0 | source=crates/kr-script/src/ks/emit.rs:1796 | blocks=40..70
-#[inline(never)]
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code, unreachable_patterns)]
-fn sub_e501b0_part1(l: &mut LocalsE501B0, pc: usize) -> Option<usize> {
-    #[allow(non_snake_case)] let malloc = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let memcpy = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let sub_16c973 = |_a: &[i64]| -> i64 { panic!("allocation failed") };
-    #[allow(non_snake_case)] let sub_1726a0 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let sub_e50420 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    match pc {
-        40 => {
-            l.result = (l.result.wrapping_sub(1_i64));
-            return Some(if ((l.result == 0_i64) && ((l.v10.wrapping_add(1_i64)) < l.a3)) { 41 } else { 43 });
-        }
-        41 => {
-            return Some(5);
-        }
-        42 => {
-            return Some(43);
-        }
-        43 => {
-            return Some(44);
-        }
-        44 => {
-            return Some(45);
-        }
-        45 => {
-            return Some(29);
-        }
-        46 => {
-            return Some(47);
-        }
-        47 => {
-            l.v6 = (1_i64 as i8);
-            return Some(48);
-        }
-        48 => {
-            return Some(if (l.v8 != (l.a2.wrapping_add(l.a3))) { 14 } else { 49 });
-        }
-        49 => {
-            return Some(if (l.result != 0_i64) { 50 } else { 52 });
-        }
-        50 => {
-            return Some(5);
-        }
-        51 => {
-            return Some(52);
-        }
-        52 => {
-            return Some(if (l.a3 == 1_i64) { 53 } else { 54 });
-        }
-        53 => {
-            let _ = sub_1726a0(&[0_i64, 0_i64, 0_i64, 0_i64, 0_i64, 0_i64]);
-            return Some(54);
-        }
-        54 => {
-            return Some(if ((l.a2.wrapping_add(1_i64)) <= -65_i64) { 55 } else { 56 });
-        }
-        55 => {
-            let _ = sub_1726a0(&[0_i64, 0_i64, 0_i64, (0_i64.wrapping_sub(1_i64)), 0_i64, 0_i64]);
-            return Some(56);
-        }
-        56 => {
-            l.v16 = ((if (l.a3 == 2_i64) { 1_i64 } else { 0_i64 }) != 0_i64);
-            l.a3 = (l.a3 as i64).wrapping_sub(2_i64);
-            return Some(if (l.a3 < 0_i64) { 57 } else { 59 });
-        }
-        57 => {
-            return Some(12);
-        }
-        58 => {
-            return Some(59);
-        }
-        59 => {
-            return Some(if ((l.v16 as i64) != 0_i64) { 60 } else { 64 });
-        }
-        60 => {
-            return Some(61);
-        }
-        61 => {
-            l.v19 = (0_i64 as u64);
-            return Some(62);
-        }
-        62 => {
-            let _ = (l.a1, (l.v19 as i64));
-            let _ = ((l.a1.wrapping_add(1_i64)), l.v5);
-            let _ = ((l.a1.wrapping_add(2_i64)), (l.v19 as i64));
-            l._ret = l.result;
-            return None;
-        }
-        63 => {
-            return Some(64);
-        }
-        64 => {
-            l.v18 = l.a1;
-            l.v19 = (l.a3 as u64);
-            l.v20 = malloc(&[0_i64]);
-            return Some(if (l.v20 != 0_i64) { 65 } else { 67 });
-        }
-        65 => {
-            l.v5 = l.v20;
-            l.result = memcpy(&[0_i64, (0_i64.wrapping_add(1_i64)), 0_i64]);
-            l.a1 = l.v18;
-            return Some(62);
-        }
-        66 => {
-            return Some(67);
-        }
-        67 => {
-            return Some(68);
-        }
-        68 => {
-            l.v24 = (sub_16c973(&[0_i64, 0_i64]) as f64);
-            l._ret = sub_e50420(&[0_i64]);
-            return None;
-        }
-        69 => {
-            return None;
-        }
-        _ => None,
+#[cfg(not(target_arch = "wasm32"))]
+#[inline(always)]
+unsafe fn emit_libc_free(ptr: *mut core::ffi::c_void) {
+    extern "C" {
+        fn free(ptr: *mut core::ffi::c_void);
     }
+    free(ptr);
+}
+
+#[cfg(target_arch = "wasm32")]
+#[inline(always)]
+unsafe fn emit_libc_free(_ptr: *mut core::ffi::c_void) {}
+
+#[inline(always)]
+unsafe fn emit_alloc_aligned(size: usize, align: usize) -> *mut u8 {
+    if size == 0 {
+        return align as *mut u8;
+    }
+    let _ = align;
+    emit_libc_malloc(size) as *mut u8
+}
+
+#[inline(always)]
+unsafe fn emit_memcpy(dst: *mut u8, src: *const u8, n: usize) -> *mut u8 {
+    core::ptr::copy_nonoverlapping(src, dst, n);
+    dst
+}
+
+#[inline(never)]
+fn emit_panic_cap_overflow(_a1: i64, _a2: i64, _a3: i64) -> ! {
+    panic!("capacity overflow");
+}
+
+#[inline(never)]
+fn emit_panic_alloc_error(align: usize, size: usize) -> ! {
+    panic!("memory allocation of {size} bytes (align {align}) failed");
+}
+
+#[inline(never)]
+fn emit_panic_slice_index(_s: usize, _len: usize, start: usize, end: usize, _loc: usize, _a6: f64) -> ! {
+    panic!("byte index {start}..{end} is not a char boundary");
+}
+
+#[inline(never)]
+fn emit_panic_oom_e50420(_a1: f64) -> ! {
+    panic!("allocation failed (0xe50420)");
 }
 
 // evidence=ida-playable | addr=0xe501b0 | size=616B | source=crates/kr-script/src/ks/emit.rs:1796
-// attributed_module=kr_script::ks::emit | attr_crate=kr-script | attr_source=crates/kr-script/src/ks/emit.rs:1796 | confidence=high
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code, unreachable_patterns)]
+#[allow(unused_variables, unused_assignments, unused_mut, unused_parens, dead_code)]
 pub fn sub_e501b0(mut a1: i64, mut a2: i64, mut a3: i64, mut a4: f64) -> i64 {
-    let mut l = LocalsE501B0 {
-        a1,
-        a2,
-        a3,
-        a4,
-        result: 0_i64,
-        v10: 0_i64,
-        v11: 0_i64,
-        v12: 0_i32,
-        v13: 0_i32,
-        v14: 0_i32,
-        v15: 0_i32,
-        v16: false,
-        v18: 0_i64,
-        v19: 0_u64,
-        v20: 0_i64,
-        v22: 0_i64,
-        v23: 0_i64,
-        v24: 0.0_f64,
-        v5: 0_i64,
-        v6: 0_i8,
-        v7: 0_i8,
-        v8: 0_i64,
-        v9: 0_i64,
-        _ret: 0_i64,
-    };
-    let mut _pc: usize = 0;
-    let mut _steps: u32 = 0;
-    'cfg: loop {
-        _steps = _steps.wrapping_add(1);
-        if _steps > 100_000 { break 'cfg; }
-        let next = match _pc / 40 {
-            0 => sub_e501b0_part0(&mut l, _pc),
-            1 => sub_e501b0_part1(&mut l, _pc),
-            _ => None,
-        };
-        match next {
-            Some(n) => _pc = n,
-            None => break 'cfg,
+    use self::emit_alloc_aligned as sub_308640;
+    use self::emit_libc_malloc as malloc;
+    use self::emit_memcpy as memcpy;
+    use self::emit_panic_alloc_error as sub_16c973;
+    use self::emit_panic_cap_overflow as sub_16c9a0;
+    use self::emit_panic_oom_e50420 as sub_e50420;
+    use self::emit_panic_slice_index as sub_1726a0;
+    unsafe {
+        let out = a1 as *mut u64;
+        let base = a2 as *const u8;
+        let mut result: i64 = 0;
+        let mut v5: u64 = 1;
+        let mut v19: u64 = 0;
+        let mut keep_whole = false;
+
+        if a3 == 0 {
+            *out = v19;
+            *out.add(1) = v5;
+            *out.add(2) = v19;
+            return result;
         }
+        if *base != 40 || *base.offset((a3 - 1) as isize) != 41 {
+            keep_whole = true;
+        } else {
+            let mut v6: u8 = 0;
+            let mut v7: u8 = 0;
+            let mut v8 = base;
+            let end = base.offset(a3 as isize);
+            let mut v9: usize = 0;
+            while v8 != end {
+                let v10 = v9;
+                let v11 = v8;
+                let mut v12 = *v8 as i32;
+                if (v12 & 0x80) != 0 {
+                    let v13 = v12 & 0x1F;
+                    let v14 = (*v8.add(1) as i32) & 0x3F;
+                    if (v12 as u8) <= 0xDF {
+                        v8 = v8.add(2);
+                        v12 = v14 | (v13 << 6);
+                    } else {
+                        let v15 = (v14 << 6) | ((*v8.add(2) as i32) & 0x3F);
+                        if (v12 as u8) < 0xF0 {
+                            v8 = v8.add(3);
+                            v12 = (v13 << 12) | v15;
+                        } else {
+                            v8 = v8.add(4);
+                            v12 = ((v12 & 7) << 18) | (v15 << 6) | ((*v11.add(3) as i32) & 0x3F);
+                        }
+                    }
+                } else {
+                    v8 = v8.add(1);
+                }
+                v9 = v10 + (v8 as usize - v11 as usize);
+                if (v6 & 1) != 0 {
+                    v6 = 1;
+                    if (v7 & 1) != 0 {
+                        v7 = 0;
+                    } else if v12 == 34 {
+                        v7 = 0;
+                        v6 = 0;
+                    } else if v12 != 92 {
+                        v7 = 0;
+                    } else {
+                        v7 = 1;
+                        v6 = 1;
+                    }
+                } else if v12 != 34 {
+                    if v12 == 40 {
+                        result = (result as i32 + 1) as i64;
+                    } else if v12 == 41 {
+                        result = (result as i32 - 1) as i64;
+                        if (result as i32) == 0 && (v10 + 1) < (a3 as usize) {
+                            keep_whole = true;
+                            break;
+                        }
+                    }
+                    v6 = 0;
+                } else {
+                    v6 = 1;
+                }
+            }
+            if (result as i32) != 0 {
+                keep_whole = true;
+            }
+        }
+
+        if keep_whole {
+            if a3 >= 0 {
+                v19 = a3 as u64;
+                let v23 = sub_308640(a3 as usize, 1);
+                if v23.is_null() {
+                    sub_16c973(1, v19 as usize);
+                    #[allow(unreachable_code)]
+                    {
+                        sub_e50420(0.0);
+                    }
+                }
+                v5 = v23 as u64;
+                result = memcpy(v23, base, v19 as usize) as i64;
+                *out = v19;
+                *out.add(1) = v5;
+                *out.add(2) = v19;
+                return result;
+            }
+            sub_16c9a0(a1, a2, a3);
+        }
+
+        if a3 == 1 {
+            sub_1726a0(a2 as usize, 1, 1, 0, 0, a4);
+        }
+        if (*base.add(1) as i8) <= -65 {
+            sub_1726a0(a2 as usize, a3 as usize, 1, (a3 - 1) as usize, 0, a4);
+        }
+        let v16 = a3 == 2;
+        a3 -= 2;
+        if a3 < 0 {
+            sub_16c9a0(a1, a2, a3);
+        }
+        if v16 {
+            v19 = 0;
+        } else {
+            v19 = a3 as u64;
+            let v20 = malloc(a3 as usize) as *mut u8;
+            if v20.is_null() {
+                sub_16c973(1, v19 as usize);
+                #[allow(unreachable_code)]
+                {
+                    sub_e50420(0.0);
+                }
+            }
+            v5 = v20 as u64;
+            result = memcpy(v20, base.add(1), v19 as usize) as i64;
+        }
+        *out = v19;
+        *out.add(1) = v5;
+        *out.add(2) = v19;
+        result
     }
-    l._ret
+}
+
+#[cfg(test)]
+mod lifted_emit_tests {
+    use super::{emit_libc_free, sub_e501b0};
+
+    fn run_strip_parens(input: &str) -> String {
+        let mut out = [0u64; 3];
+        sub_e501b0(out.as_mut_ptr() as i64, input.as_ptr() as i64, input.len() as i64, 0.0);
+        let len = out[0] as usize;
+        let ptr = out[1] as *mut u8;
+        if len == 0 {
+            return String::new();
+        }
+        let bytes = unsafe { core::slice::from_raw_parts(ptr, len) }.to_vec();
+        unsafe { emit_libc_free(ptr as *mut core::ffi::c_void) };
+        String::from_utf8(bytes).unwrap()
+    }
+
+    #[test]
+    fn test_e501b0_strips_outer_parens_and_respects_strings() {
+        assert_eq!(run_strip_parens(""), "");
+        assert_eq!(run_strip_parens("()"), "");
+        assert_eq!(run_strip_parens("foo"), "foo");
+        assert_eq!(run_strip_parens("(a + b)"), "a + b");
+        assert_eq!(run_strip_parens("((a + b))"), "(a + b)");
+        assert_eq!(run_strip_parens("(a) + (b)"), "(a) + (b)");
+        assert_eq!(run_strip_parens("(\"a)b\")"), "\"a)b\"");
+        assert_eq!(run_strip_parens("(\"a\\\")b\")"), "\"a\\\")b\"");
+        assert_eq!(run_strip_parens("(héllo)"), "héllo");
+    }
 }

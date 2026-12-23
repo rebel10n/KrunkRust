@@ -38261,290 +38261,133 @@ pub fn sub_93fac0(mut a1: i64, mut a2: i64, mut a3: i64, mut a4: i64, mut a5: i6
 
 // evidence=ida-playable | addr=0x93f780 | size=637B | source=crates/kr-assets/src/loaders/fbx/mod.rs:?
 #[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
-pub fn sub_93f780(mut a1: i64, mut a2: i64) -> i64 {
-    let mut result: i64 = 0_i64;
-    let mut v10: i64 = 0_i64;
-    let mut v11: i64 = 0_i64;
-    let mut v12: i64 = 0_i64;
-    let mut v13: i64 = 0_i64;
-    let mut v14: i64 = 0_i64;
-    let mut v15: i64 = 0_i64;
-    let mut v16: i64 = 0_i64;
-    let mut v17: u64 = 0_u64;
-    let mut v18: i64 = 0_i64;
-    let mut v19: i64 = 0_i64;
-    let mut v2: u64 = 0_u64;
-    let mut v20: i64 = 0_i64;
-    let mut v21: i64 = 0_i64;
-    let mut v22: f64 = 0.0_f64;
-    let mut v23: i64 = 0_i64;
-    let mut v24: i64 = 0_i64;
-    let mut v25: i64 = 0_i64;
-    let mut v26: i64 = 0_i64;
-    let mut v27: i64 = 0_i64;
-    let mut v28: i64 = 0_i64;
-    let mut v29: i64 = 0_i64;
-    let mut v3: i64 = 0_i64;
-    let mut v30: i64 = 0_i64;
-    let mut v31: i64 = 0_i64;
-    let mut v32: i64 = 0_i64;
-    let mut v33: i64 = 0_i64;
-    let mut v34: i64 = 0_i64;
-    let mut v4: i64 = 0_i64;
-    let mut v5: i64 = 0_i64;
-    let mut v7: i64 = 0_i64;
-    let mut v8: i64 = 0_i64;
-    let mut v9: i64 = 0_i64;
-    #[allow(non_snake_case)] let malloc = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let memcpy = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let sub_16c973 = |_a: &[i64]| -> i64 { panic!("allocation failed") };
-    #[allow(non_snake_case)] let sub_93fa00 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    let mut _pc: usize = 0;
-    let mut _steps: u32 = 0;
-    'cfg: loop {
-        _steps = _steps.wrapping_add(1);
-        if _steps > 100_000 { break 'cfg; }
-        match _pc {
-            0 => {
-                v5 = (a2.wrapping_add(2_i64));
-                result = 8_i64;
-                v7 = 8_i64;
-                v23 = v5;
-                _pc = if (v5 != 0_i64) { 1 } else { 27 };
+pub unsafe fn sub_93f780(a1: *mut usize, a2: *const usize) -> usize {
+    extern "C" {
+        fn malloc(size: usize) -> *mut core::ffi::c_void;
+        fn memcpy(
+            dst: *mut core::ffi::c_void,
+            src: *const core::ffi::c_void,
+            n: usize,
+        ) -> *mut core::ffi::c_void;
+    }
+
+    let sub_16c973 = |align: usize, size: usize| -> ! {
+        panic!("memory allocation of {size} bytes (align {align}) failed")
+    };
+    let word = core::mem::size_of::<usize>();
+    let off_8 = word;
+    let off_16 = 2 * word;
+    let off_24 = 3 * word;
+    let entry_32 = 4 * word;
+
+    let v5 = *a2.add(2);
+    let mut result: usize = core::mem::align_of::<usize>();
+    let mut v7: usize = core::mem::align_of::<usize>();
+    if v5 != 0 {
+        let src_ptr = *a2.add(1) as *const u8;
+        let alloc_bytes = entry_32 * v5;
+        let dst = malloc(alloc_bytes) as *mut u8;
+        if dst.is_null() {
+            sub_16c973(8, alloc_bytes);
+            sub_93fa00(a1);
+        }
+        v7 = dst as usize;
+        let mut v4: usize = 0;
+        let mut rem = v5;
+        while rem != 0 {
+            let s = src_ptr.add(v4);
+            let d = dst.add(v4);
+            let v13 = *(s as *const usize);
+            let cap = *(s.add(off_8) as *const usize);
+            let v12: usize;
+            let v2: usize;
+            let v3: usize;
+            if cap as isize == -1 {
+                v12 = (-1_isize) as usize;
+                v2 = *(s.add(off_16) as *const usize);
+                v3 = *(s.add(off_24) as *const usize);
+            } else {
+                v3 = *(s.add(off_24) as *const usize);
+                if v3 != 0 {
+                    let sbuf = *(s.add(off_16) as *const *const core::ffi::c_void);
+                    let dbuf = malloc(v3);
+                    if dbuf.is_null() {
+                        sub_16c973(1, v3);
+                    }
+                    memcpy(dbuf, sbuf, v3);
+                    v2 = dbuf as usize;
+                    v12 = v3;
+                } else {
+                    v2 = 1;
+                    v12 = 0;
+                }
             }
-            1 => {
-                v24 = a2;
-                v8 = (a2.wrapping_add(1_i64));
-                v9 = (32_i64.wrapping_mul(v5));
-                v10 = malloc(&[(32_i64.wrapping_mul(v5))]);
-                _pc = if (v10 == 0_i64) { 2 } else { 4 };
-            }
-            2 => {
-                _pc = 16;
-            }
-            3 => {
-                _pc = 4;
-            }
-            4 => {
-                v7 = v10;
-                v4 = 0_i64;
-                v11 = v8;
-                v26 = v10;
-                v30 = (32_i64.wrapping_mul(v5));
-                v28 = v8;
-                _pc = 5;
-            }
-            5 => {
-                _pc = if true { 6 } else { 26 };
-            }
-            6 => {
-                _pc = if (v9 == v4) { 7 } else { 10 };
-            }
-            7 => {
-                _pc = 8;
-            }
-            8 => {
-                v5 = v23;
-                result = 8_i64;
-                a2 = v24;
-                _pc = 26;
-            }
-            9 => {
-                _pc = 10;
-            }
-            10 => {
-                v13 = v8;
-                _pc = if ((v8.wrapping_add(1_i64)) == -1_i64) { 11 } else { 12 };
-            }
-            11 => {
-                v12 = -1_i64;
-                _pc = 22;
-            }
-            12 => {
-                // field: GeometryVertex::uv ([f32; 2] @ +24)
-                v3 = (v11.wrapping_add((v4.wrapping_add(24_i64))));
-                _pc = if (v3 != 0_i64) { 13 } else { 20 };
-            }
-            13 => {
-                v32 = v8;
-                v9 = (v11.wrapping_add((v4.wrapping_add(16_i64))));
-                v14 = malloc(&[v3]);
-                _pc = if (v14 == 0_i64) { 14 } else { 19 };
-            }
-            14 => {
-                let _ = sub_16c973(&[1_i64, v3]);
-                _pc = 15;
-            }
-            15 => {
-                let _ = sub_16c973(&[1_i64, (v2 as i64)]);
-                _pc = 16;
-            }
-            16 => {
-                let _ = sub_16c973(&[8_i64, v9]);
-                _pc = 17;
-            }
-            17 => {
-                v22 = (sub_16c973(&[8_i64, v3]) as f64);
-                return sub_93fa00(&[(v22 as i64)]);
-            }
-            18 => {
-                _pc = 19;
-            }
-            19 => {
-                v2 = (v14 as u64);
-                let _ = memcpy(&[v14, v9, v3]);
-                v12 = v3;
-                v7 = v26;
-                v9 = v30;
-                v11 = v28;
-                v13 = v32;
-                _pc = 21;
-            }
-            20 => {
-                v2 = (1_i64 as u64);
-                v3 = 0_i64;
-                v12 = 0_i64;
-                _pc = 21;
-            }
-            21 => {
-                _pc = 22;
-            }
-            22 => {
-                v5 = (v5 as i64).wrapping_sub(1_i64) as i64;
-                v8 = (v8 as i64).wrapping_add(4_i64);
-                let _ = ((v7.wrapping_add(v4)), v13);
-                let _ = ((v7.wrapping_add((v4.wrapping_add(8_i64)))), v12);
-                let _ = ((v7.wrapping_add((v4.wrapping_add(16_i64)))), (v2 as i64));
-                // field: GeometryVertex::uv ([f32; 2] @ +24)
-                let _ = ((v7.wrapping_add((v4.wrapping_add(24_i64)))), v3);
-                v4 = (v4 as i64).wrapping_add(32_i64);
-                _pc = if (v5 == 0_i64) { 23 } else { 25 };
-            }
-            23 => {
-                _pc = 8;
-            }
-            24 => {
-                _pc = 25;
-            }
-            25 => {
-                _pc = 5;
-            }
-            26 => {
-                _pc = 27;
-            }
-            27 => {
-                v15 = (a2.wrapping_add(5_i64));
-                _pc = if (v15 != 0_i64) { 28 } else { 46 };
-            }
-            28 => {
-                v27 = v7;
-                v16 = (a2.wrapping_add(4_i64));
-                v3 = (32_i64.wrapping_mul(v15));
-                result = malloc(&[(32_i64.wrapping_mul(v15))]);
-                _pc = if (result == 0_i64) { 29 } else { 31 };
-            }
-            29 => {
-                _pc = 17;
-            }
-            30 => {
-                _pc = 31;
-            }
-            31 => {
-                v9 = 0_i64;
-                v18 = v16;
-                v34 = v15;
-                v19 = v15;
-                v31 = result;
-                v29 = (32_i64.wrapping_mul(v15));
-                v25 = v16;
-                _pc = 32;
-            }
-            32 => {
-                _pc = if (v3 == v9) { 33 } else { 35 };
-            }
-            33 => {
-                _pc = 45;
-            }
-            34 => {
-                _pc = 35;
-            }
-            35 => {
-                v20 = v16;
-                _pc = if ((v16.wrapping_add(1_i64)) == -1_i64) { 36 } else { 37 };
-            }
-            36 => {
-                v2 = (-1_i64 as u64);
-                _pc = 44;
-            }
-            37 => {
-                // field: GeometryVertex::uv ([f32; 2] @ +24)
-                v2 = ((v9.wrapping_add((v18.wrapping_add(24_i64)))) as u64);
-                _pc = if ((v2 as i64) != 0_i64) { 38 } else { 42 };
-            }
-            38 => {
-                v33 = v16;
-                v3 = (v9.wrapping_add((v18.wrapping_add(16_i64))));
-                v21 = malloc(&[(v2 as i64)]);
-                _pc = if (v21 == 0_i64) { 39 } else { 41 };
-            }
-            39 => {
-                _pc = 15;
-            }
-            40 => {
-                _pc = 41;
-            }
-            41 => {
-                v4 = v21;
-                let _ = memcpy(&[v21, v3, (v2 as i64)]);
-                v17 = ((v2 as i64) as u64);
-                result = v31;
-                v3 = v29;
-                v18 = v25;
-                v20 = v33;
-                _pc = 43;
-            }
-            42 => {
-                v4 = 1_i64;
-                v2 = (0_i64 as u64);
-                v17 = (0_i64 as u64);
-                _pc = 43;
-            }
-            43 => {
-                _pc = 44;
-            }
-            44 => {
-                v19 = (v19 as i64).wrapping_sub(1_i64) as i64;
-                v16 = (v16 as i64).wrapping_add(4_i64);
-                let _ = ((v9.wrapping_add(result)), v20);
-                let _ = ((v9.wrapping_add((result.wrapping_add(8_i64)))), (v2 as i64));
-                let _ = ((v9.wrapping_add((result.wrapping_add(16_i64)))), v4);
-                // field: GeometryVertex::uv ([f32; 2] @ +24)
-                let _ = ((v9.wrapping_add((result.wrapping_add(24_i64)))), (v17 as i64));
-                v9 = (v9 as i64).wrapping_add(32_i64);
-                _pc = if (v19 != 0_i64) { 32 } else { 45 };
-            }
-            45 => {
-                v5 = v23;
-                v7 = v27;
-                v15 = v34;
-                _pc = 46;
-            }
-            46 => {
-                let _ = (a1, v5);
-                let _ = ((a1.wrapping_add(1_i64)), v7);
-                let _ = ((a1.wrapping_add(2_i64)), v5);
-                let _ = ((a1.wrapping_add(3_i64)), v15);
-                let _ = ((a1.wrapping_add(4_i64)), result);
-                let _ = ((a1.wrapping_add(5_i64)), v15);
-                return result;
-            }
-            47 => {
-                break 'cfg;
-            }
-            _ => break 'cfg,
+            *(d as *mut usize) = v13;
+            *(d.add(off_8) as *mut usize) = v12;
+            *(d.add(off_16) as *mut usize) = v2;
+            *(d.add(off_24) as *mut usize) = v3;
+            v4 += entry_32;
+            rem -= 1;
         }
     }
-    0_i64
+
+    let v15 = *a2.add(5);
+    if v15 != 0 {
+        let src_ptr = *a2.add(4) as *const u8;
+        let alloc_bytes = entry_32 * v15;
+        let dst = malloc(alloc_bytes) as *mut u8;
+        if dst.is_null() {
+            sub_16c973(8, alloc_bytes);
+            sub_93fa00(a1);
+        }
+        result = dst as usize;
+        let mut v9: usize = 0;
+        let mut rem = v15;
+        while rem != 0 {
+            let s = src_ptr.add(v9);
+            let d = dst.add(v9);
+            let v20 = *(s as *const usize);
+            let cap = *(s.add(off_8) as *const usize);
+            let mut v2: usize;
+            let v4: usize;
+            let v17: usize;
+            if cap as isize == -1 {
+                v2 = (-1_isize) as usize;
+                v4 = *(s.add(off_16) as *const usize);
+                v17 = *(s.add(off_24) as *const usize);
+            } else {
+                v2 = *(s.add(off_24) as *const usize);
+                if v2 != 0 {
+                    let sbuf = *(s.add(off_16) as *const *const core::ffi::c_void);
+                    let dbuf = malloc(v2);
+                    if dbuf.is_null() {
+                        sub_16c973(1, v2);
+                    }
+                    memcpy(dbuf, sbuf, v2);
+                    v4 = dbuf as usize;
+                    v17 = v2;
+                } else {
+                    v4 = 1;
+                    v2 = 0;
+                    v17 = 0;
+                }
+            }
+            *(d as *mut usize) = v20;
+            *(d.add(off_8) as *mut usize) = v2;
+            *(d.add(off_16) as *mut usize) = v4;
+            *(d.add(off_24) as *mut usize) = v17;
+            v9 += entry_32;
+            rem -= 1;
+        }
+    }
+
+    *a1 = v5;
+    *a1.add(1) = v7;
+    *a1.add(2) = v5;
+    *a1.add(3) = v15;
+    *a1.add(4) = result;
+    *a1.add(5) = v15;
+    result
 }
 
 // evidence=ida-playable | addr=0x93fa00 | size=189B | source=crates/kr-assets/src/loaders/fbx/mod.rs:?
@@ -38595,325 +38438,169 @@ pub unsafe fn sub_93fa00(a1: *mut usize) {
 
 // evidence=ida-playable | addr=0x948860 | size=852B | source=crates/kr-assets/src/loaders/fbx/mod.rs:?
 #[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
-pub fn sub_948860(mut a1: i64, mut a2: i64, mut a3: u64, mut a4: i64, mut a5: i64) -> i64 {
-    let mut result: i64 = 0_i64;
-    let mut v10: i64 = 0_i64;
-    let mut v11: i64 = 0_i64;
-    let mut v12: i64 = 0_i64;
-    let mut v13: i64 = 0_i64;
-    let mut v14: i64 = 0_i64;
-    let mut v15: i64 = 0_i64;
-    let mut v16: i64 = 0_i64;
-    let mut v17: i64 = 0_i64;
-    let mut v18: i64 = 0_i64;
-    let mut v19: i64 = 0_i64;
-    let mut v20: i64 = 0_i64;
-    let mut v21: f64 = 0.0_f64;
-    let mut v22: i64 = 0_i64;
-    let mut v23: i64 = 0_i64;
-    let mut v24: u64 = 0_u64;
-    let mut v25: i64 = 0_i64;
-    let mut v26: i64 = 0_i64;
-    let mut v27: u64 = 0_u64;
-    let mut v28: i64 = 0_i64;
-    let mut v29: i64 = 0_i64;
-    let mut v30: u64 = 0_u64;
-    let mut v31: i64 = 0_i64;
-    let mut v33: i64 = 0_i64;
-    let mut v34: i64 = 0_i64;
-    let mut v35: i64 = 0_i64;
-    let mut v36: i64 = 0_i64;
-    let mut v37: i64 = 0_i64;
-    let mut v38: i64 = 0_i64;
-    let mut v39: i64 = 0_i64;
-    let mut v40: f64 = 0.0_f64;
-    let mut v41: i64 = 0_i64;
-    let mut v6: i64 = 0_i64;
-    let mut v7: i64 = 0_i64;
-    let mut v8: u64 = 0_u64;
-    let mut v9: i64 = 0_i64;
-    #[allow(non_snake_case)] let malloc = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let sub_16c973 = |_a: &[i64]| -> i64 { panic!("allocation failed") };
-    #[allow(non_snake_case)] let sub_16c9a0 = |_a: &[i64]| -> i64 { panic!("capacity overflow") };
-    #[allow(non_snake_case)] let sub_1e8220 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let sub_948bc0 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    let mut _pc: usize = 0;
-    let mut _steps: u32 = 0;
-    'cfg: loop {
-        _steps = _steps.wrapping_add(1);
-        if _steps > 100_000 { break 'cfg; }
-        match _pc {
-            0 => {
-                v6 = (24_i64.wrapping_mul((a3 as i64)));
-                v7 = 9223372036854775801_i64;
-                v7 = (((((v7 as i64) >> 8) << 8) | (((if ((24_i64.wrapping_mul((a3 as i64))) < 9223372036854775801_i64) { 1_i64 } else { 0_i64 }) as u8) as i64)));
-                _pc = if ((v7 & (if ((a3 as i64) < 768614336404564651_i64) { 1_i64 } else { 0_i64 })) == 0_i64) { 1 } else { 2 };
+pub unsafe fn sub_948860(
+    a1: *mut usize,
+    mut a2: *const f64,
+    a3: usize,
+    a4: *const [*const usize; 3],
+    a5: *const [f64; 3],
+) -> *mut u64 {
+    extern "C" {
+        fn malloc(size: usize) -> *mut core::ffi::c_void;
+        fn realloc(ptr: *mut core::ffi::c_void, size: usize) -> *mut core::ffi::c_void;
+    }
+
+    let sub_16c9a0 = || -> ! {
+        panic!("capacity overflow")
+    };
+    let sub_16c973 = |align: usize, size: usize| -> ! {
+        panic!("memory allocation of {size} bytes (align {align}) failed")
+    };
+    let sub_1e8220 = |vec: &mut [usize; 3]| {
+        let old_cap = vec[0];
+        let new_cap = if old_cap == 0 { 4 } else { old_cap.checked_mul(2).unwrap_or_else(|| sub_16c9a0()) };
+        let new_bytes = new_cap.checked_mul(8).unwrap_or_else(|| sub_16c9a0());
+        let p = if old_cap == 0 {
+            malloc(new_bytes)
+        } else {
+            realloc(vec[1] as *mut core::ffi::c_void, new_bytes)
+        };
+        if p.is_null() {
+            sub_16c973(8, new_bytes);
+        }
+        vec[0] = new_cap;
+        vec[1] = p as usize;
+    };
+
+    let v6: u64 = 24_u64.wrapping_mul(a3 as u64);
+    let v7 = v6 < 0x7FFF_FFFF_FFFF_FFF9_u64;
+    if !(v7 && (a3 as u64) < 0x0AAA_AAAA_AAAA_AAAB_u64) {
+        sub_16c9a0();
+    }
+    let mut v11: *mut u64;
+    let v12: usize;
+    if v6 != 0 {
+        v11 = malloc(v6 as usize) as *mut u64;
+        if v11.is_null() {
+            sub_16c973(8, v6 as usize);
+            let _ = sub_948bc0;
+            unreachable!();
+        }
+        v12 = 3 * a3;
+    } else {
+        v11 = 8_usize as *mut u64;
+        v12 = 0;
+    }
+    let mut v34_vec: [usize; 3] = [v12, v11 as usize, 0];
+    if a3 != 0 {
+        let v13 = a2.add(a3);
+        let chans = *a4;
+        let v14 = chans[0];
+        let v15 = chans[1];
+        let v16 = chans[2];
+        let mut v17: u64 = (*a5)[0].to_bits();
+        let mut v18: u64 = (*a5)[1].to_bits();
+        let mut v19: u64 = (*a5)[2].to_bits();
+        let mut v20: usize = 0;
+        loop {
+            let v21: f64 = *a2;
+            if *v14 as isize != -1 {
+                let v22 = *v14.add(2);
+                if v22 != 0 {
+                    let times_ptr = *v14.add(1) as *const f64;
+                    let mut v24: usize = 0;
+                    let mut found = false;
+                    while v24 < v22 {
+                        if *times_ptr.add(v24) == v21 {
+                            found = true;
+                            break;
+                        }
+                        v24 += 1;
+                    }
+                    if found {
+                        v17 = 0x7FF8_0000_0000_0000_u64;
+                        if v24 < *v14.add(5) {
+                            let vals_ptr = *v14.add(4) as *const u64;
+                            v17 = *vals_ptr.add(v24);
+                        }
+                    }
+                }
             }
-            1 => {
-                let _ = sub_16c9a0(&[a1, v7, (a3 as i64)]);
-                _pc = 2;
+            if v20 == v34_vec[0] {
+                sub_1e8220(&mut v34_vec);
+                v11 = v34_vec[1] as *mut u64;
             }
-            2 => {
-                v41 = a1;
-                _pc = if (v6 != 0_i64) { 3 } else { 7 };
+            *v11.add(v20) = v17;
+            v34_vec[2] = v20 + 1;
+
+            if *v15 as isize != -1 {
+                let v25 = *v15.add(2);
+                if v25 != 0 {
+                    let times_ptr = *v15.add(1) as *const f64;
+                    let mut v27: usize = 0;
+                    let mut found = false;
+                    while v27 < v25 {
+                        if *times_ptr.add(v27) == v21 {
+                            found = true;
+                            break;
+                        }
+                        v27 += 1;
+                    }
+                    if found {
+                        v18 = 0x7FF8_0000_0000_0000_u64;
+                        if v27 < *v15.add(5) {
+                            let vals_ptr = *v15.add(4) as *const u64;
+                            v18 = *vals_ptr.add(v27);
+                        }
+                    }
+                }
             }
-            3 => {
-                v8 = ((a3 as i64) as u64);
-                v9 = a4;
-                v10 = a5;
-                v11 = malloc(&[(24_i64.wrapping_mul((a3 as i64)))]);
-                _pc = if (v11 == 0_i64) { 4 } else { 6 };
+            if v20 + 1 == v34_vec[0] {
+                sub_1e8220(&mut v34_vec);
+                v11 = v34_vec[1] as *mut u64;
             }
-            4 => {
-                let _ = sub_16c973(&[8_i64, v6]);
-                return sub_948bc0(&[v33]);
+            *v11.add(v20 + 1) = v18;
+            v34_vec[2] = v20 + 2;
+
+            if *v16 as isize != -1 {
+                let v28 = *v16.add(2);
+                if v28 != 0 {
+                    let times_ptr = *v16.add(1) as *const f64;
+                    let mut v30: usize = 0;
+                    let mut found = false;
+                    while v30 < v28 {
+                        if *times_ptr.add(v30) == v21 {
+                            found = true;
+                            break;
+                        }
+                        v30 += 1;
+                    }
+                    if found {
+                        v19 = 0x7FF8_0000_0000_0000_u64;
+                        if v30 < *v16.add(5) {
+                            let vals_ptr = *v16.add(4) as *const u64;
+                            v19 = *vals_ptr.add(v30);
+                        }
+                    }
+                }
             }
-            5 => {
-                _pc = 6;
+            if v20 + 2 == v34_vec[0] {
+                sub_1e8220(&mut v34_vec);
+                v11 = v34_vec[1] as *mut u64;
             }
-            6 => {
-                a3 = ((v8 as i64) as u64);
-                v12 = (3_i64.wrapping_mul((v8 as i64)));
-                a5 = v10;
-                a4 = v9;
-                _pc = 8;
+            a2 = a2.add(1);
+            *v11.add(v20 + 2) = v19;
+            v20 += 3;
+            v34_vec[2] = v20;
+            if a2 == v13 {
+                break;
             }
-            7 => {
-                v11 = 0_i64;
-                v12 = 0_i64;
-                _pc = 8;
-            }
-            8 => {
-                v34 = v12;
-                v35 = v11;
-                v36 = 0_i64;
-                _pc = if ((a3 as i64) != 0_i64) { 9 } else { 57 };
-            }
-            9 => {
-                v13 = (a2.wrapping_add((a3 as i64)));
-                v14 = a4;
-                v15 = (a4.wrapping_add(8_i64));
-                v16 = (a4.wrapping_add(16_i64));
-                v17 = a5;
-                v18 = (a5.wrapping_add(1_i64));
-                v19 = (a5.wrapping_add(2_i64));
-                v20 = 0_i64;
-                _pc = 10;
-            }
-            10 => {
-                v21 = (a2 as f64);
-                _pc = if (v14 != -1_i64) { 11 } else { 22 };
-            }
-            11 => {
-                v22 = (v14.wrapping_add(2_i64));
-                _pc = if (v22 != 0_i64) { 12 } else { 21 };
-            }
-            12 => {
-                v23 = (8_i64.wrapping_mul(v22));
-                v24 = (0_i64 as u64);
-                _pc = 13;
-            }
-            13 => {
-                _pc = if (((v14.wrapping_add(1_i64)).wrapping_add((8_i64.wrapping_mul((v24 as i64))))) != (v21 as i64)) { 14 } else { 18 };
-            }
-            14 => {
-                v24 = (v24 as i64).wrapping_add(1_i64) as u64;
-                v23 = (v23 as i64).wrapping_sub(8_i64);
-                _pc = if (v23 == 0_i64) { 15 } else { 17 };
-            }
-            15 => {
-                _pc = 23;
-            }
-            16 => {
-                _pc = 17;
-            }
-            17 => {
-                _pc = 13;
-            }
-            18 => {
-                v17 = 9221120237041090560_i64;
-                _pc = if ((v24 as i64) < (v14.wrapping_add(5_i64))) { 19 } else { 20 };
-            }
-            19 => {
-                v17 = ((v14.wrapping_add(4_i64)).wrapping_add((8_i64.wrapping_mul((v24 as i64)))));
-                _pc = 20;
-            }
-            20 => {
-                _pc = 21;
-            }
-            21 => {
-                _pc = 22;
-            }
-            22 => {
-                _pc = 23;
-            }
-            23 => {
-                _pc = if (v20 == v34) { 24 } else { 25 };
-            }
-            24 => {
-                v39 = v17;
-                v38 = v18;
-                v37 = v19;
-                v40 = ((v21 as i64) as f64);
-                let _ = sub_1e8220(&[v34]);
-                v21 = ((v40 as i64) as f64);
-                v19 = v37;
-                v18 = v38;
-                v17 = v39;
-                v11 = v35;
-                _pc = 25;
-            }
-            25 => {
-                let _ = ((v11.wrapping_add(v20)), v17);
-                v36 = (v20.wrapping_add(1_i64));
-                _pc = if (v15 != -1_i64) { 26 } else { 37 };
-            }
-            26 => {
-                v25 = (v15.wrapping_add(2_i64));
-                _pc = if (v25 != 0_i64) { 27 } else { 36 };
-            }
-            27 => {
-                v26 = (8_i64.wrapping_mul(v25));
-                v27 = (0_i64 as u64);
-                _pc = 28;
-            }
-            28 => {
-                _pc = if (((v15.wrapping_add(1_i64)).wrapping_add((8_i64.wrapping_mul((v27 as i64))))) != (v21 as i64)) { 29 } else { 33 };
-            }
-            29 => {
-                v27 = (v27 as i64).wrapping_add(1_i64) as u64;
-                v26 = (v26 as i64).wrapping_sub(8_i64);
-                _pc = if (v26 == 0_i64) { 30 } else { 32 };
-            }
-            30 => {
-                _pc = 38;
-            }
-            31 => {
-                _pc = 32;
-            }
-            32 => {
-                _pc = 28;
-            }
-            33 => {
-                v18 = 9221120237041090560_i64;
-                _pc = if ((v27 as i64) < (v15.wrapping_add(5_i64))) { 34 } else { 35 };
-            }
-            34 => {
-                v18 = ((v15.wrapping_add(4_i64)).wrapping_add((8_i64.wrapping_mul((v27 as i64)))));
-                _pc = 35;
-            }
-            35 => {
-                _pc = 36;
-            }
-            36 => {
-                _pc = 37;
-            }
-            37 => {
-                _pc = 38;
-            }
-            38 => {
-                _pc = if ((v20.wrapping_add(1_i64)) == v34) { 39 } else { 40 };
-            }
-            39 => {
-                v38 = v18;
-                v39 = v17;
-                v37 = v19;
-                v40 = ((v21 as i64) as f64);
-                let _ = sub_1e8220(&[v34]);
-                v21 = ((v40 as i64) as f64);
-                v19 = v37;
-                v18 = v38;
-                v17 = v39;
-                _pc = 40;
-            }
-            40 => {
-                v11 = v35;
-                let _ = ((v35.wrapping_add((v20.wrapping_add(1_i64)))), v18);
-                v36 = (v20.wrapping_add(2_i64));
-                _pc = if (v16 != -1_i64) { 41 } else { 52 };
-            }
-            41 => {
-                v28 = (v16.wrapping_add(2_i64));
-                _pc = if (v28 != 0_i64) { 42 } else { 51 };
-            }
-            42 => {
-                v29 = (8_i64.wrapping_mul(v28));
-                v30 = (0_i64 as u64);
-                _pc = 43;
-            }
-            43 => {
-                _pc = if (((v16.wrapping_add(1_i64)).wrapping_add((8_i64.wrapping_mul((v30 as i64))))) != (v21 as i64)) { 44 } else { 48 };
-            }
-            44 => {
-                v30 = (v30 as i64).wrapping_add(1_i64) as u64;
-                v29 = (v29 as i64).wrapping_sub(8_i64);
-                _pc = if (v29 == 0_i64) { 45 } else { 47 };
-            }
-            45 => {
-                _pc = 53;
-            }
-            46 => {
-                _pc = 47;
-            }
-            47 => {
-                _pc = 43;
-            }
-            48 => {
-                v19 = 9221120237041090560_i64;
-                _pc = if ((v30 as i64) < (v16.wrapping_add(5_i64))) { 49 } else { 50 };
-            }
-            49 => {
-                v19 = ((v16.wrapping_add(4_i64)).wrapping_add((8_i64.wrapping_mul((v30 as i64)))));
-                _pc = 50;
-            }
-            50 => {
-                _pc = 51;
-            }
-            51 => {
-                _pc = 52;
-            }
-            52 => {
-                _pc = 53;
-            }
-            53 => {
-                _pc = if ((v20.wrapping_add(2_i64)) == v34) { 54 } else { 55 };
-            }
-            54 => {
-                v37 = v19;
-                v39 = v17;
-                v38 = v18;
-                let _ = sub_1e8220(&[v34]);
-                v19 = v37;
-                v18 = v38;
-                v17 = v39;
-                v11 = v35;
-                _pc = 55;
-            }
-            55 => {
-                a2 = (a2 as i64).wrapping_add(1_i64) as i64;
-                let _ = ((v11.wrapping_add((v20.wrapping_add(2_i64)))), v19);
-                v20 = (v20 as i64).wrapping_add(3_i64);
-                v36 = v20;
-                _pc = if (a2 != v13) { 10 } else { 56 };
-            }
-            56 => {
-                _pc = 57;
-            }
-            57 => {
-                v31 = v41;
-                let _ = ((v41.wrapping_add(2_i64)), v36);
-                let _ = (v31, v34);
-                result = v35;
-                let _ = ((v31.wrapping_add(1_i64)), v35);
-                return result;
-            }
-            58 => {
-                break 'cfg;
-            }
-            _ => break 'cfg,
         }
     }
-    0_i64
+    *a1 = v34_vec[0];
+    *a1.add(1) = v34_vec[1];
+    *a1.add(2) = v34_vec[2];
+    v34_vec[1] as *mut u64
 }
 
 // split-locals | addr=0x948bc0 | source=crates/kr-assets/src/loaders/fbx/mod.rs:? | blocks=92 | chunks=3
@@ -39910,6 +39597,123 @@ mod tests_fbx_mod {
                 2usize,
             ];
             sub_93fa00(pair.as_mut_ptr());
+        }
+    }
+
+    #[test]
+    fn test_93f780_clones_and_frees_pair_vecs() {
+        let s1 = b"DiffuseColor";
+        let s2 = b"NormalMap";
+        let src_first: [usize; 12] = [
+            // Entry 0: owned non-empty string
+            42,
+            s1.len(),
+            s1.as_ptr() as usize,
+            s1.len(),
+            // Entry 1: empty string
+            99,
+            0,
+            1,
+            0,
+            // Entry 2: sentinel (-1)
+            7,
+            (-1_isize) as usize,
+            0,
+            0,
+        ];
+        let src_second: [usize; 4] = [13, s2.len(), s2.as_ptr() as usize, s2.len()];
+        let src_pair: [usize; 6] = [
+            3,
+            src_first.as_ptr() as usize,
+            3,
+            1,
+            src_second.as_ptr() as usize,
+            1,
+        ];
+        let mut cloned = [0usize; 6];
+        unsafe {
+            super::sub_93f780(cloned.as_mut_ptr(), src_pair.as_ptr());
+            assert_eq!(cloned[0], 3);
+            assert_eq!(cloned[2], 3);
+            assert_eq!(cloned[3], 1);
+            assert_eq!(cloned[5], 1);
+
+            let out1 = cloned[1] as *const usize;
+            assert_eq!(*out1.add(0), 42);
+            assert_eq!(*out1.add(1), s1.len());
+            assert_ne!(*out1.add(2), s1.as_ptr() as usize);
+            assert_eq!(
+                core::slice::from_raw_parts(*out1.add(2) as *const u8, *out1.add(3)),
+                s1
+            );
+            assert_eq!(*out1.add(4), 99);
+            assert_eq!(*out1.add(5), 0);
+            assert_eq!(*out1.add(6), 1);
+            assert_eq!(*out1.add(7), 0);
+            assert_eq!(*out1.add(8), 7);
+            assert_eq!(*out1.add(9) as isize, -1);
+
+            let out2 = cloned[4] as *const usize;
+            assert_eq!(*out2.add(0), 13);
+            assert_ne!(*out2.add(2), s2.as_ptr() as usize);
+            assert_eq!(
+                core::slice::from_raw_parts(*out2.add(2) as *const u8, *out2.add(3)),
+                s2
+            );
+
+            // Free via the exact paired destructor sub_93fa00.
+            sub_93fa00(cloned.as_mut_ptr());
+        }
+    }
+
+    #[test]
+    fn test_948860_resamples_three_channel_curves() {
+        let tx = [0.0_f64, 2.0];
+        let vx = [10.0_f64, 20.0];
+        let ty = [1.0_f64];
+        let vy = [50.0_f64];
+
+        let chan_x: [usize; 6] = [
+            tx.len(),
+            tx.as_ptr() as usize,
+            tx.len(),
+            vx.len(),
+            vx.as_ptr() as usize,
+            vx.len(),
+        ];
+        let chan_y: [usize; 6] = [
+            ty.len(),
+            ty.as_ptr() as usize,
+            ty.len(),
+            vy.len(),
+            vy.as_ptr() as usize,
+            vy.len(),
+        ];
+        let chan_none: [usize; 6] = [(-1_isize) as usize, 0, 0, 0, 0, 0];
+
+        let channels: [*const usize; 3] = [chan_x.as_ptr(), chan_y.as_ptr(), chan_none.as_ptr()];
+        let sample_times = [0.0_f64, 1.0, 2.0];
+        let defaults = [1.0_f64, 2.0, 3.0];
+        let mut out_vec = [0usize; 3];
+
+        unsafe {
+            extern "C" {
+                fn free(ptr: *mut core::ffi::c_void);
+            }
+            super::sub_948860(
+                out_vec.as_mut_ptr(),
+                sample_times.as_ptr(),
+                sample_times.len(),
+                &channels,
+                &defaults,
+            );
+            assert_eq!(out_vec[2], 9);
+            let out = core::slice::from_raw_parts(out_vec[1] as *const f64, out_vec[2]);
+            // t=0: x=10, y=default(2), z=default(3)
+            // t=1: x=hold(10), y=50, z=default(3)
+            // t=2: x=20, y=hold(50), z=default(3)
+            assert_eq!(out, &[10.0, 2.0, 3.0, 10.0, 50.0, 3.0, 20.0, 50.0, 3.0]);
+            free(out_vec[1] as *mut core::ffi::c_void);
         }
     }
 }

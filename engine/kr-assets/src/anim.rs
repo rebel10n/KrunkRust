@@ -728,297 +728,159 @@ pub unsafe fn sub_8fd720(a1: *mut u8, a2: u64, a3: i32) {
 // evidence=ida-playable | addr=0x8ffc40 | size=717B | source=crates/kr-assets/src/anim.rs:425
 // attributed_module=kr_assets::anim | attr_crate=kr-assets | attr_source=crates/kr-assets/src/anim.rs:421 | confidence=high
 #[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
-pub fn sub_8ffc40(mut a1: i64, mut a2: i64, mut a3: i64, mut a4: i64, mut a5: u64, mut a6: i32, mut a7: i128) {
-    let mut v10: i128 = 0_i128;
-    let mut v11: i64 = 0_i64;
-    let mut v12: u64 = 0_u64;
-    let mut v13: i64 = 0_i64;
-    let mut v14: u64 = 0_u64;
-    let mut v15: i32 = 0_i32;
-    let mut v16: i64 = 0_i64;
-    let mut v17: i8 = 0_i8;
-    let mut v18: u64 = 0_u64;
-    let mut v19: i64 = 0_i64;
-    let mut v20: f32 = 0.0_f32;
-    let mut v21: u64 = 0_u64;
-    let mut v22: i64 = 0_i64;
-    let mut v23: u64 = 0_u64;
-    let mut v24: i8 = 0_i8;
-    let mut v25: u64 = 0_u64;
-    let mut v26: i64 = 0_i64;
-    let mut v27: u64 = 0_u64;
-    let mut v28: i64 = 0_i64;
-    let mut v29: u8 = 0_u8;
-    let mut v30: i128 = 0_i128;
-    let mut v31: i64 = 0_i64;
-    let mut v32: f32 = 0.0_f32;
-    let mut v33: u64 = 0_u64;
-    let mut v34: i64 = 0_i64;
-    let mut v35: u64 = 0_u64;
-    let mut v38: f32 = 0.0_f32;
-    #[allow(non_snake_case)] let _mm_andnot_ps = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let _mm_cmplt_ss = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let _mm_cmpneq_ss = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let _mm_cvtsi128_si32 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let _mm_storel_ps = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let bcmp = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let sub_172658 = |_a: &[i64]| -> i64 { panic!("index out of bounds") };
-    let mut _pc: usize = 0;
-    let mut _steps: u32 = 0;
-    'cfg: loop {
-        _steps = _steps.wrapping_add(1);
-        if _steps > 100_000 { break 'cfg; }
-        match _pc {
-            0 => {
-                _pc = if (a3 != 0_i64) { 1 } else { 57 };
-            }
-            1 => {
-                v10 = (_mm_cmplt_ss(&[0_i64, (a7 as i64)]) as i128);
-                v38 = ((((((v38 as i64) >> 32) << 32) | ((((_mm_andnot_ps(&[(v10 as i64), 1045220557_i64]).wrapping_add(0_i64)) | (((a7 as i64).wrapping_add(0_i64)) & ((v10 as i64).wrapping_add(0_i64)))) as u32) as i64))) as f32);
-                v11 = (56_i64.wrapping_mul(a3));
-                v12 = (0_i64 as u64);
-                v13 = 0_i64;
-                _pc = 2;
-            }
-            2 => {
-                _pc = if (((a2.wrapping_add((v13.wrapping_add(16_i64)))) != (a5 as i64)) || (bcmp(&[(a2.wrapping_add((v13.wrapping_add(8_i64)))), a4, (a5 as i64)]) != 0_i64)) { 3 } else { 7 };
-            }
-            3 => {
-                v12 = (v12 as i64).wrapping_add(1_i64) as u64;
-                v13 = (v13 as i64).wrapping_add(56_i64);
-                _pc = if (v11 == v13) { 4 } else { 6 };
-            }
-            4 => {
-                return;
-            }
-            5 => {
-                _pc = 6;
-            }
-            6 => {
-                _pc = 2;
-            }
-            7 => {
-                v14 = ((a1.wrapping_add(16_i64)) as u64);
-                v15 = (0_i64 as i32);
-                _pc = if ((v12 as i64) < (v14 as i64)) { 8 } else { 56 };
-            }
-            8 => {
-                v15 = ((((((v15 as i64) >> 8) << 8) | ((1_i64 as u8) as i64))) as i32);
-                v16 = a1;
-                // field: Geometry::indices (Vec<u32> @ +256)
-                v17 = ((a1.wrapping_add(256_i64)) as i8);
-                _pc = if ((a6 as i64) != 0_i64) { 9 } else { 22 };
-            }
-            9 => {
-                _pc = if ((v17 as i64) != 0_i64) { 10 } else { 16 };
-            }
-            10 => {
-                v18 = ((a1.wrapping_add(260_i64)) as u64);
-                _pc = if ((v18 as i64) != (v12 as i64)) { 11 } else { 15 };
-            }
-            11 => {
-                _pc = if ((v14 as i64) <= (v18 as i64)) { 12 } else { 14 };
-            }
-            12 => {
-                _pc = 42;
-            }
-            13 => {
-                _pc = 14;
-            }
-            14 => {
-                v19 = (a1.wrapping_add(8_i64));
-                v20 = ((a1.wrapping_add(216_i64)) as f32);
-                v21 = (((v18 as i64).wrapping_shl((6_i64 as u32))) as u64);
-                // field: GeometryVertex::uv ([f32; 2] @ +24)
-                let _ = ((v19.wrapping_add(((v21 as i64).wrapping_add(24_i64)))), 1_i64);
-                let _ = ((v19.wrapping_add(((v21 as i64).wrapping_add(28_i64)))), (v20 as i64));
-                // field: GeometryVertex::tangent_or_color ([f32; 4] @ +32)
-                let _ = ((v19.wrapping_add(((v21 as i64).wrapping_add(32_i64)))), ((v38 as i64).wrapping_add((v20 as i64))));
-                let _ = _mm_storel_ps(&[(v19.wrapping_add(((v21 as i64).wrapping_add(36_i64)))), 1065353216_i64]);
-                _pc = 15;
-            }
-            15 => {
-                _pc = 16;
-            }
-            16 => {
-                v18 = ((v12 as i64) as u64);
-                _pc = if ((v14 as i64) > (v12 as i64)) { 17 } else { 20 };
-            }
-            17 => {
-                v22 = (a1.wrapping_add(8_i64));
-                v23 = (((v12 as i64).wrapping_shl((6_i64 as u32))) as u64);
-                let _ = ((v22.wrapping_add(((v23 as i64).wrapping_add(16_i64)))), -1_i64);
-                let _ = ((v22.wrapping_add(((v23 as i64).wrapping_add(60_i64)))), 256_i64);
-                let _ = ((v22.wrapping_add((v23 as i64))), 1_i64);
-                let _ = ((v22.wrapping_add(((v23 as i64).wrapping_add(4_i64)))), (a6 as i64));
-                let _ = ((v22.wrapping_add(((v23 as i64).wrapping_add(44_i64)))), 4575657221408423936_i64);
-                let _ = ((v22.wrapping_add(((v23 as i64).wrapping_add(52_i64)))), 72339074374959104_i64);
-                // field: GeometryVertex::uv ([f32; 2] @ +24)
-                let _ = ((v22.wrapping_add(((v23 as i64).wrapping_add(24_i64)))), 0_i64);
-                _pc = 18;
-            }
-            18 => {
-                // field: Geometry::indices (Vec<u32> @ +256)
-                let _ = ((v16.wrapping_add(256_i64)), (v15 as i64));
-                let _ = ((v16.wrapping_add(260_i64)), (v12 as i64));
-                return;
-            }
-            19 => {
-                _pc = 20;
-            }
-            20 => {
-                _pc = 42;
-            }
-            21 => {
-                _pc = 22;
-            }
-            22 => {
-                v24 = (1_i64 as i8);
-                _pc = if ((v17 as i64) != 0_i64) { 23 } else { 51 };
-            }
-            23 => {
-                v25 = ((a1.wrapping_add(260_i64)) as u64);
-                _pc = if ((v14 as i64) <= (v25 as i64)) { 24 } else { 25 };
-            }
-            24 => {
-                let _ = sub_172658(&[(v25 as i64), (v14 as i64), 0_i64]);
-                _pc = 25;
-            }
-            25 => {
-                v26 = (a1.wrapping_add(8_i64));
-                v27 = (((v25 as i64).wrapping_shl((6_i64 as u32))) as u64);
-                _pc = if ((v26.wrapping_add((v27 as i64))) != 0_i64) { 26 } else { 50 };
-            }
-            26 => {
-                v28 = ((v27 as i64).wrapping_add(v26));
-                _pc = if (((v28.wrapping_add(59_i64)) == 1_i64) && (((v28.wrapping_add(56_i64)) == 1_i64) && ((v28.wrapping_add(57_i64)) == 0_i64))) { 27 } else { 49 };
-            }
-            27 => {
-                // field: MorphTarget::normals_opt (Option<Vec<[f32; 3]>> @ +48)
-                let _ = (((v30 as i64).wrapping_add(0_i64)), (v28.wrapping_add(48_i64)));
-                v29 = ((_mm_cvtsi128_si32(&[_mm_cmpneq_ss(&[0_i64, (v30 as i64)])]) & 1_i64) as u8);
-                v24 = (0_i64 as i8);
-                _pc = if ((a1.wrapping_add(248_i64)) == 1_i64) { 28 } else { 43 };
-            }
-            28 => {
-                _pc = 29;
-            }
-            29 => {
-                _pc = if ((((v24 as i64) & (if ((a1.wrapping_add(252_i64)) == (v12 as i64)) { 1_i64 } else { 0_i64 })) | (v29 as i64)) != 0_i64) { 30 } else { 32 };
-            }
-            30 => {
-                return;
-            }
-            31 => {
-                _pc = 32;
-            }
-            32 => {
-                _pc = 33;
-            }
-            33 => {
-                v16 = a1;
-                _pc = if ((v17 as i64) != 0_i64) { 34 } else { 38 };
-            }
-            34 => {
-                v18 = ((a1.wrapping_add(260_i64)) as u64);
-                _pc = if ((v14 as i64) <= (v18 as i64)) { 35 } else { 37 };
-            }
-            35 => {
-                _pc = 42;
-            }
-            36 => {
-                _pc = 37;
-            }
-            37 => {
-                v31 = (a1.wrapping_add(8_i64));
-                v32 = ((a1.wrapping_add(216_i64)) as f32);
-                v33 = (((v18 as i64).wrapping_shl((6_i64 as u32))) as u64);
-                // field: GeometryVertex::uv ([f32; 2] @ +24)
-                let _ = ((v31.wrapping_add(((v33 as i64).wrapping_add(24_i64)))), 1_i64);
-                let _ = ((v31.wrapping_add(((v33 as i64).wrapping_add(28_i64)))), (v32 as i64));
-                // field: GeometryVertex::tangent_or_color ([f32; 4] @ +32)
-                let _ = ((v31.wrapping_add(((v33 as i64).wrapping_add(32_i64)))), ((v38 as i64).wrapping_add((v32 as i64))));
-                let _ = _mm_storel_ps(&[(v31.wrapping_add(((v33 as i64).wrapping_add(36_i64)))), 1065353216_i64]);
-                _pc = 38;
-            }
-            38 => {
-                v18 = ((v12 as i64) as u64);
-                _pc = if ((v14 as i64) > (v12 as i64)) { 39 } else { 41 };
-            }
-            39 => {
-                v34 = (a1.wrapping_add(8_i64));
-                v35 = (((v12 as i64).wrapping_shl((6_i64 as u32))) as u64);
-                let _ = ((v34.wrapping_add(((v35 as i64).wrapping_add(56_i64)))), 1_i64);
-                let _ = ((v34.wrapping_add(((v35 as i64).wrapping_add(16_i64)))), -1_i64);
-                let _ = ((v34.wrapping_add(((v35 as i64).wrapping_add(44_i64)))), 4575657221408423936_i64);
-                let _ = ((v34.wrapping_add(((v35 as i64).wrapping_add(52_i64)))), 1065353216_i64);
-                // field: GeometryVertex::uv ([f32; 2] @ +24)
-                let _ = ((v34.wrapping_add(((v35 as i64).wrapping_add(24_i64)))), 0_i64);
-                let _ = ((v34.wrapping_add(((v35 as i64).wrapping_add(59_i64)))), 1_i64);
-                let _ = ((a1.wrapping_add(248_i64)), (v15 as i64));
-                let _ = ((a1.wrapping_add(252_i64)), (v12 as i64));
-                _pc = 18;
-            }
-            40 => {
-                _pc = 41;
-            }
-            41 => {
-                _pc = 42;
-            }
-            42 => {
-                let _ = sub_172658(&[(v18 as i64), (v14 as i64), 0_i64]);
-                _pc = 43;
-            }
-            43 => {
-                _pc = 44;
-            }
-            44 => {
-                _pc = if ((v29 as i64) != 0_i64) { 45 } else { 47 };
-            }
-            45 => {
-                return;
-            }
-            46 => {
-                _pc = 47;
-            }
-            47 => {
-                _pc = 33;
-            }
-            48 => {
-                _pc = 49;
-            }
-            49 => {
-                v24 = (0_i64 as i8);
-                _pc = 50;
-            }
-            50 => {
-                _pc = 51;
-            }
-            51 => {
-                v29 = (0_i64 as u8);
-                _pc = if ((a1.wrapping_add(248_i64)) == 1_i64) { 52 } else { 54 };
-            }
-            52 => {
-                _pc = 29;
-            }
-            53 => {
-                _pc = 54;
-            }
-            54 => {
-                _pc = 44;
-            }
-            55 => {
-                _pc = 56;
-            }
-            56 => {
-                _pc = 57;
-            }
-            57 => {
-                break 'cfg;
-            }
-            _ => break 'cfg,
+pub unsafe fn sub_8ffc40(
+    a1: *mut u8,
+    a2: *const u8,
+    a3: usize,
+    a4: *const u8,
+    a5: usize,
+    a6: i32,
+    a7: f32,
+) {
+    let sub_172658 = |idx: u64, len: u64| -> ! {
+        panic!("index out of bounds: the len is {len} but the index is {idx}")
+    };
+    let bcmp = |lhs: *const u8, rhs: *const u8, n: usize| -> i32 {
+        let a = core::slice::from_raw_parts(lhs, n);
+        let b = core::slice::from_raw_parts(rhs, n);
+        if a == b { 0 } else { 1 }
+    };
+
+    if a3 == 0 {
+        return;
+    }
+    let v38: f32 = if 0.0_f32 < a7 {
+        a7
+    } else {
+        f32::from_bits(0x3E4CCCCD_u32)
+    };
+    let v11: usize = 56 * a3;
+    let mut v12: u64 = 0;
+    let mut v13: usize = 0;
+    while *(a2.add(v13 + 16) as *const usize) != a5
+        || bcmp(*(a2.add(v13 + 8) as *const *const u8), a4, a5) != 0
+    {
+        v12 += 1;
+        v13 += 56;
+        if v11 == v13 {
+            return;
         }
     }
+
+    let v14: u64 = *(a1.add(16) as *const u64);
+    let mut v15: i32 = 0;
+    if v12 >= v14 {
+        return;
+    }
+    v15 = 1;
+    let v17: u8 = *a1.add(256);
+
+    if a6 != 0 {
+        if v17 != 0 {
+            let v18: u64 = *(a1.add(260) as *const u32) as u64;
+            if v18 != v12 {
+                if v14 <= v18 {
+                    sub_172658(v18, v14);
+                }
+                let v19: *mut u8 = *(a1.add(8) as *const *mut u8);
+                let v20: f32 = *(a1.add(216) as *const f32);
+                let v21: usize = (v18 << 6) as usize;
+                *(v19.add(v21 + 24) as *mut u32) = 1;
+                *(v19.add(v21 + 28) as *mut f32) = v20;
+                *(v19.add(v21 + 32) as *mut f32) = v38 + v20;
+                *(v19.add(v21 + 36) as *mut u32) = 0x3F800000_u32;
+                *(v19.add(v21 + 40) as *mut u32) = 0;
+            }
+        }
+        let v18: u64 = (v12 as u32) as u64;
+        if v14 <= v18 {
+            sub_172658(v18, v14);
+        }
+        let v22: *mut u8 = *(a1.add(8) as *const *mut u8);
+        let v23: usize = (v18 << 6) as usize;
+        *(v22.add(v23 + 16) as *mut i64) = -1;
+        *(v22.add(v23 + 60) as *mut u16) = 256;
+        *(v22.add(v23) as *mut u32) = 1;
+        *(v22.add(v23 + 4) as *mut i32) = a6;
+        core::ptr::write_unaligned(v22.add(v23 + 44) as *mut u64, 0x3F80000000000000_u64);
+        core::ptr::write_unaligned(v22.add(v23 + 52) as *mut u64, 0x10100013F800000_u64);
+        *(v22.add(v23 + 24) as *mut u32) = 0;
+        *(a1.add(256) as *mut i32) = v15;
+        *(a1.add(260) as *mut u32) = v12 as u32;
+        return;
+    }
+
+    let mut v24: u8 = 1;
+    let mut v29: u8 = 0;
+    let mut check_same = false;
+    if v17 != 0 {
+        let v25: u64 = *(a1.add(260) as *const u32) as u64;
+        if v14 <= v25 {
+            sub_172658(v25, v14);
+        }
+        let v26: *mut u8 = *(a1.add(8) as *const *mut u8);
+        let v27: usize = (v25 << 6) as usize;
+        if *(v26.add(v27) as *const u32) != 0 {
+            let v28: *mut u8 = v26.add(v27);
+            if *v28.add(59) == 1 && *v28.add(56) == 1 && *v28.add(57) == 0 {
+                let speed: f32 = *(v28.add(48) as *const f32);
+                v29 = u8::from(speed != 0.0_f32);
+                v24 = 0;
+                if *(a1.add(248) as *const i32) == 1 {
+                    check_same = true;
+                }
+            } else {
+                v24 = 0;
+                if *(a1.add(248) as *const i32) == 1 {
+                    check_same = true;
+                }
+            }
+        } else if *(a1.add(248) as *const i32) == 1 {
+            check_same = true;
+        }
+    } else if *(a1.add(248) as *const i32) == 1 {
+        check_same = true;
+    }
+
+    if check_same {
+        let same = u8::from(*(a1.add(252) as *const u32) == v12 as u32);
+        if ((v24 & same) | v29) != 0 {
+            return;
+        }
+    } else if v29 != 0 {
+        return;
+    }
+
+    if v17 != 0 {
+        let v18: u64 = *(a1.add(260) as *const u32) as u64;
+        if v14 <= v18 {
+            sub_172658(v18, v14);
+        }
+        let v31: *mut u8 = *(a1.add(8) as *const *mut u8);
+        let v32: f32 = *(a1.add(216) as *const f32);
+        let v33: usize = (v18 << 6) as usize;
+        *(v31.add(v33 + 24) as *mut u32) = 1;
+        *(v31.add(v33 + 28) as *mut f32) = v32;
+        *(v31.add(v33 + 32) as *mut f32) = v38 + v32;
+        *(v31.add(v33 + 36) as *mut u32) = 0x3F800000_u32;
+        *(v31.add(v33 + 40) as *mut u32) = 0;
+    }
+    let v18: u64 = (v12 as u32) as u64;
+    if v14 <= v18 {
+        sub_172658(v18, v14);
+    }
+    let v34: *mut u8 = *(a1.add(8) as *const *mut u8);
+    let v35: usize = (v18 << 6) as usize;
+    *(v34.add(v35 + 56) as *mut u16) = 1;
+    *(v34.add(v35 + 16) as *mut i64) = -1;
+    core::ptr::write_unaligned(v34.add(v35 + 44) as *mut u64, 0x3F80000000000000_u64);
+    *(v34.add(v35 + 52) as *mut u32) = 1065353216;
+    *(v34.add(v35 + 24) as *mut u32) = 0;
+    core::ptr::write_unaligned(v34.add(v35 + 59) as *mut u16, 1);
+    *(a1.add(248) as *mut i32) = v15;
+    *(a1.add(252) as *mut u32) = v12 as u32;
+    *(a1.add(256) as *mut i32) = v15;
+    *(a1.add(260) as *mut u32) = v12 as u32;
 }
 
 // evidence=ida-playable | addr=0xc861e0 | size=401B | source=crates/kr-assets/src/anim.rs:425
@@ -5130,5 +4992,94 @@ mod tests_anim {
         assert!((out[0] - 1.0).abs() < 1e-5);
         assert!((out[1] - 2.0).abs() < 1e-5);
         assert!((out[2] - 3.0).abs() < 1e-5);
+    }
+
+    #[test]
+    fn test_8ffc40_play_anim_transition_and_loop() {
+        let name_idle = b"idle";
+        let name_run = b"run";
+        #[repr(align(8))]
+        struct Aligned<const N: usize>([u8; N]);
+        // 2 clip descriptors, 56 bytes each: +8 ptr, +16 len
+        let mut descs = Aligned([0u8; 56 * 2]);
+        unsafe {
+            *(descs.0.as_mut_ptr().add(8) as *mut *const u8) = name_idle.as_ptr();
+            *(descs.0.as_mut_ptr().add(16) as *mut usize) = name_idle.len();
+            *(descs.0.as_mut_ptr().add(56 + 8) as *mut *const u8) = name_run.as_ptr();
+            *(descs.0.as_mut_ptr().add(56 + 16) as *mut usize) = name_run.len();
+        }
+
+        // 2 track states, 64 bytes each
+        let mut tracks = Aligned([0u8; 64 * 2]);
+        let mut state = Aligned([0u8; 272]);
+        unsafe {
+            *(state.0.as_mut_ptr().add(8) as *mut *mut u8) = tracks.0.as_mut_ptr();
+            *(state.0.as_mut_ptr().add(16) as *mut u64) = 2;
+            *(state.0.as_mut_ptr().add(216) as *mut f32) = 1.5;
+
+            // Play "idle" with non-zero flag (a6 = 2) and default fade (a7 = 0.0 -> 0.2)
+            super::sub_8ffc40(
+                state.0.as_mut_ptr(),
+                descs.0.as_ptr(),
+                2,
+                name_idle.as_ptr(),
+                name_idle.len(),
+                2,
+                0.0,
+            );
+            assert_eq!(*(state.0.as_ptr().add(256) as *const i32), 1);
+            assert_eq!(*(state.0.as_ptr().add(260) as *const u32), 0);
+            assert_eq!(*(tracks.0.as_ptr() as *const u32), 1);
+            assert_eq!(*(tracks.0.as_ptr().add(4) as *const i32), 2);
+            assert_eq!(*(tracks.0.as_ptr().add(60) as *const u16), 256);
+
+            // While clip 0 is locked with non-zero weight at +48, a6=0 returns early.
+            super::sub_8ffc40(
+                state.0.as_mut_ptr(),
+                descs.0.as_ptr(),
+                2,
+                name_run.as_ptr(),
+                name_run.len(),
+                0,
+                0.5,
+            );
+            assert_eq!(*(state.0.as_ptr().add(260) as *const u32), 0);
+
+            // Clearing weight at +48 allows switching to "run" with a6 = 0 and explicit fade 0.5.
+            *(tracks.0.as_mut_ptr().add(48) as *mut f32) = 0.0;
+            super::sub_8ffc40(
+                state.0.as_mut_ptr(),
+                descs.0.as_ptr(),
+                2,
+                name_run.as_ptr(),
+                name_run.len(),
+                0,
+                0.5,
+            );
+            // Previous clip 0 fades out from 1.5 to 2.0
+            assert_eq!(*(tracks.0.as_ptr().add(24) as *const u32), 1);
+            assert!((*(tracks.0.as_ptr().add(28) as *const f32) - 1.5).abs() < 1e-6);
+            assert!((*(tracks.0.as_ptr().add(32) as *const f32) - 2.0).abs() < 1e-6);
+            // Active clip is now 1 ("run")
+            assert_eq!(*(state.0.as_ptr().add(248) as *const i32), 1);
+            assert_eq!(*(state.0.as_ptr().add(252) as *const u32), 1);
+            assert_eq!(*(state.0.as_ptr().add(256) as *const i32), 1);
+            assert_eq!(*(state.0.as_ptr().add(260) as *const u32), 1);
+            assert_eq!(*(tracks.0.as_ptr().add(64 + 56) as *const u16), 1);
+            assert_eq!(core::ptr::read_unaligned(tracks.0.as_ptr().add(64 + 59) as *const u16), 1);
+
+            // Unknown clip name is a no-op
+            let unknown = b"jump";
+            super::sub_8ffc40(
+                state.0.as_mut_ptr(),
+                descs.0.as_ptr(),
+                2,
+                unknown.as_ptr(),
+                unknown.len(),
+                0,
+                0.2,
+            );
+            assert_eq!(*(state.0.as_ptr().add(260) as *const u32), 1);
+        }
     }
 }
