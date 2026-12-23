@@ -66,7 +66,7 @@ pub const CLIMB_HEIGHT: f64 = 3.0;
 pub const DEFAULT_DEATH_Y: f64 = -100.0;
 
 /// Weapon table entry with exact IDA-recovered offsets (`WeaponDef` stride = 2696 B; `IDA 0x1036050`, `0x10416b0`)
-/// and real ground-truth stats from `data/weapons.json`.
+/// and real ground-truth stats from `KrunkNative/shared/tests/data/v10/weapons.json`.
 #[derive(Debug, Clone, Copy)]
 pub struct WeaponDef {
     pub id: i64,
@@ -81,26 +81,35 @@ pub struct WeaponDef {
     pub fire_cooldown_s: f64,
     pub reload_time_s: f64,
     pub is_projectile: bool,
+    /// Shipped `weapon.kill = ["", N]` base score override (`0` = default 50).
+    pub kill_score: i32,
+    /// Shipped `weapon.scope` (enables No Scope / Quick Scope rewards).
+    pub scope: bool,
+    /// Shipped `weapon.melee` (Execution 150 + Headshot 25).
+    pub melee: bool,
+    /// Shipped `weapon.aimSpd / 1000.0` seconds to transition hip <-> ADS.
+    pub aim_speed_s: f64,
 }
 
-/// Canonical Krunker weapon table matching `data/weapons.json` (`list[0..15]`).
+/// Canonical Krunker weapon table matching `KrunkNative/shared/tests/data/v10/weapons.json` (`list[0..15]`).
+/// Note: Rocket Launcher (`id=8`) has `range: null` in JSON; `800.0` is retained for hitscan fallback.
 pub fn default_weapon_table() -> Vec<WeaponDef> {
     vec![
-        WeaponDef { id: 0, name: "Sniper Rifle", ammo: Some(3.0), reserve_mult: Some(4.0), damage: 100, headshot_mult: 1.5, range: 1000.0, fire_cooldown_s: 1.000, reload_time_s: 1.900, is_projectile: false },
-        WeaponDef { id: 1, name: "Assault Rifle", ammo: Some(30.0), reserve_mult: Some(3.0), damage: 23, headshot_mult: 1.5, range: 700.0, fire_cooldown_s: 0.115, reload_time_s: 1.500, is_projectile: false },
-        WeaponDef { id: 2, name: "Pistol", ammo: Some(10.0), reserve_mult: Some(3.0), damage: 20, headshot_mult: 1.5, range: 500.0, fire_cooldown_s: 0.150, reload_time_s: 0.700, is_projectile: false },
-        WeaponDef { id: 3, name: "Submachine Gun", ammo: Some(24.0), reserve_mult: Some(3.0), damage: 18, headshot_mult: 1.5, range: 550.0, fire_cooldown_s: 0.095, reload_time_s: 1.000, is_projectile: false },
-        WeaponDef { id: 4, name: "Revolver", ammo: Some(6.0), reserve_mult: Some(4.0), damage: 66, headshot_mult: 1.5, range: 750.0, fire_cooldown_s: 0.450, reload_time_s: 0.900, is_projectile: false },
-        WeaponDef { id: 5, name: "Shotgun", ammo: Some(2.0), reserve_mult: Some(5.0), damage: 50, headshot_mult: 1.25, range: 220.0, fire_cooldown_s: 0.450, reload_time_s: 1.100, is_projectile: false },
-        WeaponDef { id: 6, name: "Machine Gun", ammo: Some(60.0), reserve_mult: Some(2.0), damage: 17, headshot_mult: 1.5, range: 700.0, fire_cooldown_s: 0.130, reload_time_s: 3.300, is_projectile: false },
-        WeaponDef { id: 7, name: "Semi Auto", ammo: Some(8.0), reserve_mult: Some(4.0), damage: 35, headshot_mult: 1.5, range: 900.0, fire_cooldown_s: 0.150, reload_time_s: 1.200, is_projectile: false },
-        WeaponDef { id: 8, name: "Rocket Launcher", ammo: Some(3.0), reserve_mult: Some(4.0), damage: 25, headshot_mult: 1.0, range: 800.0, fire_cooldown_s: 0.320, reload_time_s: 1.500, is_projectile: true },
-        WeaponDef { id: 9, name: "Akimbo Uzi", ammo: Some(32.0), reserve_mult: Some(3.0), damage: 16, headshot_mult: 1.5, range: 450.0, fire_cooldown_s: 0.070, reload_time_s: 1.200, is_projectile: false },
-        WeaponDef { id: 10, name: "Desert Eagle", ammo: Some(7.0), reserve_mult: Some(4.0), damage: 45, headshot_mult: 1.5, range: 700.0, fire_cooldown_s: 0.450, reload_time_s: 1.000, is_projectile: false },
-        WeaponDef { id: 11, name: "Alien Blaster", ammo: Some(4.0), reserve_mult: Some(4.0), damage: 45, headshot_mult: 1.5, range: 600.0, fire_cooldown_s: 0.170, reload_time_s: 1.500, is_projectile: false },
-        WeaponDef { id: 12, name: "Combat Knife", ammo: None, reserve_mult: None, damage: 50, headshot_mult: 1.0, range: 24.0, fire_cooldown_s: 0.250, reload_time_s: 0.0, is_projectile: false },
-        WeaponDef { id: 13, name: "Crossbow", ammo: Some(1.0), reserve_mult: Some(6.0), damage: 100, headshot_mult: 1.5, range: 900.0, fire_cooldown_s: 0.150, reload_time_s: 0.900, is_projectile: true },
-        WeaponDef { id: 14, name: "Famas", ammo: Some(24.0), reserve_mult: Some(3.0), damage: 28, headshot_mult: 1.5, range: 700.0, fire_cooldown_s: 0.330, reload_time_s: 1.500, is_projectile: false },
+        WeaponDef { id: 0, name: "Sniper Rifle", ammo: Some(3.0), reserve_mult: Some(4.0), damage: 100, headshot_mult: 1.5, range: 1000.0, fire_cooldown_s: 1.000, reload_time_s: 1.900, is_projectile: false, kill_score: 0, scope: true, melee: false, aim_speed_s: 0.120 },
+        WeaponDef { id: 1, name: "Assault Rifle", ammo: Some(30.0), reserve_mult: Some(3.0), damage: 23, headshot_mult: 1.5, range: 700.0, fire_cooldown_s: 0.115, reload_time_s: 1.500, is_projectile: false, kill_score: 0, scope: false, melee: false, aim_speed_s: 0.130 },
+        WeaponDef { id: 2, name: "Pistol", ammo: Some(10.0), reserve_mult: Some(3.0), damage: 20, headshot_mult: 1.5, range: 700.0, fire_cooldown_s: 0.150, reload_time_s: 0.700, is_projectile: false, kill_score: 75, scope: false, melee: false, aim_speed_s: 0.110 },
+        WeaponDef { id: 3, name: "Submachine Gun", ammo: Some(24.0), reserve_mult: Some(3.0), damage: 18, headshot_mult: 1.5, range: 700.0, fire_cooldown_s: 0.095, reload_time_s: 1.000, is_projectile: false, kill_score: 0, scope: false, melee: false, aim_speed_s: 0.110 },
+        WeaponDef { id: 4, name: "Revolver", ammo: Some(6.0), reserve_mult: Some(4.0), damage: 66, headshot_mult: 1.5, range: 700.0, fire_cooldown_s: 0.450, reload_time_s: 0.900, is_projectile: false, kill_score: 50, scope: false, melee: false, aim_speed_s: 0.110 },
+        WeaponDef { id: 5, name: "Shotgun", ammo: Some(2.0), reserve_mult: Some(5.0), damage: 50, headshot_mult: 1.25, range: 160.0, fire_cooldown_s: 0.450, reload_time_s: 1.100, is_projectile: false, kill_score: 0, scope: false, melee: false, aim_speed_s: 0.120 },
+        WeaponDef { id: 6, name: "Machine Gun", ammo: Some(60.0), reserve_mult: Some(2.0), damage: 17, headshot_mult: 1.5, range: 700.0, fire_cooldown_s: 0.130, reload_time_s: 3.300, is_projectile: false, kill_score: 0, scope: false, melee: false, aim_speed_s: 0.200 },
+        WeaponDef { id: 7, name: "Semi Auto", ammo: Some(8.0), reserve_mult: Some(4.0), damage: 35, headshot_mult: 1.5, range: 1000.0, fire_cooldown_s: 0.150, reload_time_s: 1.200, is_projectile: false, kill_score: 0, scope: false, melee: false, aim_speed_s: 0.120 },
+        WeaponDef { id: 8, name: "Rocket Launcher", ammo: Some(3.0), reserve_mult: Some(4.0), damage: 25, headshot_mult: 1.0, range: 800.0, fire_cooldown_s: 0.320, reload_time_s: 1.500, is_projectile: true, kill_score: 75, scope: false, melee: false, aim_speed_s: 0.200 },
+        WeaponDef { id: 9, name: "Akimbo Uzi", ammo: Some(32.0), reserve_mult: Some(3.0), damage: 16, headshot_mult: 1.5, range: 500.0, fire_cooldown_s: 0.070, reload_time_s: 1.200, is_projectile: false, kill_score: 0, scope: false, melee: false, aim_speed_s: 0.120 },
+        WeaponDef { id: 10, name: "Desert Eagle", ammo: Some(7.0), reserve_mult: Some(4.0), damage: 45, headshot_mult: 1.5, range: 700.0, fire_cooldown_s: 0.450, reload_time_s: 1.000, is_projectile: false, kill_score: 50, scope: false, melee: false, aim_speed_s: 0.110 },
+        WeaponDef { id: 11, name: "Alien Blaster", ammo: Some(4.0), reserve_mult: Some(4.0), damage: 45, headshot_mult: 1.5, range: 700.0, fire_cooldown_s: 0.170, reload_time_s: 1.500, is_projectile: false, kill_score: 50, scope: false, melee: false, aim_speed_s: 0.120 },
+        WeaponDef { id: 12, name: "Combat Knife", ammo: None, reserve_mult: None, damage: 50, headshot_mult: 1.0, range: 15.0, fire_cooldown_s: 0.250, reload_time_s: 0.0, is_projectile: false, kill_score: 0, scope: false, melee: true, aim_speed_s: 0.100 },
+        WeaponDef { id: 13, name: "Crossbow", ammo: Some(1.0), reserve_mult: Some(6.0), damage: 100, headshot_mult: 1.5, range: 700.0, fire_cooldown_s: 0.150, reload_time_s: 0.900, is_projectile: true, kill_score: 75, scope: false, melee: false, aim_speed_s: 0.120 },
+        WeaponDef { id: 14, name: "Famas", ammo: Some(24.0), reserve_mult: Some(3.0), damage: 28, headshot_mult: 1.5, range: 900.0, fire_cooldown_s: 0.330, reload_time_s: 1.500, is_projectile: false, kill_score: 0, scope: false, melee: false, aim_speed_s: 0.130 },
     ]
 }
 
@@ -166,7 +175,14 @@ pub struct PlayerSim {
     // +4592: loadout_dirty (IDA 0x1036050)
     pub loadout_dirty: bool,
     pub weapon_slot: u8,
+    /// Krunker convention: `1.0` = hip, `0.0` = fully aimed (ADS).
     pub aim_val: f64,
+    /// Seconds spent fully aimed (`aim_val == 0.0`); `> 0.18` disables Quick Scope (`player.c:3624`).
+    pub aim_time: f64,
+    /// `0` = aiming in / steady, `1` = releasing aim (`player.c:2411-2420`).
+    pub aim_dir: u8,
+    /// Seconds spent airborne since leaving ground (`>= 0.4` grants Mid Air medal).
+    pub air_time: f64,
     pub reload_timer: f64,
     pub fire_cooldown: f64,
     pub health: i32,
@@ -177,7 +193,16 @@ pub struct PlayerSim {
     pub score: i32,
     pub kills: u32,
     pub deaths: u32,
+    /// Multi-kill feed counter reset after `GAME_FEED_TIMER` (2.0 s).
     pub streak: u32,
+    /// Consecutive kills in current life (for Buzzkill).
+    pub kill_streak: u32,
+    /// Consecutive deaths without a kill (for Comeback).
+    pub death_streak: u32,
+    /// Last player sid that killed this player (`0` = none, cleared on Revenge).
+    pub last_killer_id: u32,
+    /// Match clock timestamp (s) of this player's previous kill.
+    pub last_kill_time_s: f64,
     /// 500 ms lag-compensation position history ring (`KrunkNative/shared/src/player.c:3146`).
     pub state_history: VecDeque<StoredPlayerState>,
 }
@@ -222,6 +247,9 @@ impl PlayerSim {
             loadout_dirty: false,
             weapon_slot: 0,
             aim_val: 1.0,
+            aim_time: 0.0,
+            aim_dir: 0,
+            air_time: 0.0,
             reload_timer: 0.0,
             fire_cooldown: 0.0,
             health: 100,
@@ -233,6 +261,10 @@ impl PlayerSim {
             kills: 0,
             deaths: 0,
             streak: 0,
+            kill_streak: 0,
+            death_streak: 0,
+            last_killer_id: 0,
+            last_kill_time_s: -10.0,
             state_history: VecDeque::with_capacity(32),
         }
     }
@@ -897,9 +929,17 @@ pub fn resolve_hitscan_at(
         }
     }
 
+    let shooter_team = players
+        .iter()
+        .find(|p| p.id == shooter_id)
+        .map(|p| p.team)
+        .unwrap_or(0);
     let mut hit: Option<HitscanResult> = None;
     for target in players {
         if target.id == shooter_id || !target.alive {
+            continue;
+        }
+        if shooter_team != 0 && target.team == shooter_team {
             continue;
         }
         let (tx, ty, tz, th) = match rewind_ms {
@@ -1245,7 +1285,6 @@ pub fn proc_inputs_step(
     player.yaw = wrap_yaw(input.yaw as f64);
     player.pitch = (input.pitch as f64).clamp(-FRAC_PI_2, FRAC_PI_2);
     player.crouching = input.crouch;
-    player.aim_val = if input.scope { 0.0 } else { 1.0 };
     player.height = if player.crouching {
         CROUCH_HEIGHT
     } else {
@@ -1261,6 +1300,39 @@ pub fn proc_inputs_step(
         let next = ((player.weapon_slot as i64 + input.scroll).rem_euclid(len)) as u8;
         player.weapon_slot = next;
     }
+    if input.reload {
+        let wid = player.active_weapon_id();
+        let reload_s = weapon_table
+            .get(wid.max(0) as usize)
+            .map(|w| w.reload_time_s)
+            .unwrap_or(1.5);
+        player.reload_timer = reload_s;
+        reset_player_ammo(player, weapon_table, None);
+    }
+    if player.reload_timer > 0.0 {
+        player.reload_timer = (player.reload_timer - dt).max(0.0);
+    }
+    // Shipped ADS progression (`player.c:2409-2434`), inverted for kr-server aim_val (1.0=hip, 0.0=ADS).
+    let aim_speed_s = weapon_table
+        .get(player.active_weapon_id().max(0) as usize)
+        .map(|w| w.aim_speed_s)
+        .unwrap_or(0.12)
+        .max(0.01);
+    let can_scope = player.reload_timer <= 0.0;
+    if input.scope && can_scope {
+        if player.aim_val > 0.0 {
+            player.aim_dir = 0;
+            player.aim_val = (player.aim_val - dt / aim_speed_s).max(0.0);
+        }
+    } else if player.aim_val < 1.0 {
+        player.aim_dir = 1;
+        player.aim_val = (player.aim_val + dt / aim_speed_s).min(1.0);
+    }
+    if player.aim_val == 0.0 {
+        player.aim_time += dt;
+    } else {
+        player.aim_time = 0.0;
+    }
     if input.reset > 0 {
         let spawn = player.spawn_pos;
         player.x = spawn[0];
@@ -1272,6 +1344,7 @@ pub fn proc_inputs_step(
         player.vel_z = 0.0;
         player.on_ground = true;
         player.did_jump = false;
+        player.air_time = 0.0;
     }
     if input.interact {
         for zone in &world.objectives {
@@ -1286,18 +1359,6 @@ pub fn proc_inputs_step(
                 }
             }
         }
-    }
-    if input.reload {
-        let wid = player.active_weapon_id();
-        let reload_s = weapon_table
-            .get(wid.max(0) as usize)
-            .map(|w| w.reload_time_s)
-            .unwrap_or(1.5);
-        player.reload_timer = reload_s;
-        reset_player_ammo(player, weapon_table, None);
-    }
-    if player.reload_timer > 0.0 {
-        player.reload_timer = (player.reload_timer - dt).max(0.0);
     }
 
     // IDA 0xfe3030 (Default.mov, 0xfe886d..0xfe88d1) & player.c:1811-1812:
@@ -1340,6 +1401,11 @@ pub fn proc_inputs_step(
 
     if step_vertical(player, world, dt) {
         return;
+    }
+    if player.on_ground {
+        player.air_time = 0.0;
+    } else {
+        player.air_time += dt;
     }
 
     // IDA 0xff7ef0: slide vertical guard

@@ -1145,7 +1145,8 @@ fn round_lifecycle_end_blocks_combat_per_player_win_no_dead_f_spam_and_clean_res
         leaders_payload,
         MpValue::Array(vec![
             MpValue::Uint(u64::from(sid_a)),
-            MpValue::Uint(150),
+            // Shipped combat_kill_reward: First Blood (25) + Sniper No Scope (100) + Headshot (50) = 175
+            MpValue::Uint(175),
             MpValue::Uint(u64::from(sid_b)),
             MpValue::Uint(0),
         ])
@@ -1278,10 +1279,15 @@ fn wire_byte_exactness_all_s2c_commands() {
         weapon_idx: 0,
         headshot: true,
         killer_score: 150,
+        score_delta: 150,
+        medals: Vec::new(),
     };
     let summary = MatchEndSummary {
         winner_id: 1,
         winner_name: "vida".to_string(),
+        mode_index: 0,
+        win_team: 0,
+        empty_lobby_override: false,
         scoreboard: vec![ScoreboardEntry {
             player_id: 1,
             name: "vida".to_string(),
@@ -1297,7 +1303,7 @@ fn wire_byte_exactness_all_s2c_commands() {
         ("init", S2cPacketId::InitGame, 22, encode_init_load(0, 0, "Burg", 20, "SSS:fyz64")),
         ("ready", S2cPacketId::Ready, 1, encode_ready()),
         ("frs", S2cPacketId::EnterGame, 0, encode_enter_ack()),
-        ("start", S2cPacketId::StartGame, 3, encode_start_game(240, false)),
+        ("start", S2cPacketId::StartGame, 8, encode_start_game(240, 0, false, 1)),
         ("t", S2cPacketId::UpdateTimer, 3, encode_update_timer(107, 0)),
         ("pi", S2cPacketId::SocketPing, 0, encode_socket_ping()),
         ("0", S2cPacketId::AddPlayers, 1, encode_add_players(&[("sock-1", &p)])),

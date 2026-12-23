@@ -15,7 +15,7 @@ use crate::protocol::{
     encode_s2c_with_trailer, MpValue, S2cPacketId, ADD_PLAYERS_STRIDE, SYNC_PLAYER_MIN_FIELDS,
     UPDATE_PLAYERS_STRIDE,
 };
-use crate::scoring::{KillRecord, MatchEndSummary};
+use crate::scoring::{KillMedal, KillRecord, MatchEndSummary, MODE_TEAMS};
 use crate::sim::PlayerSim;
 use std::collections::HashMap;
 
@@ -51,8 +51,31 @@ pub fn encode_init_load(
     )
 }
 
-/// Encode `"init"` (`INIT_GAME`, `0x0D`) with explicit `round_id` and `game_timer_ms`.
+/// Encode `"init"` (`INIT_GAME`, `0x0D`) with explicit `round_id`, `game_timer_ms`, and `team_scores`.
 pub fn encode_init_load_round(
+    map_index: u32,
+    mode_index: u32,
+    map_name: &str,
+    tick_rate: u32,
+    game_id: &str,
+    round_id: &str,
+    game_timer_ms: u64,
+) -> Vec<u8> {
+    encode_init_load_round_teams(
+        map_index,
+        mode_index,
+        map_name,
+        tick_rate,
+        game_id,
+        round_id,
+        game_timer_ms,
+        &[0; MODE_TEAMS],
+    )
+}
+
+/// Encode `"init"` (`INIT_GAME`, `0x0D`) with active `[team, score, ""]` rows in arg `[4]`.
+#[allow(clippy::too_many_arguments)]
+pub fn encode_init_load_round_teams(
     map_index: u32,
     mode_index: u32,
     _map_name: &str,
@@ -60,13 +83,27 @@ pub fn encode_init_load_round(
     game_id: &str,
     round_id: &str,
     game_timer_ms: u64,
+    team_scores: &[i32; MODE_TEAMS],
 ) -> Vec<u8> {
     let net_map = MpValue::Map(vec![
         (MpValue::Str("snf".to_string()), MpValue::Uint(u64::from(tick_rate))),
         (MpValue::Str("tf".to_string()), MpValue::Uint(u64::from(tick_rate))),
         (MpValue::Str("sf".to_string()), MpValue::Uint(u64::from(tick_rate))),
     ]);
+    let mut ts_rows = Vec::new();
+    for (t, &score) in team_scores.iter().enumerate().skip(1) {
+        if score != 0 {
+            ts_rows.push(MpValue::Array(vec![
+                MpValue::Uint(t as u64),
+                MpValue::Int(i64::from(score)),
+                MpValue::Str(String::new()),
+            ]));
+        }
+    }
     let lobby_config = MpValue::Map(Vec::new());
+    // syncData (`v10_translate.c:858-868`, `v10_bridge_test.c:562-569`, `krunker_link_test.c:209,216`):
+    // `gor: 1` marks a game in progress; omitting it makes beta's PROTO #448 call disconnect('000004').
+    let sync_data = MpValue::Map(vec![(MpValue::Str("gor".to_string()), MpValue::Uint(1))]);
     encode_s2c_with_trailer(
         &S2cPacketId::InitGame,
         &[
@@ -74,14 +111,14 @@ pub fn encode_init_load_round(
             MpValue::Uint(u64::from(mode_index)),    // [1] mode_index (0 = FFA)
             MpValue::Uint(0),                        // [2] eventIndex
             MpValue::Uint(0),                        // [3] reserved/version
-            MpValue::Array(Vec::new()),              // [4] teamScores: array of [team, score, flagStr] (krunker_link.c:1775; [] for FFA)
+            MpValue::Array(ts_rows),                 // [4] teamScores: array of [team, score, flagStr] (krunker_link.c:1775)
             MpValue::Nil,                            // [5] host_id (nil = official non-custom)
             lobby_config,                            // [6] lobby config map (KRUNKER_INIT_ARG_CONFIG = 6)
             MpValue::Nil,                            // [7]
             MpValue::Nil,                            // [8]
             MpValue::Nil,                            // [9] custom map object (nil = stock map)
             MpValue::Str(String::new()),             // [10] map_hash
-            MpValue::Uint(0),                        // [11]
+            sync_data,                               // [11] syncData {"gor": 1}
             net_map,                                 // [12] networking rates {snf, tf, sf} (KRUNKER_INIT_ARG_NETWORKING = 12)
             MpValue::Uint(0),                        // [13]
             MpValue::Bool(true),                     // [14] is_official
@@ -117,14 +154,24 @@ pub fn encode_enter_ack() -> Vec<u8> {
     encode_s2c_with_trailer(&S2cPacketId::EnterGame, &[])
 }
 
-/// Encode `"start"` (`START_GAME`, `0x12`) `[formatted_timer, 0, spectating]`.
-pub fn encode_start_game(seconds_left: i64, spectating: bool) -> Vec<u8> {
+/// Encode `"start"` (`START_GAME`, `0x12`) with all 8 shipped arguments
+/// (`KrunkNative/server/bridge/v10_translate.c:1748-1757`, `v10_translate.h:443`,
+/// `krunker_link.c:2104`):
+/// `[formatted_timer, team, spectating, challMode(0), moveLock(0), valid(1), kpdData(nil), class_index]`.
+/// Omitting `args[5]` makes beta's PROTO #416 call `disconnect(nil, undefined, '000003')`;
+/// omitting `args[7]` throws `reading 'fPLock'` in `updateCamMouse`.
+pub fn encode_start_game(seconds_left: i64, team: u8, spectating: bool, class_index: i64) -> Vec<u8> {
     encode_s2c_with_trailer(
         &S2cPacketId::StartGame,
         &[
-            MpValue::Str(format_timer_mmss(seconds_left)),
-            MpValue::Uint(0),
-            MpValue::Bool(spectating),
+            MpValue::Str(format_timer_mmss(seconds_left)), // [0] formatted timer
+            MpValue::Uint(u64::from(team)),                // [1] team
+            MpValue::Bool(spectating),                     // [2] spectating
+            MpValue::Uint(0),                              // [3] challMode
+            MpValue::Uint(0),                              // [4] moveLock (unlocked)
+            MpValue::Uint(1),                              // [5] valid/started flag (required truthy)
+            MpValue::Nil,                                  // [6] kpdData
+            MpValue::Int(class_index),                     // [7] classIndex (for updateCamMouse/fPLock)
         ],
     )
 }
@@ -411,15 +458,80 @@ pub fn encode_get_score(delta: i32, relay: bool, _absolute_score: i32, class_ind
 }
 
 /// Encode `"6"` (`GET_KILL`, `0x31`) `[medals_array, killSound, totalKills, inc]`
-/// (`krunker_link.c:1218`, `krunker_link_test.c:282`).
+/// (`krunker_link.c:1161,1218`).
 pub fn encode_get_kill(_victim_sid: u32, total_kills: u32) -> Vec<u8> {
+    encode_get_kill_medals(&[], total_kills)
+}
+
+/// Encode `"6"` (`GET_KILL`, `0x31`) with shipped 4-tuple medals `[name, score, 0, 1]`.
+pub fn encode_get_kill_medals(medals: &[KillMedal], total_kills: u32) -> Vec<u8> {
+    let mut flat = Vec::with_capacity(medals.len() * 4);
+    for m in medals {
+        flat.push(MpValue::Str(m.name.to_string()));
+        flat.push(MpValue::Int(i64::from(m.score)));
+        flat.push(MpValue::Uint(0));
+        flat.push(MpValue::Uint(1));
+    }
     encode_s2c_with_trailer(
         &S2cPacketId::GetKill,
         &[
-            MpValue::Array(Vec::new()),
+            MpValue::Array(flat),
             MpValue::Uint(0),
             MpValue::Uint(u64::from(total_kills)),
             MpValue::Uint(1),
+        ],
+    )
+}
+
+/// Encode `"ts"` (`TEAM_SCORE`, `0x18`): `Some((team, score))` updates one team; `None` clears all
+/// (`krunker_link.c:1189-1190`).
+pub fn encode_team_score(update: Option<(u8, i32)>) -> Vec<u8> {
+    match update {
+        Some((team, score)) => encode_s2c_with_trailer(
+            &S2cPacketId::TeamScore,
+            &[MpValue::Uint(u64::from(team)), MpValue::Int(i64::from(score))],
+        ),
+        None => encode_s2c_with_trailer(&S2cPacketId::TeamScore, &[]),
+    }
+}
+
+/// Encode `"rds"` (`UPDATE_ROUNDS_DIS`): `[rounds_left, false, win_team, team_round_wins_map]`
+/// (`mode_net.c:258`, `krunker_link.c:1471`).
+pub fn encode_rounds(
+    rounds_left: u32,
+    win_team: u8,
+    has_round_wins: bool,
+    team_round_wins: &[i32; MODE_TEAMS],
+) -> Vec<u8> {
+    let wins = if has_round_wins {
+        let mut entries = Vec::new();
+        for (t, &w) in team_round_wins.iter().enumerate().skip(1) {
+            if w > 0 {
+                entries.push((MpValue::Str(t.to_string()), MpValue::Int(i64::from(w))));
+            }
+        }
+        MpValue::Map(entries)
+    } else {
+        MpValue::Nil
+    };
+    encode_s2c_with_trailer(
+        &S2cPacketId::Unknown("rds".to_string()),
+        &[
+            MpValue::Uint(u64::from(rounds_left)),
+            MpValue::Bool(false),
+            MpValue::Uint(u64::from(win_team)),
+            wins,
+        ],
+    )
+}
+
+/// Encode `"tx"` text popup (`mode_net.c:274`: `"Overtime"`, `"+60 Seconds"`).
+pub fn encode_text_popup(title: &str, text: &str) -> Vec<u8> {
+    encode_s2c_with_trailer(
+        &S2cPacketId::Unknown("tx".to_string()),
+        &[
+            MpValue::Str(title.to_string()),
+            MpValue::Str(text.to_string()),
         ],
     )
 }
@@ -514,9 +626,21 @@ pub fn encode_end_game_full(summary: &MatchEndSummary) -> Vec<u8> {
 }
 
 /// Encode `"end"` (`END_GAME`, `0x78`) with per-viewer `didWin` (`game.c:638-648`):
-/// `1` for winner, `0` for loser, `-1` for draw (`winner_id == 0`).
-pub fn encode_end_game_for_player(summary: &MatchEndSummary, viewer_sid: u32) -> Vec<u8> {
-    let did_win = if summary.winner_id == 0 {
+/// `1` for winner, `0` for loser, `-1` for draw or `empty_lobby_override`.
+pub fn encode_end_game_for_player(
+    summary: &MatchEndSummary,
+    viewer_sid: u32,
+    viewer_team: u8,
+) -> Vec<u8> {
+    let did_win = if summary.empty_lobby_override {
+        -1
+    } else if summary.win_team > 0 {
+        if viewer_team == summary.win_team {
+            1
+        } else {
+            0
+        }
+    } else if summary.winner_id == 0 {
         -1
     } else if summary.winner_id == viewer_sid {
         1
@@ -543,22 +667,25 @@ fn encode_end_game_with_did_win(summary: &MatchEndSummary, did_win: i64) -> Vec<
         (MpValue::Str("ed".to_string()), MpValue::Array(ed)),
         (
             MpValue::Str("mts".to_string()),
-            MpValue::Array(vec![MpValue::Str("0-0".to_string())]),
+            MpValue::Array(vec![MpValue::Str(format!("{}-0", summary.mode_index))]),
         ),
         (MpValue::Str("vo".to_string()), MpValue::Array(vec![MpValue::Uint(0)])),
-        (MpValue::Str("modeIndex".to_string()), MpValue::Uint(0)),
+        (
+            MpValue::Str("modeIndex".to_string()),
+            MpValue::Uint(u64::from(summary.mode_index)),
+        ),
     ]);
     encode_s2c_with_trailer(
         &S2cPacketId::EndGame,
         &[
-            MpValue::Uint(0),           // [0] type
-            MpValue::Int(did_win),      // [1] didWin (1 = win, 0 = loss, -1 = draw)
-            end_data,                   // [2] endData
-            MpValue::Uint(0),           // [3] winTeam
-            MpValue::Uint(0),           // [4] endIndex
-            MpValue::Uint(0),           // [5] reward
-            MpValue::Nil,               // [6] bpData
-            MpValue::Array(Vec::new()), // [7] items
+            MpValue::Uint(0),                            // [0] type
+            MpValue::Int(did_win),                       // [1] didWin (1 = win, 0 = loss, -1 = draw)
+            end_data,                                    // [2] endData
+            MpValue::Uint(u64::from(summary.win_team)),  // [3] winTeam
+            MpValue::Uint(0),                            // [4] endIndex
+            MpValue::Uint(0),                            // [5] reward
+            MpValue::Nil,                                // [6] bpData
+            MpValue::Array(Vec::new()),                  // [7] items
         ],
     )
 }

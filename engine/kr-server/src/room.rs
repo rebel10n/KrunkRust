@@ -6,16 +6,14 @@ use crate::protocol::{
 };
 use crate::replication::{
     encode_add_players, encode_change_health, encode_chat, encode_do_damage,
-    encode_end_game_for_player, encode_enter_ack, encode_get_kill, encode_get_score,
-    encode_init_load_round, encode_init_load_signal, encode_io_init, encode_kill_player,
-    encode_ready, encode_remove_player, encode_socket_ping, encode_speech_bubble,
-    encode_start_game, encode_sync_failed, encode_sync_player_v27, encode_update_leaders,
-    encode_update_players, encode_update_timer, ReplicationTracker,
+    encode_end_game_for_player, encode_enter_ack, encode_get_kill_medals, encode_get_score,
+    encode_init_load_round_teams, encode_init_load_signal, encode_io_init, encode_kill_player,
+    encode_ready, encode_remove_player, encode_rounds, encode_socket_ping, encode_speech_bubble,
+    encode_start_game, encode_sync_failed, encode_sync_player_v27, encode_team_score,
+    encode_text_popup, encode_update_leaders, encode_update_players, encode_update_timer,
+    ReplicationTracker,
 };
-use crate::scoring::{
-    MatchPhase, ScoringState, DEFAULT_MATCH_DURATION_S, HEADSHOT_BONUS, KILL_SCORE,
-    OBJECTIVE_CAPTURE_SCORE,
-};
+use crate::scoring::{mode_rules_for, MatchPhase, RoundEvent, ScoringState, MODE_TEAMS};
 use crate::sim::{
     default_weapon_table, proc_inputs_step, resolve_hitscan_at, set_player_loadout,
     step_vertical, tick_objectives, weapon_fire_direction, PlayerInputStep, PlayerSim,
@@ -167,6 +165,7 @@ impl Room {
 
     /// Process a decoded C2S packet from `sid`.
     pub fn handle_packet(&mut self, sid: u32, pkt: ClientPacket) {
+        self.scoring.mode_index = self.mode_index;
         match pkt {
             ClientPacket::EnterGame {
                 class_index,
@@ -183,7 +182,8 @@ impl Room {
                 let spawn_idx = self.players.len();
                 let spawn = self.world.spawn_for_index(spawn_idx);
                 let player_name = name.unwrap_or_else(|| format!("Guest_{sid}"));
-                let mut player = PlayerSim::new(sid, player_name, team.unwrap_or(0), spawn);
+                let assigned_team = self.scoring.pick_team(&self.players, team.unwrap_or(0));
+                let mut player = PlayerSim::new(sid, player_name, assigned_team, spawn);
                 let primary_wid = match class_index {
                     0 => 1,   // Triggerman -> Assault Rifle
                     1 => 0,   // Hunter -> Sniper Rifle
@@ -235,7 +235,7 @@ impl Room {
                     _ => (self.scoring.time_left_s as i64, 0),
                 };
                 self.send_to(sid, encode_enter_ack());
-                self.send_to(sid, encode_start_game(sec, false));
+                self.send_to(sid, encode_start_game(sec, assigned_team, false, class_index));
                 let add_frame = encode_add_players(&[(&sock, &player)]);
                 self.broadcast(add_frame);
                 self.send_to(sid, encode_sync_player_v27(&player, 0));
@@ -496,14 +496,15 @@ impl Room {
                         _ => (self.scoring.time_left_s as i64, 0),
                     };
                     let round_id = format!("round-{}", self.round_number);
-                    let init_frame = encode_init_load_round(
+                    let init_frame = encode_init_load_round_teams(
                         self.world.map_index,
                         self.mode_index,
                         &self.world.map_name,
                         self.tick_rate,
                         &self.game_id,
                         &round_id,
-                        (DEFAULT_MATCH_DURATION_S * 1000.0) as u64,
+                        (self.scoring.match_duration_s * 1000.0) as u64,
+                        &self.scoring.team_scores,
                     );
                     self.send_to(sid, init_frame);
                     self.send_to(sid, encode_ready());
@@ -575,11 +576,22 @@ impl Room {
             return;
         };
 
+        let norm_dist = hit.distance / wdef.range.max(1.0);
+        let killer_team = self
+            .players
+            .iter()
+            .find(|p| p.id == shooter_id)
+            .map(|p| p.team)
+            .unwrap_or(0);
+        let prev_team_score = (killer_team > 0 && usize::from(killer_team) < MODE_TEAMS)
+            .then(|| self.scoring.team_scores[usize::from(killer_team)]);
         let kill_rec = self.scoring.apply_damage(
             &mut self.players,
             shooter_id,
             hit.target_id,
             wid,
+            Some(&wdef),
+            norm_dist,
             hit.damage,
             hit.headshot,
         );
@@ -600,7 +612,7 @@ impl Room {
             );
         }
 
-        // If lethal: send "6" GET_KILL BEFORE "3" KILL_PLAYER (`krunker_link.c:808, 1218`), then "5" GET_SCORE
+        // If lethal: send "6" GET_KILL BEFORE "3" KILL_PLAYER (`krunker_link.c:808, 1218`), then "5" GET_SCORE and "ts" TEAM_SCORE
         if let Some(rec) = kill_rec {
             let victim_deaths = self
                 .players
@@ -614,13 +626,21 @@ impl Room {
                 .find(|p| p.id == rec.killer_id)
                 .map(|p| (p.class_index, p.kills))
                 .unwrap_or((0, 1));
-            let delta = KILL_SCORE + if rec.headshot { HEADSHOT_BONUS } else { 0 };
-            self.send_to(rec.killer_id, encode_get_kill(rec.victim_id, killer_kills));
+            self.send_to(
+                rec.killer_id,
+                encode_get_kill_medals(&rec.medals, killer_kills),
+            );
             self.broadcast(encode_kill_player(&rec, victim_deaths));
             self.send_to(
                 rec.killer_id,
-                encode_get_score(delta, false, rec.killer_score, killer_class),
+                encode_get_score(rec.score_delta, false, rec.killer_score, killer_class),
             );
+            if let Some(prev_ts) = prev_team_score {
+                let new_ts = self.scoring.team_scores[usize::from(killer_team)];
+                if new_ts != prev_ts {
+                    self.broadcast(encode_team_score(Some((killer_team, new_ts))));
+                }
+            }
             self.leaders_dirty = true;
         }
     }
@@ -633,6 +653,7 @@ impl Room {
         if self.scoring.phase != MatchPhase::Active {
             return;
         }
+        let rules = mode_rules_for(self.mode_index);
         let Some(p) = self.players.iter_mut().find(|p| p.id == sid) else {
             return;
         };
@@ -642,7 +663,13 @@ impl Room {
         p.alive = false;
         p.deaths += 1;
         p.streak = 0;
+        p.kill_streak = 0;
+        p.last_killer_id = 0;
+        if !self.scoring.no_streaks && !rules.no_streaks {
+            p.death_streak += 1;
+        }
         p.respawn_timer = self.scoring.respawn_delay_s;
+        self.scoring.kill_count = self.scoring.kill_count.saturating_add(1);
         let victim_deaths = p.deaths;
         let victim_name = p.name.clone();
         let rec = crate::scoring::KillRecord {
@@ -653,6 +680,8 @@ impl Room {
             weapon_idx: -1,
             headshot: false,
             killer_score: 0,
+            score_delta: 0,
+            medals: Vec::new(),
         };
         self.broadcast(encode_kill_player(&rec, victim_deaths));
     }
@@ -663,25 +692,37 @@ impl Room {
     /// - delta player replication (`"k"`, stride 13)
     /// - `5,000 ms` heartbeat probes (`"pi"`)
     pub fn tick(&mut self, dt: f64) {
+        self.scoring.mode_index = self.mode_index;
         self.tick_count = self.tick_count.wrapping_add(1);
         let now = now_ms();
 
-        // Objectives run only in objective modes (shipped FFA mode 0 has objective = 0, modes.c:92)
-        // and only while the match is active (game.c:1118).
-        if self.scoring.phase == MatchPhase::Active && self.mode_index != 0 {
+        // Objectives run only in objective modes (shipped modes.c:92) while the match is active (game.c:1118).
+        let rules = mode_rules_for(self.mode_index);
+        if self.scoring.phase == MatchPhase::Active && rules.objective {
             let capturers = tick_objectives(&mut self.world, &self.players, dt);
             for pid in capturers {
-                self.scoring.award_objective(&mut self.players, pid);
+                let pteam = self
+                    .players
+                    .iter()
+                    .find(|p| p.id == pid)
+                    .map(|p| p.team)
+                    .unwrap_or(0);
+                let prev_ts = (pteam > 0 && usize::from(pteam) < MODE_TEAMS)
+                    .then(|| self.scoring.team_scores[usize::from(pteam)]);
+                let delta = self.scoring.award_objective(&mut self.players, pid);
                 if let Some((score, class_index)) = self
                     .players
                     .iter()
                     .find(|p| p.id == pid)
                     .map(|p| (p.score, p.class_index))
                 {
-                    self.send_to(
-                        pid,
-                        encode_get_score(OBJECTIVE_CAPTURE_SCORE, false, score, class_index),
-                    );
+                    self.send_to(pid, encode_get_score(delta, false, score, class_index));
+                }
+                if let Some(prev) = prev_ts {
+                    let new_ts = self.scoring.team_scores[usize::from(pteam)];
+                    if new_ts != prev {
+                        self.broadcast(encode_team_score(Some((pteam, new_ts))));
+                    }
                 }
                 self.leaders_dirty = true;
             }
@@ -712,105 +753,175 @@ impl Room {
             }
         }
 
-        // Scoring / respawns / match end
-        let prev_phase = self.scoring.phase;
+        // Scoring / respawns / rounds / best-of / overtime / match end
         let was_dead: Vec<u32> = self
             .players
             .iter()
             .filter(|p| !p.alive)
             .map(|p| p.id)
             .collect();
-        if let Some(summary) =
-            self.scoring
-                .tick(&mut self.players, &self.world, &self.weapon_table, dt)
+        match self
+            .scoring
+            .tick(&mut self.players, &self.world, &self.weapon_table, dt)
         {
-            if self.leaders_dirty && !self.players.is_empty() {
-                self.leaders_dirty = false;
-                let refs: Vec<&PlayerSim> = self.players.iter().collect();
-                self.broadcast(encode_update_leaders(&refs));
-            }
-            let recipients: Vec<u32> = self
-                .clients
-                .values()
-                .filter(|c| c.load_received)
-                .map(|c| c.sid)
-                .collect();
-            for sid in recipients {
-                self.send_to(sid, encode_end_game_for_player(&summary, sid));
-            }
-            let inter_sec = self.scoring.intermission_left_s.ceil() as i64;
-            self.last_timer_sec = inter_sec;
-            self.broadcast(encode_update_timer(inter_sec, 1));
-        } else if prev_phase == MatchPhase::Ended && self.scoring.phase == MatchPhase::Active {
-            // New round started after post-match timer: advance roundId, reset objectives,
-            // re-init clients, and emit ADD_PLAYERS ("0") + CHANGE_HEALTH ("h") + SYNC_PLAYER ("l").
-            self.round_number = self.round_number.wrapping_add(1).max(1);
-            for zone in &mut self.world.objectives {
-                zone.owner_player = None;
-                zone.capture_progress = 0.0;
-            }
-            let round_id = format!("round-{}", self.round_number);
-            let init_frame = encode_init_load_round(
-                self.world.map_index,
-                self.mode_index,
-                &self.world.map_name,
-                self.tick_rate,
-                &self.game_id,
-                &round_id,
-                (DEFAULT_MATCH_DURATION_S * 1000.0) as u64,
-            );
-            let sec = self.scoring.time_left_s.ceil() as i64;
-            self.last_timer_sec = sec;
-            self.broadcast(init_frame);
-            self.broadcast(encode_ready());
-            self.broadcast(encode_update_timer(sec, 0));
-            let restarted: Vec<PlayerSim> = self
-                .players
-                .iter_mut()
-                .map(|p| {
-                    p.record_state(now);
-                    p.clone()
-                })
-                .collect();
-            for p in &restarted {
-                let sock = self
+            Some(RoundEvent::MatchEnded(summary)) => {
+                if self.leaders_dirty && !self.players.is_empty() {
+                    self.leaders_dirty = false;
+                    let refs: Vec<&PlayerSim> = self.players.iter().collect();
+                    self.broadcast(encode_update_leaders(&refs));
+                }
+                let recipients: Vec<(u32, u8)> = self
                     .clients
-                    .get(&p.id)
-                    .map(|c| c.socket_id.clone())
-                    .unwrap_or_default();
-                let ping_ms = self.clients.get(&p.id).map(|c| c.ping_ms).unwrap_or(0);
-                self.broadcast(encode_add_players(&[(&sock, p)]));
-                self.send_to(
-                    p.id,
-                    encode_change_health(p.health, None, p.x, p.z, true, true),
-                );
-                self.send_to(p.id, encode_sync_player_v27(p, ping_ms));
+                    .values()
+                    .filter(|c| c.load_received)
+                    .map(|c| {
+                        let team = self
+                            .players
+                            .iter()
+                            .find(|p| p.id == c.sid)
+                            .map(|p| p.team)
+                            .unwrap_or(0);
+                        (c.sid, team)
+                    })
+                    .collect();
+                for (sid, team) in recipients {
+                    self.send_to(sid, encode_end_game_for_player(&summary, sid, team));
+                }
+                let inter_sec = self.scoring.intermission_left_s.ceil() as i64;
+                self.last_timer_sec = inter_sec;
+                self.broadcast(encode_update_timer(inter_sec, 1));
             }
-            self.leaders_dirty = true;
-        } else {
-            // Emit ADD_PLAYERS ("0") + CHANGE_HEALTH ("h") + SYNC_PLAYER ("l") for respawned players
-            let respawned: Vec<PlayerSim> = self
-                .players
-                .iter_mut()
-                .filter(|p| p.alive && was_dead.contains(&p.id))
-                .map(|p| {
-                    p.record_state(now);
-                    p.clone()
-                })
-                .collect();
-            for p in &respawned {
-                let sock = self
-                    .clients
-                    .get(&p.id)
-                    .map(|c| c.socket_id.clone())
-                    .unwrap_or_default();
-                let ping_ms = self.clients.get(&p.id).map(|c| c.ping_ms).unwrap_or(0);
-                self.broadcast(encode_add_players(&[(&sock, p)]));
-                self.send_to(
-                    p.id,
-                    encode_change_health(p.health, None, p.x, p.z, true, true),
+            Some(RoundEvent::Overtime { clear_team_scores }) => {
+                if clear_team_scores {
+                    self.broadcast(encode_team_score(None));
+                    self.leaders_dirty = true;
+                }
+                self.broadcast(encode_text_popup("Overtime", "+60 Seconds"));
+                let sec = self.scoring.time_left_s.ceil() as i64;
+                self.last_timer_sec = sec;
+                self.broadcast(encode_update_timer(sec, 0));
+            }
+            Some(RoundEvent::NextRound {
+                rounds_left,
+                win_team,
+                has_round_wins,
+                team_round_wins,
+                clear_team_scores,
+            }) => {
+                self.round_number = self.round_number.wrapping_add(1).max(1);
+                for zone in &mut self.world.objectives {
+                    zone.owner_player = None;
+                    zone.capture_progress = 0.0;
+                }
+                if clear_team_scores {
+                    self.broadcast(encode_team_score(None));
+                }
+                self.broadcast(encode_rounds(
+                    rounds_left,
+                    win_team,
+                    has_round_wins,
+                    &team_round_wins,
+                ));
+                let sec = self.scoring.time_left_s.ceil() as i64;
+                self.last_timer_sec = sec;
+                self.broadcast(encode_update_timer(sec, 0));
+                let restarted: Vec<PlayerSim> = self
+                    .players
+                    .iter_mut()
+                    .map(|p| {
+                        p.record_state(now);
+                        p.clone()
+                    })
+                    .collect();
+                for p in &restarted {
+                    let sock = self
+                        .clients
+                        .get(&p.id)
+                        .map(|c| c.socket_id.clone())
+                        .unwrap_or_default();
+                    let ping_ms = self.clients.get(&p.id).map(|c| c.ping_ms).unwrap_or(0);
+                    self.broadcast(encode_add_players(&[(&sock, p)]));
+                    self.send_to(
+                        p.id,
+                        encode_change_health(p.health, None, p.x, p.z, true, true),
+                    );
+                    self.send_to(p.id, encode_sync_player_v27(p, ping_ms));
+                }
+                self.leaders_dirty = true;
+            }
+            Some(RoundEvent::RestartMatch) => {
+                // New match series started after post-match timer: advance roundId, reset objectives,
+                // re-init clients, and emit ADD_PLAYERS ("0") + CHANGE_HEALTH ("h") + SYNC_PLAYER ("l").
+                self.round_number = self.round_number.wrapping_add(1).max(1);
+                for zone in &mut self.world.objectives {
+                    zone.owner_player = None;
+                    zone.capture_progress = 0.0;
+                }
+                let round_id = format!("round-{}", self.round_number);
+                let init_frame = encode_init_load_round_teams(
+                    self.world.map_index,
+                    self.mode_index,
+                    &self.world.map_name,
+                    self.tick_rate,
+                    &self.game_id,
+                    &round_id,
+                    (self.scoring.match_duration_s * 1000.0) as u64,
+                    &self.scoring.team_scores,
                 );
-                self.send_to(p.id, encode_sync_player_v27(p, ping_ms));
+                let sec = self.scoring.time_left_s.ceil() as i64;
+                self.last_timer_sec = sec;
+                self.broadcast(init_frame);
+                self.broadcast(encode_ready());
+                self.broadcast(encode_update_timer(sec, 0));
+                let restarted: Vec<PlayerSim> = self
+                    .players
+                    .iter_mut()
+                    .map(|p| {
+                        p.record_state(now);
+                        p.clone()
+                    })
+                    .collect();
+                for p in &restarted {
+                    let sock = self
+                        .clients
+                        .get(&p.id)
+                        .map(|c| c.socket_id.clone())
+                        .unwrap_or_default();
+                    let ping_ms = self.clients.get(&p.id).map(|c| c.ping_ms).unwrap_or(0);
+                    self.broadcast(encode_add_players(&[(&sock, p)]));
+                    self.send_to(
+                        p.id,
+                        encode_change_health(p.health, None, p.x, p.z, true, true),
+                    );
+                    self.send_to(p.id, encode_sync_player_v27(p, ping_ms));
+                }
+                self.leaders_dirty = true;
+            }
+            None => {
+                // Emit ADD_PLAYERS ("0") + CHANGE_HEALTH ("h") + SYNC_PLAYER ("l") for respawned players
+                let respawned: Vec<PlayerSim> = self
+                    .players
+                    .iter_mut()
+                    .filter(|p| p.alive && was_dead.contains(&p.id))
+                    .map(|p| {
+                        p.record_state(now);
+                        p.clone()
+                    })
+                    .collect();
+                for p in &respawned {
+                    let sock = self
+                        .clients
+                        .get(&p.id)
+                        .map(|c| c.socket_id.clone())
+                        .unwrap_or_default();
+                    let ping_ms = self.clients.get(&p.id).map(|c| c.ping_ms).unwrap_or(0);
+                    self.broadcast(encode_add_players(&[(&sock, p)]));
+                    self.send_to(
+                        p.id,
+                        encode_change_health(p.health, None, p.x, p.z, true, true),
+                    );
+                    self.send_to(p.id, encode_sync_player_v27(p, ping_ms));
+                }
             }
         }
 
@@ -840,7 +951,9 @@ impl Room {
             self.broadcast(encode_update_leaders(&refs));
         }
 
-        // Delta UPDATE_PLAYERS ("k", stride 13)
+        // Delta UPDATE_PLAYERS ("k", stride 13). With 0 players in the room, shipped v10
+        // (`deob-10.0.3.js:222350`, `v10_bridge.c:728-733`) still emits empty `["k", [], snf, t]`
+        // at `snf` Hz rather than repeating `ADD_PLAYERS` ("0").
         if !self.players.is_empty() {
             let changed = self.replication.select_delta(&self.players);
             if !changed.is_empty() {
@@ -849,6 +962,11 @@ impl Room {
                 let frame = encode_update_players(&changed, self.tick_rate, now);
                 self.broadcast(frame);
             }
+        } else if self.clients.values().any(|c| c.load_received) {
+            self.prev_k_ms = self.last_k_ms;
+            self.last_k_ms = Some(now);
+            let frame = encode_update_players(&[], self.tick_rate, now);
+            self.broadcast(frame);
         }
 
         // 5,000 ms heartbeat cadence ("pi" -> client replies "po"), kept flowing even with 0 players
