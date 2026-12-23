@@ -86,6 +86,10 @@ pub fn build_hud_draw_list_ex(
         "aimRecticle",
         "hitmarker",
         "bloodDisplay",
+        // Shipped main.css:1096-1102 declares `display: none` then overrides it with
+        // `display: inline-block` on #bhHolder (body.html:649-659); the real client hides it
+        // outside Bighead modes so its 40px head / 70px body-arm-leg boxes do not overlap #weapHolder.
+        "bhHolder",
         "scoreZoneCount",
         "livesCount",
         "killCount",
@@ -806,5 +810,154 @@ mod tests {
             kr_render::KrRenderer::save_png(std::path::Path::new(&out_path), 1280, 720, &rgba)
                 .expect("save 05_console.png");
         }
+    }
+
+    #[test]
+    fn bh_holder_bars_do_not_overlap_weapon_label() {
+        let data = Arc::new(GameData::load_default().expect("load game data"));
+        let class = data
+            .classes
+            .iter()
+            .position(|c| c.name == "Hunter")
+            .expect("Hunter");
+        let map = load_map_by_name("burg");
+        let sim = SimEngine::new(data, map, GameMode::Ffa, 0, class);
+
+        // Inspect raw DOM paint commands on #bhHolder and #weapHolder directly.
+        let mut ui_doc = base_document().clone();
+        let bh_nid = ui_doc.doc.by_id("bhHolder").expect("#bhHolder in body.html");
+        // Verify the shipped colors from main.css:1103-1126 (#a77860, #3d3d3d, #232323).
+        let is_bh_color = |c: [f32; 4]| {
+            let eq = |a: f32, b: f32| (a - b).abs() < 0.02;
+            (eq(c[0], 0xa7 as f32 / 255.0)
+                && eq(c[1], 0x78 as f32 / 255.0)
+                && eq(c[2], 0x60 as f32 / 255.0))
+                || (eq(c[0], 0x3d as f32 / 255.0)
+                    && eq(c[1], 0x3d as f32 / 255.0)
+                    && eq(c[2], 0x3d as f32 / 255.0))
+                || (eq(c[0], 0x23 as f32 / 255.0)
+                    && eq(c[1], 0x23 as f32 / 255.0)
+                    && eq(c[2], 0x23 as f32 / 255.0))
+        };
+        let rect_intersection = |a: (f32, f32, f32, f32), b: (f32, f32, f32, f32)| {
+            let x0 = a.0.max(b.0);
+            let y0 = a.1.max(b.1);
+            let x1 = a.2.min(b.2);
+            let y1 = a.3.min(b.3);
+            if x1 > x0 && y1 > y0 {
+                Some((x0, y0, x1, y1))
+            } else {
+                None
+            }
+        };
+        let _ = bh_nid;
+
+        for (w, h) in [(1280.0f32, 720.0f32), (1024.0f32, 600.0f32)] {
+            let draw = build_hud_draw_list(&sim, w, h, 60.0, false);
+            let weap_txt = draw
+                .texts
+                .iter()
+                .find(|t| t.text.to_ascii_uppercase().contains("SNIPER RIFLE"))
+                .expect("[1] SNIPER RIFLE text present");
+            let weap_w = UiDrawList::measure_text_width_font(&weap_txt.text, weap_txt.scale, weap_txt.font_kind);
+            let weap_h = UiDrawList::measure_text_height(weap_txt.scale);
+            let weap_bbox = (
+                weap_txt.x,
+                weap_txt.y,
+                weap_txt.x + weap_w,
+                weap_txt.y + weap_h,
+            );
+            // Find active yellow border quads around [1] SNIPER RIFLE (around #fbc02d)
+            let is_yellow = |c: [f32; 4]| c[0] > 0.9 && c[1] > 0.7 && c[2] < 0.25 && c[3] > 0.9;
+            let border_bbox = draw
+                .quads
+                .iter()
+                .filter(|q| is_yellow(q.color) && q.x > w * 0.5 && q.y > h * 0.7)
+                .fold(None::<(f32, f32, f32, f32)>, |acc, q| {
+                    let r = (q.x, q.y, q.x + q.w, q.y + q.h);
+                    Some(match acc {
+                        None => r,
+                        Some(b) => (b.0.min(r.0), b.1.min(r.1), b.2.max(r.2), b.3.max(r.3)),
+                    })
+                })
+                .unwrap_or(weap_bbox);
+            let bh_quads: Vec<_> = draw
+                .quads
+                .iter()
+                .filter(|q| q.x > w * 0.7 && q.y > h * 0.3 && is_bh_color(q.color))
+                .collect();
+            let bh_bbox = bh_quads
+                .iter()
+                .fold(None::<(f32, f32, f32, f32)>, |acc, q| {
+                    let r = (q.x, q.y, q.x + q.w, q.y + q.h);
+                    Some(match acc {
+                        None => r,
+                        Some(b) => (b.0.min(r.0), b.1.min(r.1), b.2.max(r.2), b.3.max(r.3)),
+                    })
+                });
+            let ammo_bbox = draw
+                .images
+                .iter()
+                .find(|img| img.tex == UiTextureId::Ammo)
+                .map(|img| (img.x, img.y, img.x + img.w, img.y + img.h));
+            eprintln!(
+                "BH_AUDIT {w:.0}x{h:.0}: bh_quad_count={} bh_bbox={bh_bbox:?} weap_text={:?} weap_text_bbox={weap_bbox:?} weap_border_bbox={border_bbox:?} ammo_icon_bbox={ammo_bbox:?}",
+                bh_quads.len(),
+                weap_txt.text,
+            );
+            for q in &bh_quads {
+                eprintln!(
+                    "  BH_QUAD x={:.1} y={:.1} w={:.1} h={:.1} rgba=({:.3},{:.3},{:.3},{:.3}) ix_border={:?} ix_text={:?}",
+                    q.x,
+                    q.y,
+                    q.w,
+                    q.h,
+                    q.color[0],
+                    q.color[1],
+                    q.color[2],
+                    q.color[3],
+                    rect_intersection((q.x, q.y, q.x + q.w, q.y + q.h), border_bbox),
+                    rect_intersection((q.x, q.y, q.x + q.w, q.y + q.h), weap_bbox),
+                );
+            }
+            if let Some(bb) = bh_bbox {
+                let ix = rect_intersection(bb, border_bbox);
+                eprintln!("  BH_VS_WEAP_INTERSECTION={ix:?}");
+            }
+        }
+        // Activate #bhHolder's ancestor chain so compute_style_recursive visits #bhHolder itself
+        // (otherwise an unactivated ancestor leaves styles[bh_nid] at default DisplayMode::Block).
+        for id in ["uiBase", "gameUI", "gameUIHider", "inGameUI", "midGameUIHider", "botRightHider", "bottomRight", "botRHider"] {
+            ui_doc.set_id_style(id, "display", "block");
+        }
+        let engine = kr_ui::css_layout::DomLayoutEngine::compute(&ui_doc.doc, &ui_doc.sheet, 1280.0, 720.0);
+        let st = &engine.styles[bh_nid];
+        eprintln!("RAW_CSS #bhHolder display={:?}", st.display);
+        for rule in &ui_doc.sheet.rules {
+            if rule.selectors.iter().any(|s| s.parts.iter().any(|p| p.id.as_deref() == Some("bhHolder"))) {
+                let decls: Vec<String> = rule
+                    .declarations
+                    .iter()
+                    .map(|d| format!("{}={}", d.property, d.value))
+                    .collect();
+                eprintln!("RAW_CSS_RULE #bhHolder order={} decls=[{}]", rule.order, decls.join(", "));
+            }
+        }
+        assert_eq!(st.display, kr_ui::css_layout::DisplayMode::InlineBlock);
+        for (w, h) in [(1280.0f32, 720.0f32), (1024.0f32, 600.0f32)] {
+            let draw = build_hud_draw_list(&sim, w, h, 60.0, false);
+            let bh_count = draw
+                .quads
+                .iter()
+                .filter(|q| q.x > w * 0.7 && q.y > h * 0.3 && is_bh_color(q.color))
+                .count();
+            assert_eq!(
+                bh_count, 0,
+                "#bhHolder rendered {bh_count} quads at {w:.0}x{h:.0} outside bighead mode"
+            );
+        }
+        ui_doc.set_id_style("bhHolder", "display", "none");
+        let engine_hidden = kr_ui::css_layout::DomLayoutEngine::compute(&ui_doc.doc, &ui_doc.sheet, 1280.0, 720.0);
+        assert_eq!(engine_hidden.styles[bh_nid].display, kr_ui::css_layout::DisplayMode::None);
     }
 }

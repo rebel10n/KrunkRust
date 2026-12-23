@@ -9,7 +9,8 @@ use crate::sim::{reset_player_ammo, PlayerSim, SpatialWorld, WeaponDef};
 pub const KILL_SCORE: i32 = 100;
 pub const HEADSHOT_BONUS: i32 = 50;
 pub const OBJECTIVE_CAPTURE_SCORE: i32 = 25;
-pub const DEFAULT_RESPAWN_DELAY_S: f64 = 3.0;
+/// Matches shipped `GAME_DEATH_DELAY` (`KrunkNative/shared/include/shared.h:2155`: `2.8f`).
+pub const DEFAULT_RESPAWN_DELAY_S: f64 = 2.8;
 pub const DEFAULT_MATCH_DURATION_S: f64 = 240.0;
 pub const DEFAULT_SCORE_LIMIT: i32 = 2500;
 pub const DEFAULT_INTERMISSION_S: f64 = 10.0;
@@ -69,6 +70,7 @@ pub struct ScoringState {
     pub score_limit: i32,
     pub respawn_delay_s: f64,
     pub spawn_counter: usize,
+    pub spawn_rng: u64,
 }
 
 impl Default for ScoringState {
@@ -80,11 +82,23 @@ impl Default for ScoringState {
             score_limit: DEFAULT_SCORE_LIMIT,
             respawn_delay_s: DEFAULT_RESPAWN_DELAY_S,
             spawn_counter: 0,
+            spawn_rng: 0x9e37_79b9_7f4a_7c15,
         }
     }
 }
 
 impl ScoringState {
+    fn next_spawn_tie_pick(&mut self) -> usize {
+        let mut x = self.spawn_rng;
+        if x == 0 {
+            x = 0x9e37_79b9_7f4a_7c15;
+        }
+        x ^= x << 13;
+        x ^= x >> 7;
+        x ^= x << 17;
+        self.spawn_rng = x;
+        x as usize
+    }
     /// Apply damage from `killer_id` to `victim_id`. Returns `Some(KillRecord)` if the hit killed the victim.
     pub fn apply_damage(
         &mut self,
@@ -141,10 +155,13 @@ impl ScoringState {
         }
     }
 
-    /// Respawn a dead player once their timer has elapsed (or immediately if `force`).
+    /// Respawn a dead player once their timer has elapsed (or immediately if `force`),
+    /// using shipped `game_get_spawn_point` (`KrunkNative/shared/src/player.c:288`,
+    /// `shared/src/modes/mode_round.c:744-851`).
     pub fn try_respawn(
         &mut self,
         player: &mut PlayerSim,
+        others: &[PlayerSim],
         world: &SpatialWorld,
         weapon_table: &[WeaponDef],
         force: bool,
@@ -155,19 +172,23 @@ impl ScoringState {
         if !force && player.respawn_timer > 0.0 {
             return false;
         }
-        let spawn = world.spawn_for_index(self.spawn_counter);
+        let tie_pick = self.next_spawn_tie_pick();
+        let spawn = world.select_spawn_point(player.id, player.team, others, false, tie_pick);
         self.spawn_counter = self.spawn_counter.wrapping_add(1);
         player.x = spawn[0];
         player.y = spawn[1];
         player.z = spawn[2];
+        player.spawn_pos = spawn;
         player.ground_y = spawn[1];
         player.vel_x = 0.0;
         player.vel_y = 0.0;
         player.vel_z = 0.0;
         player.on_ground = true;
+        player.did_jump = false;
         player.health = player.max_health;
         player.alive = true;
         player.respawn_timer = 0.0;
+        player.state_history.clear();
         reset_player_ammo(player, weapon_table, None);
         true
     }
@@ -191,13 +212,18 @@ impl ScoringState {
             MatchPhase::Active => {
                 self.time_left_s = (self.time_left_s - dt).max(0.0);
 
-                for p in players.iter_mut() {
+                let mut due = Vec::new();
+                for (i, p) in players.iter_mut().enumerate() {
                     if !p.alive {
                         p.respawn_timer = (p.respawn_timer - dt).max(0.0);
                         if p.respawn_timer <= 0.0 {
-                            self.try_respawn(p, world, weapon_table, true);
+                            due.push(i);
                         }
                     }
+                }
+                for i in due {
+                    let snapshot = players.to_vec();
+                    self.try_respawn(&mut players[i], &snapshot, world, weapon_table, true);
                 }
 
                 let score_reached = players.iter().any(|p| p.score >= self.score_limit);
@@ -220,7 +246,10 @@ impl ScoringState {
                         p.deaths = 0;
                         p.streak = 0;
                         p.alive = false;
-                        self.try_respawn(p, world, weapon_table, true);
+                    }
+                    for i in 0..players.len() {
+                        let snapshot = players.to_vec();
+                        self.try_respawn(&mut players[i], &snapshot, world, weapon_table, true);
                     }
                 }
                 None

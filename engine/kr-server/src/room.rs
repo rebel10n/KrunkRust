@@ -66,7 +66,11 @@ impl Room {
             tick_count: 0,
             world: SpatialWorld::load_default_burg(),
             weapon_table: default_weapon_table(),
-            scoring: ScoringState::default(),
+            scoring: {
+                let mut sc = ScoringState::default();
+                sc.spawn_rng = now_ms() ^ 0x9e37_79b9_7f4a_7c15;
+                sc
+            },
             replication: ReplicationTracker::default(),
             players: Vec::new(),
             clients: HashMap::new(),
@@ -228,6 +232,7 @@ impl Room {
                 }
                 // When client sends resync=1, it is already resyncing in reply to "f" — do NOT re-emit "f"!
                 let mut emit_sync_failed = false;
+                let mut fell_to_death = false;
                 let mut shots: Vec<(i64, [f64; 3], [f64; 3], Option<u64>, Option<f64>)> = Vec::new();
                 let mut synced_player: Option<PlayerSim> = None;
 
@@ -271,6 +276,10 @@ impl Room {
                             interact: f.interact,
                         };
                         proc_inputs_step(p, &step, &self.world, &self.weapon_table, dt);
+                        if p.y <= self.world.death_y {
+                            fell_to_death = true;
+                            break;
+                        }
                         if f.shoot && p.alive && p.fire_cooldown <= 0.0 {
                             let wid = p.active_weapon_id();
                             let wdef = self
@@ -285,6 +294,11 @@ impl Room {
                         }
                     }
                     synced_player = Some(p.clone());
+                }
+
+                if fell_to_death {
+                    self.kill_player_by_world(sid);
+                    return;
                 }
 
                 for (wid, origin, dir, sync_tim_ms, sync_prg) in shots {
@@ -343,13 +357,16 @@ impl Room {
                 let mut shot_info: Option<(i64, [f64; 3], [f64; 3])> = None;
                 let mut synced_player: Option<PlayerSim> = None;
                 let mut needs_resync = resync;
+                let mut fell_to_death = false;
 
                 if let Some(p) = self.players.iter_mut().find(|p| p.id == sid) {
                     if p.last_input_seq > 0 && seq != p.last_input_seq.wrapping_add(1) {
                         needs_resync = true;
                     }
                     proc_inputs_step(p, &step, &self.world, &self.weapon_table, dt);
-                    if shoot && p.alive && p.fire_cooldown <= 0.0 {
+                    if p.y <= self.world.death_y {
+                        fell_to_death = true;
+                    } else if shoot && p.alive && p.fire_cooldown <= 0.0 {
                         let wid = p.active_weapon_id();
                         let wdef = self
                             .weapon_table
@@ -362,6 +379,11 @@ impl Room {
                         shot_info = Some((wid, origin, dir));
                     }
                     synced_player = Some(p.clone());
+                }
+
+                if fell_to_death {
+                    self.kill_player_by_world(sid);
+                    return;
                 }
 
                 if let Some((wid, origin, dir)) = shot_info {
@@ -556,6 +578,35 @@ impl Room {
         }
     }
 
+    /// Kill a player who crossed `world.death_y`. Shipped `game.c:1126-1129` calls
+    /// `player_kill(player, NULL, NULL, 0)` directly without `player_change_health`, so no `"h"`
+    /// packet precedes `"3"`, `killer_sid` is `0` (`krunker_link.c:786-789`), and `wId` is `-1`
+    /// (`player.c:3859`). Broadcasts `"3"` to the entire room (`NET_TARGET_ALL`, `player.c:3964`).
+    fn kill_player_by_world(&mut self, sid: u32) {
+        let Some(p) = self.players.iter_mut().find(|p| p.id == sid) else {
+            return;
+        };
+        if !p.alive {
+            return;
+        }
+        p.alive = false;
+        p.deaths += 1;
+        p.streak = 0;
+        p.respawn_timer = self.scoring.respawn_delay_s;
+        let victim_deaths = p.deaths;
+        let victim_name = p.name.clone();
+        let rec = crate::scoring::KillRecord {
+            killer_id: 0,
+            killer_name: String::new(),
+            victim_id: sid,
+            victim_name,
+            weapon_idx: -1,
+            headshot: false,
+            killer_score: 0,
+        };
+        self.broadcast(encode_kill_player(&rec, victim_deaths));
+    }
+
     /// Advance authoritative room simulation by `dt` seconds:
     /// - objectives (`0x10566d0`)
     /// - respawns & match clock (`scoring.rs`)
@@ -571,13 +622,15 @@ impl Room {
             self.scoring.award_objective(&mut self.players, pid);
         }
 
-        // Advance airborne gravity & cooldowns even between client "q" frames
+        // Advance airborne gravity, kill plane, and cooldowns even between client "q" frames
+        let mut fell_sids = Vec::new();
         for p in &mut self.players {
             if !p.alive {
                 continue;
             }
-            if !p.on_ground {
-                step_vertical(p, &self.world, dt);
+            if (!p.on_ground && step_vertical(p, &self.world, dt)) || p.y <= self.world.death_y {
+                fell_sids.push(p.id);
+                continue;
             }
             if p.fire_cooldown > 0.0 {
                 p.fire_cooldown = (p.fire_cooldown - dt).max(0.0);
@@ -586,6 +639,9 @@ impl Room {
                 p.reload_timer = (p.reload_timer - dt).max(0.0);
             }
             p.record_state(now);
+        }
+        for sid in fell_sids {
+            self.kill_player_by_world(sid);
         }
 
         // Scoring / respawns / match end
@@ -622,9 +678,12 @@ impl Room {
             // Emit ADD_PLAYERS ("0") + CHANGE_HEALTH ("h") + SYNC_PLAYER ("l") for respawned players
             let respawned: Vec<PlayerSim> = self
                 .players
-                .iter()
+                .iter_mut()
                 .filter(|p| p.alive && was_dead.contains(&p.id))
-                .cloned()
+                .map(|p| {
+                    p.record_state(now);
+                    p.clone()
+                })
                 .collect();
             for p in &respawned {
                 let sock = self

@@ -620,6 +620,14 @@ enum AppScreen {
     Paused,
 }
 
+/// Render and accept input for the dev console only while actively playing.
+/// On `Lobby` and `Paused`, hiding it keeps shipped menu controls (`SOCIAL`,
+/// `COMMUNITY & EVENTS`, `CLICK TO PLAY`, chat box) and the pause modal unobstructed
+/// at both 1280x720 and 1024x600 while preserving `console.open` for `Playing`.
+fn console_visible_on_screen(console_open: bool, screen: AppScreen) -> bool {
+    console_open && screen == AppScreen::Playing
+}
+
 struct InteractiveApp {
     cfg: AppConfig,
     sim: SimEngine,
@@ -1148,7 +1156,7 @@ impl InteractiveApp {
         };
 
         // Dev console (mounted on real body.html #uiBase at boot, toggled with Backquote/F10).
-        if self.console.open && self.ui_doc.is_some() {
+        if console_visible_on_screen(self.console.open, self.screen) && self.ui_doc.is_some() {
             {
                 let stale = !matches!(&self.console_ui, Some((cw, ch, _)) if *cw == w_u32 && *ch == h_u32);
                 if stale {
@@ -1319,7 +1327,7 @@ impl ApplicationHandler for InteractiveApp {
                 return;
             }
             WindowEvent::KeyboardInput { event: key_ev, .. }
-                if self.console.open
+                if console_visible_on_screen(self.console.open, self.screen)
                     && self.ui_doc.is_some()
                     && (self.console_active
                         || (key_ev.state == ElementState::Pressed
@@ -1735,8 +1743,9 @@ mod tests {
             // nearest bound side: 0:-x 1:+x 2:-z 3:+z
             let d = [spawn.x - map.bounds_min.x, map.bounds_max.x - spawn.x, spawn.z - map.bounds_min.z, map.bounds_max.z - spawn.z];
             let side = (0..4).min_by(|a, b| d[*a].partial_cmp(&d[*b]).unwrap()).unwrap();
-            // server movement convention: yaw 0 -> -z, +PI/2 -> +x
-            let yaw = [-std::f64::consts::FRAC_PI_2, std::f64::consts::FRAC_PI_2, 0.0, std::f64::consts::PI][side];
+            // shipped/server movement convention (negated yaw): forward = (-sin yaw, -cos yaw), so
+            // yaw 0 -> -z, +PI/2 -> -x, -PI/2 -> +x, PI -> +z
+            let yaw = [std::f64::consts::FRAC_PI_2, -std::f64::consts::FRAC_PI_2, 0.0, std::f64::consts::PI][side];
             eprintln!("FALL client {i}: spawn {spawn:?} nearest edge side {side} ({:.0} u) yaw={yaw:.3}", d[side]);
             let key = format!("eeeeeeee-0000-4000-8000-0000000000{i:02x}");
             let (c, _, _) = connect_and_join_live(
@@ -1769,6 +1778,20 @@ mod tests {
                         }
                         Ok(MatchEvent::SelfSynced { input_sn, .. }) => {
                             let _ = c.send_sync_pong(input_sn);
+                            let st = c.state();
+                            if let Some(me) = st.self_sid.and_then(|s| st.players.get(&s)) {
+                                let mut g = sh.lock().unwrap();
+                                g.sid = me.sid;
+                                if g.first.is_none() {
+                                    g.first = Some(me.pos);
+                                }
+                                g.last = me.pos;
+                                g.ymin = g.ymin.min(me.pos[1]);
+                                if ms - last_trace >= 500 {
+                                    last_trace = ms;
+                                    g.trace.push((ms, me.pos));
+                                }
+                            }
                         }
                         Ok(MatchEvent::PlayersUpdated { .. }) => {
                             let st = c.state();
@@ -1788,7 +1811,15 @@ mod tests {
                         }
                         Ok(MatchEvent::Health(h)) => sh.lock().unwrap().events.push(format!("t={ms}ms HEALTH {h:?}")),
                         Ok(MatchEvent::Kill(k)) => sh.lock().unwrap().events.push(format!("t={ms}ms KILL {k:?}")),
-                        Ok(MatchEvent::PlayersAdded(ids)) => sh.lock().unwrap().events.push(format!("t={ms}ms PLAYERS_ADDED {ids:?}")),
+                        Ok(MatchEvent::PlayersAdded(ids)) => {
+                            let st = c.state();
+                            if let Some(me) = st.self_sid.and_then(|s| st.players.get(&s)) {
+                                let mut g = sh.lock().unwrap();
+                                g.sid = me.sid;
+                                g.last = me.pos;
+                            }
+                            sh.lock().unwrap().events.push(format!("t={ms}ms PLAYERS_ADDED {ids:?}"));
+                        }
                         _ => {}
                     }
                 }
@@ -1876,6 +1907,22 @@ mod tests {
                         }
                         Ok(MatchEvent::SelfSynced { input_sn, .. }) => {
                             let _ = c.send_sync_pong(input_sn);
+                            let st = c.state();
+                            let mut g = sh.lock().unwrap();
+                            g.sid = st.self_sid.unwrap_or(0);
+                            if let Some(me) = st.players.get(&g.sid) {
+                                g.pos = me.pos;
+                            }
+                            g.others = st.players.values().map(|p| (p.sid, p.pos, p.health)).collect();
+                        }
+                        Ok(MatchEvent::PlayersAdded(_)) => {
+                            let st = c.state();
+                            let mut g = sh.lock().unwrap();
+                            g.sid = st.self_sid.unwrap_or(0);
+                            if let Some(me) = st.players.get(&g.sid) {
+                                g.pos = me.pos;
+                            }
+                            g.others = st.players.values().map(|p| (p.sid, p.pos, p.health)).collect();
                         }
                         Ok(MatchEvent::PlayersUpdated { .. }) => {
                             let st = c.state();
@@ -1937,7 +1984,15 @@ mod tests {
                 if i == j {
                     continue;
                 }
-                let (pa, pb) = (snap[i].1, snap[j].1);
+                // Refresh live positions before every shot instead of reusing initial `snap`.
+                let (shooter_sid, pa) = {
+                    let g = shared[i].lock().unwrap();
+                    (g.sid, g.pos)
+                };
+                let (target_sid, pb) = {
+                    let g = shared[j].lock().unwrap();
+                    (g.sid, g.pos)
+                };
                 if !clear_los(pa, pb) {
                     continue;
                 }
@@ -1969,9 +2024,7 @@ mod tests {
                 let s_ev: Vec<String> = shared[i].lock().unwrap().events[before_s..].to_vec();
                 let v_ev: Vec<String> = shared[j].lock().unwrap().events[before_v..].to_vec();
                 eprintln!(
-                    "NINE PAIR shooter={i} (sid {}) -> target={j} (sid {}) dist={len:.1} shooter_ev={} target_ev={}",
-                    snap[i].0,
-                    snap[j].0,
+                    "NINE PAIR shooter={i} (sid {shooter_sid} at {pa:?}) -> target={j} (sid {target_sid} at {pb:?}) dist={len:.1} shooter_ev={} target_ev={}",
                     s_ev.len(),
                     v_ev.len()
                 );
@@ -1981,11 +2034,15 @@ mod tests {
                 for e in &v_ev {
                     eprintln!("NINE TARGET client {j}: {e}");
                 }
-                let hit = s_ev.iter().any(|e| e.contains("DAMAGE"))
-                    || v_ev.iter().any(|e| e.contains("HEALTH") || e.contains("KILL"));
+                let target_dmg = format!("target_sid: {target_sid},");
+                let target_kill = format!("victim_sid: {target_sid},");
+                let hit = s_ev.iter().any(|e| e.contains("DAMAGE") && e.contains(&target_dmg))
+                    || v_ev.iter().any(|e| e.contains("KILL") && e.contains(&target_kill));
+                let wrong_hit = s_ev.iter().any(|e| e.contains("DAMAGE") && !e.contains(&target_dmg));
+                assert!(!wrong_hit, "shooter {i} hit wrong target instead of sid {target_sid}: {s_ev:?}");
                 if hit {
                     hits.push((i, j, len));
-                    // Wait for respawn so the reverse pair does not fire into a dead target.
+                    // Wait for respawn (GAME_DEATH_DELAY = 2.8s) so the next pair sees live positions.
                     std::thread::sleep(Duration::from_millis(3200));
                 }
             }
@@ -2305,5 +2362,161 @@ mod tests {
             ..Default::default()
         };
         run_headless_screenshots(&cfg, Path::new(&dir)).expect("render DOM screenshots");
+    }
+
+    fn rect_intersection(
+        a: (f32, f32, f32, f32),
+        b: (f32, f32, f32, f32),
+    ) -> Option<(f32, f32, f32, f32)> {
+        let x0 = a.0.max(b.0);
+        let y0 = a.1.max(b.1);
+        let x1 = a.2.min(b.2);
+        let y1 = a.3.min(b.3);
+        if x1 > x0 && y1 > y0 {
+            Some((x0, y0, x1, y1))
+        } else {
+            None
+        }
+    }
+
+    #[test]
+    fn console_does_not_overlap_lobby_menu_at_720p_and_600p() {
+        let data = Arc::new(GameData::load_default().expect("load game data"));
+        let class = resolve_class_index(&data, "Hunter");
+        let map = load_map_by_name("burg");
+        let sim = SimEngine::new(data, map, GameMode::Ffa, 0, class);
+
+        let mut app = InteractiveApp::new(AppConfig {
+            map: "burg".to_string(),
+            class: "Hunter".to_string(),
+            ..Default::default()
+        })
+        .expect("init InteractiveApp");
+        app.screen = AppScreen::Lobby;
+
+        let mut failures = Vec::new();
+        for (w, h) in [(1280.0f32, 720.0f32), (1024.0f32, 600.0f32)] {
+            let lobby_ui = build_lobby_draw_list(&sim, w, h, class, "burg");
+            let hud_ui = build_hud_draw_list(&sim, w, h, 60.0, false);
+
+            let find_text_bbox = |label: &str| {
+                lobby_ui
+                    .texts
+                    .iter()
+                    .find(|t| t.text.to_ascii_uppercase().contains(label))
+                    .map(|t| {
+                        let tw = UiDrawList::measure_text_width_font(&t.text, t.scale, t.font_kind);
+                        let th = UiDrawList::measure_text_height(t.scale);
+                        (t.x, t.y, t.x + tw, t.y + th, t.text.clone())
+                    })
+            };
+            let social = find_text_bbox("SOCIAL").expect("SOCIAL text");
+            let community = find_text_bbox("COMMUNITY").expect("COMMUNITY & EVENTS text");
+            let click_play = find_text_bbox("CLICK TO PLAY").expect("CLICK TO PLAY text");
+            let chat_top = lobby_ui
+                .quads
+                .iter()
+                .filter(|q| q.x < 440.0 && q.y > h * 0.6 && q.w > 20.0)
+                .map(|q| q.y)
+                .fold(f32::INFINITY, f32::min);
+            let left_menu_bottom = lobby_ui
+                .texts
+                .iter()
+                .filter(|t| t.x < 300.0 && t.y > 40.0 && t.y < h * 0.6)
+                .map(|t| t.y + UiDrawList::measure_text_height(t.scale))
+                .fold(0.0f32, f32::max);
+            let hud_bl_top = hud_ui
+                .quads
+                .iter()
+                .filter(|q| q.x < 440.0 && q.y > h * 0.6 && q.w > 20.0)
+                .map(|q| q.y)
+                .fold(f32::INFINITY, f32::min);
+            let hud_tl_bottom = hud_ui
+                .texts
+                .iter()
+                .filter(|t| t.x < 300.0 && t.y < h * 0.4)
+                .map(|t| t.y + UiDrawList::measure_text_height(t.scale))
+                .fold(0.0f32, f32::max);
+
+            // Compute raw console bbox when rendered
+            let doc = app.ui_doc.as_mut().expect("ui_doc");
+            let height = (h * 0.68 - 210.0 - 6.0).clamp(120.0, 280.0);
+            if let Some(root) = doc.doc.by_id(kr_console::console::CONSOLE_ROOT_ID) {
+                doc.doc.set_style(root, "height", &format!("{height:.0}px"));
+            }
+            let cmds = app.console.layout_and_paint(doc, w, h);
+            let con_list = paint_cmds_to_draw_list(&cmds);
+            let raw_cb = con_list
+                .quads
+                .iter()
+                .fold(None::<(f32, f32, f32, f32)>, |a, q| {
+                    let r = (q.x, q.y, q.x + q.w, q.y + q.h);
+                    Some(match a {
+                        None => r,
+                        Some(b) => (b.0.min(r.0), b.1.min(r.1), b.2.max(r.2), b.3.max(r.3)),
+                    })
+                })
+                .expect("console quad bbox");
+
+            eprintln!(
+                "LOBBY_AUDIT {w:.0}x{h:.0}: social=({:.1},{:.1})-({:.1},{:.1}) {:?} community=({:.1},{:.1})-({:.1},{:.1}) {:?} click_to_play=({:.1},{:.1})-({:.1},{:.1}) left_menu_bottom={left_menu_bottom:.1} lobby_chat_top={chat_top:.1} hud_tl_bottom={hud_tl_bottom:.1} hud_bl_top={hud_bl_top:.1} raw_console={raw_cb:?}",
+                social.0, social.1, social.2, social.3, social.4,
+                community.0, community.1, community.2, community.3, community.4,
+                click_play.0, click_play.1, click_play.2, click_play.3,
+            );
+            let social_r = (social.0, social.1, social.2, social.3);
+            let community_r = (community.0, community.1, community.2, community.3);
+            let ctp_r = (click_play.0, click_play.1, click_play.2, click_play.3);
+            eprintln!(
+                "  RAW_IX social={:?} community={:?} click_to_play={:?}",
+                rect_intersection(raw_cb, social_r),
+                rect_intersection(raw_cb, community_r),
+                rect_intersection(raw_cb, ctp_r),
+            );
+
+            // Check console visibility on Lobby using the production screen gate.
+            let lobby_console_bbox: Option<(f32, f32, f32, f32)> =
+                if console_visible_on_screen(app.console.open, app.screen) && app.ui_doc.is_some() {
+                    Some(raw_cb)
+                } else {
+                    None
+                };
+            eprintln!("  GATED_LOBBY_CONSOLE={lobby_console_bbox:?}");
+            if let Some(cb) = lobby_console_bbox {
+                if let Some(ix) = rect_intersection(cb, social_r) {
+                    failures.push(format!("console {cb:?} overlaps SOCIAL {social_r:?} ix={ix:?} at {w:.0}x{h:.0}"));
+                }
+                if let Some(ix) = rect_intersection(cb, community_r) {
+                    failures.push(format!("console {cb:?} overlaps COMMUNITY & EVENTS {community_r:?} ix={ix:?} at {w:.0}x{h:.0}"));
+                }
+                if let Some(ix) = rect_intersection(cb, ctp_r) {
+                    failures.push(format!("console {cb:?} overlaps CLICK TO PLAY {ctp_r:?} ix={ix:?} at {w:.0}x{h:.0}"));
+                }
+            }
+            // Verify Playing still shows the console cleanly between top-left and bottom-left HUD.
+            assert!(console_visible_on_screen(app.console.open, AppScreen::Playing));
+            assert!(!console_visible_on_screen(app.console.open, AppScreen::Paused));
+            assert!(
+                raw_cb.1 >= hud_tl_bottom,
+                "play console top {:.1} overlaps top-left HUD bottom {hud_tl_bottom:.1} at {w:.0}x{h:.0}",
+                raw_cb.1
+            );
+            assert!(
+                raw_cb.3 <= hud_bl_top,
+                "play console bottom {:.1} overlaps bottom-left HUD top {hud_bl_top:.1} at {w:.0}x{h:.0}",
+                raw_cb.3
+            );
+            // Verify first log line is not clipped on the left and multiple lines render.
+            assert!(
+                con_list.texts.iter().all(|t| t.x >= raw_cb.0),
+                "console text starts left of console box at {w:.0}x{h:.0}"
+            );
+            assert!(
+                con_list.texts.len() >= 2,
+                "expected multiple console log lines at {w:.0}x{h:.0}, got {}",
+                con_list.texts.len()
+            );
+        }
+        assert!(failures.is_empty(), "{}", failures.join("; "));
     }
 }

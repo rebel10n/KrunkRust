@@ -521,6 +521,12 @@ impl MatchClient {
                 if let Some(list) = args.first().and_then(MpValue::as_array) {
                     for chunk in list.chunks_exact(UPDATE_PLAYERS_STRIDE) {
                         let sid = chunk[0].as_u64().unwrap_or(0) as u32;
+                        // Shipped krunker_link.c:589 skips our own sid in "k"; UPDATE_PLAYERS carries no
+                        // velocity, and local pos/vel come from "0" (ADD_PLAYERS) and "l" (SYNC_PLAYER).
+                        if Some(sid) == self.state.self_sid {
+                            count += 1;
+                            continue;
+                        }
                         if let Some(p) = self.state.players.get_mut(&sid) {
                             p.pos = [
                                 chunk[1].as_f32().unwrap_or(p.pos[0]),
@@ -924,6 +930,123 @@ mod tests {
         let angles = a_q[5].as_array().expect("angles array");
         assert_eq!(angles[0].as_i64(), Some(5));
         assert_eq!(angles[1].as_i64(), Some(5));
+    }
+
+    #[test]
+    fn update_players_skips_self_and_respawn_resets_vel_before_sync() {
+        let mut client = MatchClient {
+            ws: {
+                // Use loopback TcpListener so apply_s2c runs through the real MatchClient path.
+                let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+                let addr = listener.local_addr().unwrap();
+                let accept = std::thread::spawn(move || {
+                    let (mut stream, _) = listener.accept().unwrap();
+                    let mut req = [0u8; 1024];
+                    let n = std::io::Read::read(&mut stream, &mut req).unwrap();
+                    let head = String::from_utf8_lossy(&req[..n]);
+                    let key = head
+                        .lines()
+                        .find_map(|l| {
+                            let (k, v) = l.split_once(':')?;
+                            k.trim().eq_ignore_ascii_case("sec-websocket-key").then(|| v.trim().to_string())
+                        })
+                        .unwrap();
+                    let accept_key = crate::ws::compute_accept_key(&key);
+                    let resp = format!(
+                        "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: {accept_key}\r\n\r\n"
+                    );
+                    std::io::Write::write_all(&mut stream, resp.as_bytes()).unwrap();
+                    // Read client "v" pong frames so the socket stays open.
+                    let mut sink = [0u8; 256];
+                    let _ = std::io::Read::read(&mut stream, &mut sink);
+                });
+                let ws = WsClient::connect(&format!("ws://{addr}/ws"), &[]).unwrap();
+                let _ = accept;
+                ws
+            },
+            ah: AhNumState::new(),
+            state: MatchState::default(),
+            last_sync_failed_at: None,
+        };
+
+        client
+            .apply_s2c(S2cPacketId::IoInit, vec![MpValue::Str("self-sock".into())])
+            .unwrap();
+
+        let make_add = |pos: [f64; 3], hp: i64| {
+            let mut slot = vec![MpValue::Nil; ADD_PLAYERS_STRIDE];
+            slot[0] = MpValue::Str("self-sock".into());
+            slot[1] = MpValue::Uint(7);
+            slot[2] = MpValue::F64(pos[0]);
+            slot[3] = MpValue::F64(pos[1]);
+            slot[4] = MpValue::F64(pos[2]);
+            slot[5] = MpValue::Str("vida".into());
+            slot[6] = MpValue::Int(1);
+            slot[7] = MpValue::Int(hp);
+            slot[8] = MpValue::Int(100);
+            vec![MpValue::Array(slot)]
+        };
+
+        client
+            .apply_s2c(S2cPacketId::AddPlayers, make_add([463.0, -90.0, -100.0], 100))
+            .unwrap();
+
+        // Falling "l" sets both pos and vel ([5]=velY, [6]=velX, [7]=velZ).
+        let mut sync_fall = vec![MpValue::Nil; 27];
+        sync_fall[0] = MpValue::Uint(10);
+        sync_fall[1] = MpValue::Uint(12);
+        sync_fall[2] = MpValue::F64(463.0);
+        sync_fall[3] = MpValue::F64(-90.0);
+        sync_fall[4] = MpValue::F64(-100.0);
+        sync_fall[5] = MpValue::F64(-180.0);
+        sync_fall[6] = MpValue::F64(65.0);
+        sync_fall[7] = MpValue::F64(-0.05);
+        sync_fall[8] = MpValue::F64(0.0);
+        sync_fall[9] = MpValue::Bool(false);
+        client
+            .apply_s2c(S2cPacketId::SyncPlayer, vec![MpValue::Array(sync_fall)])
+            .unwrap();
+        let me = client.state().players.get(&7).unwrap();
+        assert_eq!(me.pos, [463.0, -90.0, -100.0]);
+        assert_eq!(me.vel, [65.0, -180.0, -0.05]);
+
+        // "k" carries no velocity and MUST skip self_sid (krunker_link.c:589).
+        let k_self = vec![
+            MpValue::Uint(7),
+            MpValue::F64(-84.0),
+            MpValue::F64(14.0),
+            MpValue::F64(58.0),
+            MpValue::F64(0.0),
+            MpValue::F64(0.0),
+            MpValue::F64(0.0),
+            MpValue::Bool(true),
+            MpValue::F64(0.0),
+            MpValue::Uint(0),
+            MpValue::F64(1.0),
+            MpValue::Nil,
+            MpValue::Uint(0),
+        ];
+        client
+            .apply_s2c(
+                S2cPacketId::UpdatePlayers,
+                vec![MpValue::Array(k_self), MpValue::Uint(20), MpValue::Uint(1000)],
+            )
+            .unwrap();
+        let me_after_k = client.state().players.get(&7).unwrap();
+        assert_eq!(
+            me_after_k.pos,
+            [463.0, -90.0, -100.0],
+            "k must not overwrite self pos without vel"
+        );
+        assert_eq!(me_after_k.vel, [65.0, -180.0, -0.05]);
+
+        // Respawn "0" resets self pos and vel to zero immediately.
+        client
+            .apply_s2c(S2cPacketId::AddPlayers, make_add([-84.0, 14.0, 58.0], 100))
+            .unwrap();
+        let me_after_add = client.state().players.get(&7).unwrap();
+        assert_eq!(me_after_add.pos, [-84.0, 14.0, 58.0]);
+        assert_eq!(me_after_add.vel, [0.0, 0.0, 0.0]);
     }
 }
 

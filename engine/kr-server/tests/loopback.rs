@@ -1538,6 +1538,7 @@ fn server_world_loads_real_official_burg_and_matches_physics_semantics() {
             ramps: Vec::new(),
             grid,
             spawns: vec![[0.0, 0.0, -40.0]],
+            spawn_meta: Vec::new(),
             objectives: Vec::new(),
             death_y: -100.0,
         };
@@ -1633,9 +1634,10 @@ fn server_world_loads_real_official_burg_and_matches_physics_semantics() {
     let mut fp = PlayerSim::new(1, "fall".into(), 0, [5000.0, -98.0, 5000.0]);
     fp.on_ground = false;
     fp.vel_y = -100.0;
-    step_vertical(&mut fp, &world, 0.05);
-    assert_eq!([fp.x, fp.y, fp.z], world.spawn_for_index(fp.id as usize));
-    assert!(fp.on_ground);
+    let fell = step_vertical(&mut fp, &world, 0.05);
+    assert!(fell, "step_vertical must report crossing death_y instead of silently teleporting");
+    assert!(fp.y <= world.death_y);
+    assert_eq!(fp.x, 5000.0);
 
     // Slide test on Sandstorm box[0] with wall along -Z: diagonal input slides along +X.
     let mut sp = PlayerSim::new(1, "slide".into(), 0, sand.spawns[0]);
@@ -1751,6 +1753,7 @@ fn movement_direction_matches_shipped_default_mov_and_fire() {
         ramps: Vec::new(),
         grid: HashMap::new(),
         spawns: vec![[0.0, 0.0, 0.0]],
+        spawn_meta: Vec::new(),
         objectives: Vec::new(),
         death_y: -100.0,
     };
@@ -1828,6 +1831,7 @@ fn hitscan_straight_ahead_hits_target() {
         ramps: Vec::new(),
         grid: HashMap::new(),
         spawns: vec![[0.0, 0.0, 0.0]],
+        spawn_meta: Vec::new(),
         objectives: Vec::new(),
         death_y: -100.0,
     };

@@ -277,6 +277,12 @@ pub struct SpawnPoint {
     pub pos: Vec3,
     pub yaw: f32,
     pub team: u8,
+    /// Competitive-only spawn (`spawn[5]` in `KrunkNative/shared/src/map.c:1278`).
+    #[serde(default)]
+    pub comp: bool,
+    /// Team-restricted spawn (`spawn[6]` in `KrunkNative/shared/src/map.c:1284`).
+    #[serde(default)]
+    pub team_only: bool,
 }
 
 /// Playable 3D Krunker arena map loaded from real `311_*.json` or custom JSON.
@@ -1012,6 +1018,14 @@ pub fn load_custom_map_json(json: &str) -> Result<ArenaMap, MapError> {
                     );
                     let team = value_as_u32(arr.get(3), 0).min(2) as u8;
                     let raw_dir = value_as_f32(arr.get(4), 0.0);
+                    let comp = arr.get(5).is_some_and(|v| {
+                        v.as_bool()
+                            .unwrap_or_else(|| value_as_f32(Some(v), 0.0) != 0.0)
+                    });
+                    let team_only = arr.get(6).is_some_and(|v| {
+                        v.as_bool()
+                            .unwrap_or_else(|| value_as_f32(Some(v), 0.0) != 0.0)
+                    });
                     let yaw = if (raw_dir - raw_dir.round()).abs() < 1e-4
                         && (0.0..=3.0).contains(&raw_dir)
                     {
@@ -1019,7 +1033,13 @@ pub fn load_custom_map_json(json: &str) -> Result<ArenaMap, MapError> {
                     } else {
                         raw_dir
                     };
-                    spawns.push(SpawnPoint { pos, yaw, team });
+                    spawns.push(SpawnPoint {
+                        pos,
+                        yaw,
+                        team,
+                        comp,
+                        team_only,
+                    });
                 }
             } else if let Some(obj) = sp.as_object() {
                 if let Some(p_arr) = obj.get("p").and_then(Value::as_array) {
@@ -1037,6 +1057,14 @@ pub fn load_custom_map_json(json: &str) -> Result<ArenaMap, MapError> {
                             pos,
                             yaw: dir as f32 * FRAC_PI_2,
                             team,
+                            comp: obj
+                                .get("comp")
+                                .and_then(Value::as_bool)
+                                .unwrap_or(false),
+                            team_only: obj
+                                .get("teamOnly")
+                                .and_then(Value::as_bool)
+                                .unwrap_or(false),
                         });
                     }
                 }
@@ -1048,6 +1076,8 @@ pub fn load_custom_map_json(json: &str) -> Result<ArenaMap, MapError> {
             pos: Vec3::new(0.0, 2.0, 0.0),
             yaw: 0.0,
             team: 0,
+            comp: false,
+            team_only: false,
         });
     }
 

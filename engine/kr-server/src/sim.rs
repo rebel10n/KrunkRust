@@ -50,6 +50,8 @@ pub const CLASS_DEF_STRIDE: usize = 736;
 pub const DEFAULT_MELEE_WEAPON_ID: i64 = 12;
 
 pub const PLAYER_RADIUS: f64 = kr_entity::world_types::PLAYER_RADIUS as f64;
+pub const PLAYER_SCALE: f64 = 2.45;
+pub const SPAWN_OCCUPIED_RADIUS: f64 = 2.0 * PLAYER_SCALE;
 pub const PLAYER_HEIGHT: f64 = 11.0;
 pub const PLAYER_EYE_HEIGHT: f64 = 9.5;
 pub const CROUCH_HEIGHT: f64 = 7.5;
@@ -122,6 +124,8 @@ pub struct PlayerSim {
     pub x: f64,
     pub y: f64,
     pub z: f64,
+    /// Last spawn position assigned to this player (used by explicit input reset).
+    pub spawn_pos: [f64; 3],
     // +3504: ground_y / prev_y (IDA 0xff7ef0 line 130)
     pub ground_y: f64,
     // +3512, +3520, +3528: velocity vector (IDA 0xff7ef0 lines 132, 802)
@@ -192,6 +196,7 @@ impl PlayerSim {
             x: spawn[0],
             y: spawn[1],
             z: spawn[2],
+            spawn_pos: spawn,
             ground_y: spawn[1],
             vel_x: 0.0,
             vel_y: 0.0,
@@ -332,6 +337,14 @@ pub struct WorldCollider {
     pub tall_bounds: bool,
 }
 
+/// Per-spawn eligibility metadata (`KrunkNative/shared/src/map.c:1275-1284`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct SpawnMeta {
+    pub team: u8,
+    pub comp: bool,
+    pub team_only: bool,
+}
+
 /// Spatial hash grid accelerating collision and ray queries (`IDA 0xfd60f0`).
 #[derive(Debug, Clone)]
 pub struct SpatialWorld {
@@ -341,6 +354,7 @@ pub struct SpatialWorld {
     pub ramps: Vec<MapRamp>,
     pub grid: HashMap<(i32, i32, i32), Vec<usize>>,
     pub spawns: Vec<[f64; 3]>,
+    pub spawn_meta: Vec<SpawnMeta>,
     pub objectives: Vec<ObjectiveZone>,
     pub death_y: f64,
 }
@@ -426,6 +440,15 @@ impl SpatialWorld {
             .iter()
             .map(|s| [s.pos.x as f64, s.pos.y as f64, s.pos.z as f64])
             .collect();
+        let spawn_meta: Vec<SpawnMeta> = map
+            .spawns
+            .iter()
+            .map(|s| SpawnMeta {
+                team: s.team,
+                comp: s.comp,
+                team_only: s.team_only,
+            })
+            .collect();
         let death_y = if map.death_y.is_finite() {
             map.death_y as f64
         } else {
@@ -439,6 +462,7 @@ impl SpatialWorld {
             ramps,
             grid,
             spawns,
+            spawn_meta,
             objectives,
             death_y,
         }
@@ -501,6 +525,133 @@ impl SpatialWorld {
         } else {
             self.spawns[index % self.spawns.len()]
         }
+    }
+
+    /// True when any active player other than `exclude_id` occupies `spawn`
+    /// (`KrunkNative/shared/src/modes/mode_round.c:697-706`).
+    pub fn spawn_occupied(&self, spawn: [f64; 3], exclude_id: u32, players: &[PlayerSim]) -> bool {
+        let r_sq = SPAWN_OCCUPIED_RADIUS * SPAWN_OCCUPIED_RADIUS;
+        for other in players {
+            if !other.alive || other.id == exclude_id {
+                continue;
+            }
+            let dx = other.x - spawn[0];
+            let dz = other.z - spawn[2];
+            if dx * dx + dz * dz < r_sq && (other.y - spawn[1]).abs() < PLAYER_HEIGHT {
+                return true;
+            }
+        }
+        false
+    }
+
+    fn spawn_visible_from(&self, viewer: &PlayerSim, spawn: [f64; 3]) -> bool {
+        let origin = viewer.eye_pos();
+        let target = [spawn[0], spawn[1] + PLAYER_HEIGHT, spawn[2]];
+        let dx = target[0] - origin[0];
+        let dy = target[1] - origin[1];
+        let dz = target[2] - origin[2];
+        let dist = (dx * dx + dy * dy + dz * dz).sqrt();
+        if dist <= 1e-6 {
+            return true;
+        }
+        let dir = [dx / dist, dy / dist, dz / dist];
+        for col in &self.colliders {
+            let min = [col.x - col.half_x, col.y - col.half_y, col.z - col.half_z];
+            let max = [col.x + col.half_x, col.y + col.half_y, col.z + col.half_z];
+            if ray_aabb_hitscan(origin, dir, min, max, dist).is_some() {
+                return false;
+            }
+        }
+        true
+    }
+
+    /// Shipped `game_get_spawn_point` (`KrunkNative/shared/src/modes/mode_round.c:711-851`):
+    /// - tier 0: eligible (`!comp || use_comp`, team filter) and unoccupied
+    /// - tier 1: eligible, occupied allowed
+    /// - tier 2: any spawn fallback
+    /// Within the first non-empty tier, picks spawns seen by the fewest active counted players,
+    /// then largest summed 3D distance to them, then breaks ties using `tie_pick`.
+    pub fn select_spawn_point(
+        &self,
+        player_id: u32,
+        player_team: u8,
+        players: &[PlayerSim],
+        use_comp: bool,
+        tie_pick: usize,
+    ) -> [f64; 3] {
+        if self.spawns.is_empty() {
+            return [0.0, 0.0, 0.0];
+        }
+        let counted: Vec<&PlayerSim> = players
+            .iter()
+            .filter(|other| {
+                other.alive
+                    && other.id != player_id
+                    && (player_team == 0 || other.team != player_team)
+            })
+            .collect();
+
+        for tier in 0..3 {
+            let mut candidates: Vec<(usize, usize)> = Vec::new();
+            let mut min_sight = usize::MAX;
+            for (s, &spawn) in self.spawns.iter().enumerate() {
+                let meta = self.spawn_meta.get(s).copied().unwrap_or_default();
+                let eligible = if tier >= 2 {
+                    true
+                } else {
+                    (!meta.comp || use_comp)
+                        && (!meta.team_only || meta.team == player_team)
+                        && (meta.team == 0 || meta.team == player_team)
+                        && (tier == 1 || !self.spawn_occupied(spawn, player_id, players))
+                };
+                if !eligible {
+                    continue;
+                }
+                let mut seen = 0usize;
+                for viewer in &counted {
+                    if self.spawn_visible_from(viewer, spawn) {
+                        seen += 1;
+                        if seen > min_sight {
+                            break;
+                        }
+                    }
+                }
+                if seen < min_sight {
+                    min_sight = seen;
+                }
+                candidates.push((s, seen));
+            }
+            if candidates.is_empty() {
+                continue;
+            }
+            let mut best_dist = -1.0_f64;
+            let mut best_indices: Vec<usize> = Vec::new();
+            for (s, seen) in candidates {
+                if seen != min_sight {
+                    continue;
+                }
+                let spawn = self.spawns[s];
+                let mut dist_sum = 0.0_f64;
+                for other in &counted {
+                    let dx = spawn[0] - other.x;
+                    let dy = spawn[1] - other.y;
+                    let dz = spawn[2] - other.z;
+                    dist_sum += (dx * dx + dy * dy + dz * dz).sqrt();
+                }
+                if dist_sum > best_dist + 1e-3 {
+                    best_dist = dist_sum;
+                    best_indices.clear();
+                    best_indices.push(s);
+                } else if (dist_sum - best_dist).abs() <= 1e-3 {
+                    best_indices.push(s);
+                }
+            }
+            if !best_indices.is_empty() {
+                let pick = best_indices[tie_pick % best_indices.len()];
+                return self.spawns[pick];
+            }
+        }
+        self.spawns[0]
     }
 }
 
@@ -1031,9 +1182,10 @@ pub fn ceiling_bottom(
     best
 }
 
-/// Shared vertical integration (gravity, step-up/landing on boxes and ramps, ceiling clamp, kill plane).
-/// Matches `crates/kr-sim/src/real_physics.rs:914-951`.
-pub fn step_vertical(player: &mut PlayerSim, world: &SpatialWorld, dt: f64) {
+/// Shared vertical integration (gravity, step-up/landing on boxes and ramps, ceiling clamp, kill plane check).
+/// Returns `true` when `player.y <= world.death_y` so the caller executes `player_kill`
+/// (`KrunkNative/shared/src/game.c:1126-1129`) instead of silently teleporting.
+pub fn step_vertical(player: &mut PlayerSim, world: &SpatialWorld, dt: f64) -> bool {
     let reach = if player.on_ground { CLIMB_HEIGHT } else { 0.01 };
     let support = support_top(world, player, player.x, player.z, player.y + reach);
     if !player.on_ground {
@@ -1058,18 +1210,7 @@ pub fn step_vertical(player: &mut PlayerSim, world: &SpatialWorld, dt: f64) {
     }
     player.y = new_y;
     player.ground_y = support.unwrap_or(player.ground_y);
-    if player.y < world.death_y {
-        let spawn = world.spawn_for_index(player.id as usize);
-        player.x = spawn[0];
-        player.y = spawn[1];
-        player.z = spawn[2];
-        player.ground_y = spawn[1];
-        player.vel_x = 0.0;
-        player.vel_y = 0.0;
-        player.vel_z = 0.0;
-        player.on_ground = true;
-        player.did_jump = false;
-    }
+    player.y <= world.death_y
 }
 
 /// Wrap yaw into `(-2pi, 2pi)` keeping the dividend's sign, matching shipped `player_wrap_yaw`
@@ -1121,7 +1262,7 @@ pub fn proc_inputs_step(
         player.weapon_slot = next;
     }
     if input.reset > 0 {
-        let spawn = world.spawn_for_index(player.id as usize);
+        let spawn = player.spawn_pos;
         player.x = spawn[0];
         player.y = spawn[1];
         player.z = spawn[2];
@@ -1197,7 +1338,9 @@ pub fn proc_inputs_step(
         player.did_jump = true;
     }
 
-    step_vertical(player, world, dt);
+    if step_vertical(player, world, dt) {
+        return;
+    }
 
     // IDA 0xff7ef0: slide vertical guard
     if player.crouching {

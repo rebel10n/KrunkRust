@@ -539,6 +539,9 @@ impl ReplicationTracker {
         self.keyframe_counter = self.keyframe_counter.wrapping_add(1);
         let mut out = Vec::with_capacity(players.len());
         for p in players {
+            if !p.alive {
+                continue;
+            }
             let sig = [
                 (p.x * 100.0) as i64,
                 (p.y * 100.0) as i64,

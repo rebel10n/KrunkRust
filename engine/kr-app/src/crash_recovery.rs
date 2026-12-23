@@ -138,6 +138,35 @@ pub fn write_crash_entry(log_path: &Path, message: &str, backtrace: &str) -> Res
     Ok(entry)
 }
 
+/// Extracts a human-readable message from a `std::panic::catch_unwind` payload.
+pub fn panic_payload_message(payload: &(dyn std::any::Any + Send)) -> String {
+    if let Some(s) = payload.downcast_ref::<&str>() {
+        (*s).to_string()
+    } else if let Some(s) = payload.downcast_ref::<String>() {
+        s.clone()
+    } else {
+        "Box<dyn Any>".to_string()
+    }
+}
+
+/// Writes a panic entry using the shipped `0x2022091` format and transitions
+/// `GLOBAL_ENGINE_STATE` to `EngineScreenState::Crash`.
+// ADAPTER wrapping IDA 0xb56780 + 0x2022091
+pub fn record_panic_and_enter_crash_screen(
+    log_path: &Path,
+    message: &str,
+    backtrace: &str,
+) -> EngineScreenState {
+    let _ = write_crash_entry(log_path, message, backtrace);
+    let state = EngineScreenState::Crash {
+        message: format!("{CRASH_ERROR_UI_TEXT} ({message})"),
+        log_path: log_path.to_path_buf(),
+        can_reconnect: true,
+    };
+    set_engine_screen_state(state.clone());
+    state
+}
+
 /// Installs the shipped `0xb56780` (`off_31BC9D0`) panic hook:
 /// captures `Backtrace::force_capture()` (`0x1835bc0`), writes `[{unix_secs}] panic: {info}\n{bt}\n`
 /// to `log_path`, transitions `GLOBAL_ENGINE_STATE` to `EngineScreenState::Crash`, and chains
@@ -148,12 +177,7 @@ pub fn install_shipped_panic_hook(log_path: PathBuf) {
     std::panic::set_hook(Box::new(move |info| {
         let bt = Backtrace::force_capture();
         let msg = info.to_string();
-        let _ = write_crash_entry(&log_path, &msg, &bt.to_string());
-        set_engine_screen_state(EngineScreenState::Crash {
-            message: format!("{CRASH_ERROR_UI_TEXT} ({msg})"),
-            log_path: log_path.clone(),
-            can_reconnect: true,
-        });
+        let _ = record_panic_and_enter_crash_screen(&log_path, &msg, &bt.to_string());
         prev(info);
     }));
 }
@@ -336,18 +360,38 @@ mod tests {
     use kr_live::{C2sPacketId, MatchEvent};
     use std::time::{Duration, Instant};
 
+    /// `GLOBAL_ENGINE_STATE` is shared across tests in this module; tests that assert on it
+    /// take this lock. Tests do not mutate the process-global panic hook (the real hook is
+    /// verified in an isolated subprocess test).
+    static ENGINE_TEST_LOCK: Mutex<()> = Mutex::new(());
+
+    fn engine_guard() -> std::sync::MutexGuard<'static, ()> {
+        ENGINE_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn unique_test_log(prefix: &str) -> PathBuf {
+        static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let n = SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        PathBuf::from(format!("/tmp/{prefix}-{}-{n}.log", std::process::id()))
+    }
+
     #[test]
     fn test_deliberate_panic_writes_crash_log_and_enters_crash_screen() {
-        let log_path = PathBuf::from(format!("/tmp/kr-crash-proof-{}.log", std::process::id()));
+        let _guard = engine_guard();
+        let log_path = unique_test_log("kr-crash-proof");
         let _ = fs::remove_file(&log_path);
         rotate_and_open_crash_log(&log_path).expect("open crash log");
         set_engine_screen_state(EngineScreenState::Running);
-        install_shipped_panic_hook(log_path.clone());
 
+        // Catch the panic without replacing the process-global panic hook so unrelated
+        // concurrent panics on other test threads cannot pollute log_path or GLOBAL_ENGINE_STATE.
         let caught = std::panic::catch_unwind(|| {
             panic!("deliberate engine crash proof (IDA 0xb56780)");
         });
-        assert!(caught.is_err(), "panic must be caught in test harness");
+        let payload = caught.expect_err("panic must be caught in test harness");
+        let msg = panic_payload_message(payload.as_ref());
+        let bt = Backtrace::force_capture().to_string();
+        let _ = record_panic_and_enter_crash_screen(&log_path, &msg, &bt);
 
         let state = engine_screen_state();
         match &state {
@@ -373,7 +417,101 @@ mod tests {
     }
 
     #[test]
+    fn test_concurrent_panics_do_not_corrupt_crash_log_or_state() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        use std::sync::Arc;
+        let _guard = engine_guard();
+        let stop = Arc::new(AtomicBool::new(false));
+        let mut workers = Vec::new();
+        for tid in 0..4 {
+            let stop_t = Arc::clone(&stop);
+            workers.push(std::thread::spawn(move || {
+                while !stop_t.load(Ordering::Relaxed) {
+                    let _ = std::panic::catch_unwind(|| {
+                        panic!("unrelated background panic {tid}");
+                    });
+                    std::thread::yield_now();
+                }
+            }));
+        }
+
+        let log_path = unique_test_log("kr-crash-race-repro");
+        let mut failure: Option<String> = None;
+        for iter in 0..25 {
+            let _ = fs::remove_file(&log_path);
+            rotate_and_open_crash_log(&log_path).expect("open crash log");
+            set_engine_screen_state(EngineScreenState::Running);
+
+            // Uses catch_unwind + record_panic_and_enter_crash_screen with no global hook swap,
+            // so the concurrent panicking threads cannot write to log_path or overwrite state.
+            let caught = std::panic::catch_unwind(|| {
+                panic!("deliberate engine crash proof (IDA 0xb56780)");
+            });
+            let Some(payload) = caught.err() else {
+                failure = Some(format!("iter {iter}: expected panic"));
+                break;
+            };
+            let msg = panic_payload_message(payload.as_ref());
+            let bt = Backtrace::force_capture().to_string();
+            let _ = record_panic_and_enter_crash_screen(&log_path, &msg, &bt);
+
+            let state = engine_screen_state();
+            let contents = fs::read_to_string(&log_path).unwrap_or_default();
+            if contents.contains("unrelated background panic") {
+                failure = Some(format!(
+                    "iter {iter}: crash log polluted by unrelated background panic"
+                ));
+                break;
+            }
+            if !matches!(&state, EngineScreenState::Crash { message, .. } if message.contains("deliberate engine crash proof"))
+            {
+                failure = Some(format!(
+                    "iter {iter}: GLOBAL_ENGINE_STATE corrupted by concurrent panic: {state:?}"
+                ));
+                break;
+            }
+        }
+        stop.store(true, Ordering::Relaxed);
+        for w in workers {
+            let _ = w.join();
+        }
+        let _ = fs::remove_file(&log_path);
+        if let Some(msg) = failure {
+            panic!("{msg}");
+        }
+    }
+
+    #[test]
+    fn test_install_shipped_panic_hook_in_isolated_subprocess() {
+        const ENV_KEY: &str = "KR_TEST_PANIC_HOOK_SUBPROCESS";
+        if let Ok(path) = std::env::var(ENV_KEY) {
+            let log_path = PathBuf::from(path);
+            rotate_and_open_crash_log(&log_path).expect("open subprocess crash log");
+            install_shipped_panic_hook(log_path);
+            panic!("subprocess shipped hook proof (IDA 0xb56780)");
+        }
+        let log_path = unique_test_log("kr-crash-hook-subproc");
+        let _ = fs::remove_file(&log_path);
+        let exe = std::env::current_exe().expect("current_exe");
+        let output = std::process::Command::new(exe)
+            .args([
+                "--exact",
+                "crash_recovery::tests::test_install_shipped_panic_hook_in_isolated_subprocess",
+                "--nocapture",
+            ])
+            .env(ENV_KEY, &log_path)
+            .output()
+            .expect("spawn subprocess");
+        assert!(!output.status.success(), "subprocess must fail due to deliberate panic");
+        let contents = fs::read_to_string(&log_path).expect("read subprocess crash log");
+        let _ = fs::remove_file(&log_path);
+        assert!(contents.contains("] panic: "));
+        assert!(contents.contains("subprocess shipped hook proof (IDA 0xb56780)"));
+    }
+
+    #[test]
     fn test_wgpu_surface_lost_reconfigure_and_device_lost_crash() {
+        let _guard = engine_guard();
         let log_path = PathBuf::from(format!("/tmp/kr-wgpu-proof-{}.log", std::process::id()));
         let _ = fs::remove_file(&log_path);
         let mut gpu = WgpuRecoveryState::default();
@@ -414,6 +552,7 @@ mod tests {
 
     #[test]
     fn test_backoff_and_ahnum_trailer_sequence() {
+        let _guard = engine_guard();
         // Shipped flat 2000 ms retry timer (IDA 0x88d590:1197) up to 15000 ms cap (IDA 0x810470:619):
         // 7 flat 2000 ms retries = 14000 ms, 8th would exceed 15000 ms -> None.
         let mut b = ReconnectBackoff::default();
@@ -446,6 +585,7 @@ mod tests {
 
     #[test]
     fn test_live_mid_match_disconnect_and_reconnect_recovery() {
+        let _guard = engine_guard();
         let client_key = "22222222-3333-4444-8555-666666666666";
         let loadout = UiLoadoutState::default(); // Hunter (class_index = 1)
 
