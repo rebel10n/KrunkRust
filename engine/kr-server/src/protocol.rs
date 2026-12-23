@@ -216,6 +216,8 @@ pub fn encode_s2c_with_trailer(id: &S2cPacketId, args: &[MpValue]) -> Vec<u8> {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WsHandshakeParams {
     pub game_id: String,
+    /// Optional `map` / `mapIndex` query hint; `None` means the default room map (Burg).
+    pub map: Option<String>,
     pub client_key: Option<String>,
     pub access_token: Option<String>,
     pub luau: u8,
@@ -226,6 +228,7 @@ impl WsHandshakeParams {
     pub fn from_request_target(target: &str) -> Self {
         let query = target.split_once('?').map(|(_, q)| q).unwrap_or("");
         let mut game_id = String::new();
+        let mut map = None;
         let mut client_key = None;
         let mut access_token = None;
         let mut luau = DEFAULT_LUAU_VERSION;
@@ -238,6 +241,11 @@ impl WsHandshakeParams {
             let val = percent_decode(v);
             match k {
                 "gameId" => game_id = val,
+                "map" | "mapIndex" => {
+                    if !val.is_empty() {
+                        map = Some(val);
+                    }
+                }
                 "clientKey" => {
                     if !val.is_empty() {
                         client_key = Some(val);
@@ -262,6 +270,7 @@ impl WsHandshakeParams {
         }
         Self {
             game_id,
+            map,
             client_key,
             access_token,
             luau,

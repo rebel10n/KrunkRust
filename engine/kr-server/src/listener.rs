@@ -483,8 +483,21 @@ fn handle_connection(
             let query = req.target.split_once('?').map(|(_, q)| q).unwrap_or("");
             let requested_game = query_param(query, "gameId");
             let game_id = requested_game.unwrap_or_else(|| "SSS:fyz64".to_string());
+            let map_hint = query_param(query, "map").or_else(|| query_param(query, "mapIndex"));
             if let Ok(mut mgr) = rooms.lock() {
-                mgr.get_or_create(&game_id);
+                if let Err(e) = mgr.try_get_or_create(&game_id, map_hint.as_deref()) {
+                    eprintln!("kr-server: refusing seek-game gameId={game_id} map={map_hint:?}: {e}");
+                    let body = format!(r#"{{"error":"map resolution failed: {e}"}}"#);
+                    write_http_response(
+                        stream.as_mut(),
+                        400,
+                        "Bad Request",
+                        "application/json",
+                        &origin,
+                        &body,
+                    )?;
+                    return Ok(());
+                }
             }
             let client_id = next_uuid_v4();
             let body = format!(
@@ -756,8 +769,13 @@ fn run_ws_session(
         let mut mgr = rooms
             .lock()
             .map_err(|_| io::Error::other("room lock poisoned"))?;
-        let room = mgr.get_or_create(&game_id);
-        room.add_client(params.client_key.as_deref())
+        match mgr.try_get_or_create(&game_id, params.map.as_deref()) {
+            Ok(room) => room.add_client(params.client_key.as_deref()),
+            Err(e) => {
+                eprintln!("kr-server: refusing ws join gameId={game_id} map={:?}: {e}", params.map);
+                return Err(io::Error::other(format!("map resolution failed: {e}")));
+            }
+        }
     };
 
     stream.set_read_timeout_opt(Some(Duration::from_millis(2)))?;

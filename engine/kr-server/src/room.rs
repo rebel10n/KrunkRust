@@ -19,6 +19,8 @@ use crate::sim::{
     step_vertical, tick_objectives, weapon_fire_direction, PlayerInputStep, PlayerSim,
     SpatialWorld, WeaponDef, STATE_HISTORY_WINDOW_MS,
 };
+use kr_assets::map_loader::{official_map_index, official_map_stem, MapError};
+use kr_assets::tex_loader::native_assets_dir;
 use std::collections::{HashMap, VecDeque};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -65,6 +67,42 @@ pub struct Room {
 
 impl Room {
     pub fn new(game_id: impl Into<String>, region: impl Into<String>, tick_rate: u32) -> Self {
+        Self::with_world(game_id, region, tick_rate, SpatialWorld::load_default_burg())
+    }
+
+    /// Build a room whose map comes from `map_hint` (see `SpatialWorld::load_for_hint`).
+    /// Logs the resolved map so a server and client disagreement is visible in the journal.
+    pub fn try_new(
+        game_id: impl Into<String>,
+        region: impl Into<String>,
+        tick_rate: u32,
+        map_hint: Option<&str>,
+    ) -> Result<Self, MapError> {
+        let game_id = game_id.into();
+        let world = SpatialWorld::load_for_hint(map_hint)?;
+        let stem = official_map_stem(world.map_index).unwrap_or("?");
+        let path = native_assets_dir()
+            .join("maps")
+            .join("official")
+            .join(format!("{stem}.json"));
+        let bytes = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
+        eprintln!(
+            "kr-server: room {game_id} map_index={} name={} file={} bytes={bytes} spawns={} colliders={}",
+            world.map_index,
+            world.map_name,
+            path.display(),
+            world.spawns.len(),
+            world.colliders.len()
+        );
+        Ok(Self::with_world(game_id, region, tick_rate, world))
+    }
+
+    fn with_world(
+        game_id: impl Into<String>,
+        region: impl Into<String>,
+        tick_rate: u32,
+        world: SpatialWorld,
+    ) -> Self {
         Self {
             game_id: game_id.into(),
             region: region.into(),
@@ -73,7 +111,7 @@ impl Room {
             round_number: 1,
             tick_rate: tick_rate.max(1),
             tick_count: 0,
-            world: SpatialWorld::load_default_burg(),
+            world,
             weapon_table: default_weapon_table(),
             scoring: {
                 let mut sc = ScoringState::default();
@@ -1057,6 +1095,33 @@ impl RoomManager {
             tick_rate: tick_rate.max(1),
             rooms,
         }
+    }
+
+    /// Like `get_or_create`, but the map comes from `map_hint`. An unknown hint, or a hint that
+    /// names a different map than the room already runs, is an error and creates nothing.
+    pub fn try_get_or_create(
+        &mut self,
+        game_id: &str,
+        map_hint: Option<&str>,
+    ) -> Result<&mut Room, MapError> {
+        if let Some(existing) = self.rooms.get(game_id) {
+            if let Some(h) = map_hint {
+                let want = official_map_index(h).ok_or_else(|| {
+                    MapError::UnknownMap(format!("{h} (not an official map slug, alias or index)"))
+                })?;
+                if want != existing.world.map_index {
+                    return Err(MapError::UnknownMap(format!(
+                        "room {game_id} runs map {} but the client asked for map {want} ({h})",
+                        existing.world.map_index
+                    )));
+                }
+            }
+        } else {
+            let room =
+                Room::try_new(game_id, self.default_region.clone(), self.tick_rate, map_hint)?;
+            self.rooms.insert(game_id.to_string(), room);
+        }
+        Ok(self.rooms.get_mut(game_id).expect("room present"))
     }
 
     pub fn get_or_create(&mut self, game_id: &str) -> &mut Room {

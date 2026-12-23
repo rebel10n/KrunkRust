@@ -550,6 +550,22 @@ impl SpatialWorld {
         Ok(Self::from_arena_map(idx, &map))
     }
 
+    /// Resolve the map for a room. `None` is the documented default (official Burg, index 0).
+    /// A hint must name an official map (slug, alias, or numeric index); anything else is an
+    /// error, never a silent Burg, so the client (which loads `init[0]` from the same
+    /// `maps/official` tree) cannot be handed a different map than the server simulates.
+    pub fn load_for_hint(hint: Option<&str>) -> Result<Self, MapError> {
+        match hint {
+            None => Self::load_official(0),
+            Some(h) => {
+                let idx = official_map_index(h).ok_or_else(|| {
+                    MapError::UnknownMap(format!("{h} (not an official map slug, alias or index)"))
+                })?;
+                Self::load_official(idx)
+            }
+        }
+    }
+
     /// Load official Burg (`mapIndex = 0`, `maps/official/00_burg.json`). Panics if missing or malformed.
     pub fn load_default_burg() -> Self {
         let name = official_map_name(0).unwrap_or("burg");
