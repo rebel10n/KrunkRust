@@ -203,7 +203,7 @@ pub struct MorphTarget {
     pub positions: RustVec, // +0x18 (24) | Rust type: Vec<[f32; 3]>
     pub normals_opt: RustVec, // +0x30 (48) | Rust type: Option<Vec<[f32; 3]>>
 }
-const _: () = assert!(core::mem::size_of::<MorphTarget>() == 72);
+const _: () = assert!(core::mem::size_of::<MorphTarget>() == core::mem::size_of::<usize>() * 9);
 
 /// Recovered `Geometry` (`kr-assets::geometry`, kind: `struct`, confidence: `offset-inferred`, size: 368 bytes).
 /// Source: linux-x64 ELF sub_8F4AE0 (crates/kr-assets/src/geometry.rs:108)
@@ -231,6 +231,7 @@ pub struct Geometry {
     pub double_sided: bool, // +0x164 (356)
     pub _pad_tail: [u8; 11], // +0x165..+0x170
 }
+#[cfg(target_pointer_width = "64")]
 const _: () = assert!(core::mem::size_of::<Geometry>() == 368);
 
 // --- GENERATED TYPES END ---

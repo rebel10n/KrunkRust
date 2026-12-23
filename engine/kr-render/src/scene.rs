@@ -185,7 +185,7 @@ pub struct SceneSlot {
     pub generations: RustVec, // +0x30 (48) | Rust type: Vec<u32>
     pub _pad_tail: [u8; 224], // +0x48..+0x128
 }
-const _: () = assert!(core::mem::size_of::<SceneSlot>() == 296);
+const _: () = assert!(core::mem::size_of::<SceneSlot>() == 248 + core::mem::size_of::<usize>() * 6);
 
 /// Recovered `RenderSceneState` (`kr-render::scene`, kind: `struct`, confidence: `offset-inferred`, size: 11504 bytes).
 /// Source: linux-x64 ELF sub_6846C0 (crates/kr-render/src/scene.rs:723)
@@ -213,7 +213,7 @@ pub struct RenderSceneState {
     pub _pad_4: [u8; 116], // +0x2c78
     pub last_built_handle: u32, // +0x2cec (11500)
 }
-const _: () = assert!(core::mem::size_of::<RenderSceneState>() == 11504);
+const _: () = assert!(core::mem::size_of::<RenderSceneState>() == 11240 + core::mem::size_of::<usize>() * 33);
 
 // --- GENERATED TYPES END ---
 

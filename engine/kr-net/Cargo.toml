@@ -9,5 +9,8 @@ kr-platform = { path = "../kr-platform" }
 kr-protocol = { path = "../kr-protocol" }
 serde = { workspace = true }
 serde_json = { workspace = true }
+getrandom = { workspace = true }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 tungstenite = { version = "0.24", features = ["rustls-tls-webpki-roots"] }
 ureq = { version = "2", features = ["json"] }

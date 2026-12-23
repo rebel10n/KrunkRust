@@ -19359,83 +19359,191 @@ pub fn sub_109c320(mut a1: i64, mut a2: u32, mut a3: f64, mut a4: f64, mut a5: f
     0_i64
 }
 
+#[inline(always)]
+fn mm_unpackhi_pd(a: [f64; 2], b: [f64; 2]) -> [f64; 2] {
+    [a[1], b[1]]
+}
+
+#[inline(always)]
+fn mm_cmpunord_sd(a: [f64; 2], b: [f64; 2]) -> [f64; 2] {
+    let m = if a[0].is_nan() || b[0].is_nan() {
+        u64::MAX
+    } else {
+        0
+    };
+    [f64::from_bits(m), a[1]]
+}
+
+#[inline(always)]
+fn mm_shuffle_pd(a: [f64; 2], b: [f64; 2], imm: i32) -> [f64; 2] {
+    [
+        if (imm & 1) != 0 { a[1] } else { a[0] },
+        if (imm & 2) != 0 { b[1] } else { b[0] },
+    ]
+}
+
+#[inline(always)]
+fn mm_cmpunord_pd(a: [f64; 2], b: [f64; 2]) -> [f64; 2] {
+    let m0 = if a[0].is_nan() || b[0].is_nan() {
+        u64::MAX
+    } else {
+        0
+    };
+    let m1 = if a[1].is_nan() || b[1].is_nan() {
+        u64::MAX
+    } else {
+        0
+    };
+    [f64::from_bits(m0), f64::from_bits(m1)]
+}
+
+#[inline(always)]
+fn mm_and_pd(a: [f64; 2], b: [f64; 2]) -> [f64; 2] {
+    [
+        f64::from_bits(a[0].to_bits() & b[0].to_bits()),
+        f64::from_bits(a[1].to_bits() & b[1].to_bits()),
+    ]
+}
+
+#[inline(always)]
+fn mm_andn_pd(a: [f64; 2], b: [f64; 2]) -> [f64; 2] {
+    [
+        f64::from_bits(!a[0].to_bits() & b[0].to_bits()),
+        f64::from_bits(!a[1].to_bits() & b[1].to_bits()),
+    ]
+}
+
+#[inline(always)]
+fn mm_or_pd(a: [f64; 2], b: [f64; 2]) -> [f64; 2] {
+    [
+        f64::from_bits(a[0].to_bits() | b[0].to_bits()),
+        f64::from_bits(a[1].to_bits() | b[1].to_bits()),
+    ]
+}
+
+#[inline(always)]
+fn mm_min_pd(a: [f64; 2], b: [f64; 2]) -> [f64; 2] {
+    [
+        if a[0] < b[0] { a[0] } else { b[0] },
+        if a[1] < b[1] { a[1] } else { b[1] },
+    ]
+}
+
+#[inline(always)]
+fn mm_max_pd(a: [f64; 2], b: [f64; 2]) -> [f64; 2] {
+    [
+        if a[0] > b[0] { a[0] } else { b[0] },
+        if a[1] > b[1] { a[1] } else { b[1] },
+    ]
+}
+
+#[inline(always)]
+fn fmin_f64(a: f64, b: f64) -> f64 {
+    a.min(b)
+}
+
+#[inline(always)]
+fn fmax_f64(a: f64, b: f64) -> f64 {
+    a.max(b)
+}
+
 // evidence=ida-playable | addr=0x109c450 | size=328B | source=crates/kr-sim/src/world/manager.rs:?
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
+#[allow(unused_variables, unused_assignments, unused_mut, unused_parens, dead_code)]
 pub fn sub_109c450(mut a1: i64, mut a2: i64, mut a3: u32) -> i64 {
-    let mut result: i64 = 0_i64;
-    let mut v10: i128 = 0_i128;
-    let mut v11: i128 = 0_i128;
-    let mut v12: f64 = 0.0_f64;
-    let mut v13: f64 = 0.0_f64;
-    let mut v14: f64 = 0.0_f64;
-    let mut v15: u64 = 0_u64;
-    let mut v16: f64 = 0.0_f64;
-    let mut v17: i128 = 0_i128;
-    let mut v18: i128 = 0_i128;
-    let mut v19: i128 = 0_i128;
-    let mut v20: i128 = 0_i128;
-    let mut v21: i128 = 0_i128;
-    let mut v22: i128 = 0_i128;
-    let mut v23: i128 = 0_i128;
-    let mut v24: i128 = 0_i128;
-    let mut v25: i128 = 0_i128;
-    let mut v4: i32 = 0_i32;
-    let mut v5: i64 = 0_i64;
-    let mut v6: i64 = 0_i64;
-    let mut v7: i128 = 0_i128;
-    let mut v8: i128 = 0_i128;
-    let mut v9: i128 = 0_i128;
-    #[allow(non_snake_case)] let _mm_and_pd = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let _mm_andn_pd = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let _mm_cmpunord_pd = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let _mm_cmpunord_sd = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let _mm_max_pd = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let _mm_min_pd = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let _mm_or_pd = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let _mm_shuffle_pd = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let _mm_unpackhi_pd = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let fmax = |_a: &[i64]| -> i64 { if let (Some(&x), Some(&y)) = (_a.first(), _a.get(1)) { f64::from_bits(x as u64).max(f64::from_bits(y as u64)).to_bits() as i64 } else { 0_i64 } };
-    #[allow(non_snake_case)] let fmin = |_a: &[i64]| -> i64 { if let (Some(&x), Some(&y)) = (_a.first(), _a.get(1)) { f64::from_bits(x as u64).min(f64::from_bits(y as u64)).to_bits() as i64 } else { 0_i64 } };
-    result = a1;
-    v4 = (2_i64 as i32);
-    if ((a2.wrapping_add(40_i64)) > (a3 as i64)) {
-        v5 = (a2.wrapping_add(32_i64));
-        v6 = (120_i64.wrapping_mul((a3 as i64)));
-        v7 = ((v5.wrapping_add((v6.wrapping_add(64_i64)))) as i128);
-        let _ = ((a1.wrapping_add(8_i64)), 0_i64);
-        v8 = ((v5.wrapping_add(v6)) as i128);
-        let _ = ((a1.wrapping_add(16_i64)), (v8 as i64));
-        v9 = ((v5.wrapping_add((v6.wrapping_add(16_i64)))) as i128);
-        let _ = ((a1.wrapping_add(32_i64)), (v9 as i64));
-        v10 = ((v5.wrapping_add((v6.wrapping_add(32_i64)))) as i128);
-        v11 = (_mm_unpackhi_pd(&[(v10 as i64), (v10 as i64)]) as i128);
-        v12 = ((_mm_cmpunord_sd(&[(v11 as i64), (v11 as i64)]).wrapping_add(0_i64)) as f64);
-        let _ = ((v13 as i64), (((!(v12 as i64)) & fmin(&[((v9 as i64).wrapping_add(0_i64)), ((v11 as i64).wrapping_add(0_i64))])) | ((v12 as i64) & ((v9 as i64).wrapping_add(0_i64)))));
-        v14 = ((_mm_cmpunord_sd(&[(v7 as i64), (v7 as i64)]).wrapping_add(0_i64)) as f64);
-        v15 = ((((!(v14 as i64)) & fmin(&[(v13 as i64), ((v7 as i64).wrapping_add(0_i64))])) | ((v14 as i64) & (v13 as i64))) as u64);
-        v16 = (fmax(&[fmax(&[((v9 as i64).wrapping_add(0_i64)), ((v11 as i64).wrapping_add(0_i64))]), ((v7 as i64).wrapping_add(0_i64))]) as f64);
-        let _ = ((a1.wrapping_add(48_i64)), (v10 as i64));
-        v17 = ((v5.wrapping_add((v6.wrapping_add(48_i64)))) as i128);
-        let _ = ((a1.wrapping_add(64_i64)), (v17 as i64));
-        let _ = ((a1.wrapping_add(80_i64)), ((v7 as i64).wrapping_add(0_i64)));
-        v18 = (_mm_shuffle_pd(&[(v9 as i64), (v10 as i64), 1_i64]) as i128);
-        v19 = (_mm_cmpunord_pd(&[(v18 as i64), (v18 as i64)]) as i128);
-        v20 = (_mm_and_pd(&[(v8 as i64), (v19 as i64)]) as i128);
-        v21 = (_mm_or_pd(&[_mm_andn_pd(&[(v19 as i64), _mm_min_pd(&[(v8 as i64), (v18 as i64)])]), (v20 as i64)]) as i128);
-        v22 = (_mm_min_pd(&[(v21 as i64), (v17 as i64)]) as i128);
-        v23 = (_mm_or_pd(&[_mm_andn_pd(&[(v19 as i64), _mm_max_pd(&[(v8 as i64), (v18 as i64)])]), (v20 as i64)]) as i128);
-        v24 = (_mm_max_pd(&[(v23 as i64), (v17 as i64)]) as i128);
-        v25 = (_mm_cmpunord_pd(&[(v17 as i64), (v17 as i64)]) as i128);
-        let _ = ((a1.wrapping_add(88_i64)), _mm_or_pd(&[_mm_andn_pd(&[(v25 as i64), (v22 as i64)]), _mm_and_pd(&[(v21 as i64), (v25 as i64)])]));
-        let _ = ((a1.wrapping_add(104_i64)), (v15 as i64));
-        let _ = ((a1.wrapping_add(112_i64)), _mm_or_pd(&[_mm_andn_pd(&[(v25 as i64), (v24 as i64)]), _mm_and_pd(&[(v23 as i64), (v25 as i64)])]));
-        let _ = ((a1.wrapping_add(128_i64)), (v16 as i64));
-        let _ = ((a1.wrapping_add(136_i64)), 0_i64);
-        v4 = (0_i64 as i32);
+    use self::fmax_f64 as fmax;
+    use self::fmin_f64 as fmin;
+    use self::mm_and_pd as _mm_and_pd;
+    use self::mm_andn_pd as _mm_andn_pd;
+    use self::mm_cmpunord_pd as _mm_cmpunord_pd;
+    use self::mm_cmpunord_sd as _mm_cmpunord_sd;
+    use self::mm_max_pd as _mm_max_pd;
+    use self::mm_min_pd as _mm_min_pd;
+    use self::mm_or_pd as _mm_or_pd;
+    use self::mm_shuffle_pd as _mm_shuffle_pd;
+    use self::mm_unpackhi_pd as _mm_unpackhi_pd;
+
+    unsafe {
+        let out = a1 as *mut u8;
+        let src = a2 as *const u8;
+        let result: i64 = a1;
+        let mut v4: i32 = 2;
+        if (src.add(40) as *const u64).read_unaligned() > a3 as u64 {
+            let v5: *const u8 = (src.add(32) as *const *const u8).read_unaligned();
+            let v6: usize = 120 * (a3 as usize);
+            let v7: [f64; 2] = [(v5.add(v6 + 64) as *const f64).read_unaligned(), 0.0];
+            (out.add(8) as *mut i32).write_unaligned(0);
+            let v8: [f64; 2] = (v5.add(v6) as *const [f64; 2]).read_unaligned();
+            (out.add(16) as *mut [f64; 2]).write_unaligned(v8);
+            let v9: [f64; 2] = (v5.add(v6 + 16) as *const [f64; 2]).read_unaligned();
+            (out.add(32) as *mut [f64; 2]).write_unaligned(v9);
+            let v10: [f64; 2] = (v5.add(v6 + 32) as *const [f64; 2]).read_unaligned();
+            let v11: [f64; 2] = _mm_unpackhi_pd(v10, v10);
+            let v12: u64 = _mm_cmpunord_sd(v11, v11)[0].to_bits();
+            let v13: f64 =
+                f64::from_bits((!v12 & fmin(v9[0], v11[0]).to_bits()) | (v12 & v9[0].to_bits()));
+            let v14: u64 = _mm_cmpunord_sd(v7, v7)[0].to_bits();
+            let v15: u64 = (!v14 & fmin(v13, v7[0]).to_bits()) | (v14 & v13.to_bits());
+            let v16: f64 = fmax(fmax(v9[0], v11[0]), v7[0]);
+            (out.add(48) as *mut [f64; 2]).write_unaligned(v10);
+            let v17: [f64; 2] = (v5.add(v6 + 48) as *const [f64; 2]).read_unaligned();
+            (out.add(64) as *mut [f64; 2]).write_unaligned(v17);
+            (out.add(80) as *mut f64).write_unaligned(v7[0]);
+            let v18: [f64; 2] = _mm_shuffle_pd(v9, v10, 1);
+            let v19: [f64; 2] = _mm_cmpunord_pd(v18, v18);
+            let v20: [f64; 2] = _mm_and_pd(v8, v19);
+            let v21: [f64; 2] = _mm_or_pd(_mm_andn_pd(v19, _mm_min_pd(v8, v18)), v20);
+            let v22: [f64; 2] = _mm_min_pd(v21, v17);
+            let v23: [f64; 2] = _mm_or_pd(_mm_andn_pd(v19, _mm_max_pd(v8, v18)), v20);
+            let v24: [f64; 2] = _mm_max_pd(v23, v17);
+            let v25: [f64; 2] = _mm_cmpunord_pd(v17, v17);
+            (out.add(88) as *mut [f64; 2])
+                .write_unaligned(_mm_or_pd(_mm_andn_pd(v25, v22), _mm_and_pd(v21, v25)));
+            (out.add(104) as *mut u64).write_unaligned(v15);
+            (out.add(112) as *mut [f64; 2])
+                .write_unaligned(_mm_or_pd(_mm_andn_pd(v25, v24), _mm_and_pd(v23, v25)));
+            (out.add(128) as *mut f64).write_unaligned(v16);
+            *out.add(136) = 0;
+            v4 = 0;
+        }
+        (out as *mut i32).write_unaligned(v4);
+        result
     }
-    let _ = (a1, (v4 as i64));
-    return result;
-    0_i64
+}
+
+#[cfg(test)]
+mod lifted_manager_tests {
+    use super::sub_109c450;
+
+    #[test]
+    fn test_109c450_computes_triangle_aabb_and_handles_oob() {
+        let mut out = [0u8; 144];
+        let mut container = [0u8; 64];
+        let mut tris = [0u8; 120 * 2];
+        // Triangle 1 vertices: (1, -5, 3), (-2, 4, 10), (7, 0, -1)
+        let verts: [f64; 9] = [1.0, -5.0, 3.0, -2.0, 4.0, 10.0, 7.0, 0.0, -1.0];
+        for (i, v) in verts.iter().enumerate() {
+            tris[120 + i * 8..120 + (i + 1) * 8].copy_from_slice(&v.to_le_bytes());
+        }
+        container[32..40].copy_from_slice(&(tris.as_ptr() as u64).to_le_bytes());
+        container[40..48].copy_from_slice(&2u64.to_le_bytes());
+
+        // Out of bounds index 2 -> status 2
+        let ret = sub_109c450(out.as_mut_ptr() as i64, container.as_ptr() as i64, 2);
+        assert_eq!(ret, out.as_mut_ptr() as i64);
+        assert_eq!(i32::from_le_bytes(out[0..4].try_into().unwrap()), 2);
+
+        // In bounds index 1 -> status 0 and exact min/max AABB
+        sub_109c450(out.as_mut_ptr() as i64, container.as_ptr() as i64, 1);
+        assert_eq!(i32::from_le_bytes(out[0..4].try_into().unwrap()), 0);
+        let min_x = f64::from_le_bytes(out[88..96].try_into().unwrap());
+        let min_y = f64::from_le_bytes(out[96..104].try_into().unwrap());
+        let min_z = f64::from_le_bytes(out[104..112].try_into().unwrap());
+        let max_x = f64::from_le_bytes(out[112..120].try_into().unwrap());
+        let max_y = f64::from_le_bytes(out[120..128].try_into().unwrap());
+        let max_z = f64::from_le_bytes(out[128..136].try_into().unwrap());
+        assert_eq!((min_x, min_y, min_z), (-2.0, -5.0, -1.0));
+        assert_eq!((max_x, max_y, max_z), (7.0, 4.0, 10.0));
+    }
 }
 
 // evidence=ida-playable | addr=0xf7b350 | size=582B | source=crates/kr-sim/src/world/manager.rs:?

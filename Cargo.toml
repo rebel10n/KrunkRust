@@ -50,3 +50,9 @@ winit = "0.30"
 cpal = "0.15"
 fontdue = "0.9"
 symphonia = { version = "0.5", features = ["mp3"] }
+
+# `getrandom` 0.2 refuses to compile for wasm32-unknown-unknown unless the
+# `js` feature is on, and it reaches us through `rand` (tungstenite) and
+# `ring` (rustls). Enabling `js` here covers every crate that depends on it.
+# On native targets the `js` feature is inert, so one declaration works for both.
+getrandom = { version = "0.2", features = ["js"] }

@@ -121,12 +121,18 @@ pub struct PlayerSim {
     pub team: u8,
     // +680/+688/+696: weapons: Vec<i64> (default melee ID 12; IDA 0x1036050)
     pub weapons: Vec<i64>,
+    // +704/+712/+720: weapon_extras: Vec<i64> (cleared on loadout rebuild; IDA 0x1036050 line 56)
+    pub weapon_extras: Vec<i64>,
     // +752/+760/+768: ammos: Vec<f64> (IDA 0x10416b0)
     pub ammos: Vec<f64>,
     // +776/+784/+792: max_ammos: Vec<f64> (IDA 0x10416b0)
     pub max_ammos: Vec<f64>,
     // +800/+808/+816: reloads: Vec<f64> (IDA 0x10416b0)
     pub reloads: Vec<f64>,
+    // +992/+1000/+1008: loadout_weapons: Vec<i64> (cloned from weapons at end of IDA 0x1036050 lines 271-294)
+    pub loadout_weapons: Vec<i64>,
+    // +1528..+1552: secondary_weapon: Option<i64> (tagged Value::Int set on slot 1; IDA 0x1036050 lines 91-94)
+    pub secondary_weapon: Option<i64>,
     // +3200: class_index: i64 (class table stride 736 B; IDA 0xff8e80)
     pub class_index: i64,
     // +3472, +3480, +3488: world position (IDA 0xff8e80, 0x1002680)
@@ -155,10 +161,11 @@ pub struct PlayerSim {
     pub radius_offset: f64,
     // +3656: slide_timer (IDA 0xff7ef0)
     pub slide_timer: f64,
-    // +3896, +3912, +3920, +3936: SRM walljump/dash state (IDA 0x1010e10)
+    // +3896, +3912, +3920, +3928, +3936: SRM walljump/dash state (IDA 0x1010e10)
     pub srm_timer: f64,
     pub srm_boost: f64,
     pub srm_vel_x: f64,
+    pub srm_vel_y: f64,
     pub srm_vel_z: f64,
     // +3944: loadout_id (IDA 0x1036050)
     pub loadout_id: i64,
@@ -218,9 +225,12 @@ impl PlayerSim {
             name,
             team,
             weapons: Vec::new(),
+            weapon_extras: Vec::new(),
             ammos: Vec::new(),
             max_ammos: Vec::new(),
             reloads: Vec::new(),
+            loadout_weapons: Vec::new(),
+            secondary_weapon: None,
             class_index: 0,
             x: spawn[0],
             y: spawn[1],
@@ -240,6 +250,7 @@ impl PlayerSim {
             srm_timer: 0.0,
             srm_boost: 0.0,
             srm_vel_x: 0.0,
+            srm_vel_y: 0.0,
             srm_vel_z: 0.0,
             loadout_id: 0,
             reload_state: 0,
@@ -405,9 +416,39 @@ pub struct ObjectiveZone {
     pub y: f64,
     pub z: f64,
     pub radius: f64,
+    /// `v38 - 72`: owner tag (`a5`, non-zero when an owner is assigned; IDA `0x1036830`).
+    pub owner_tag: u64,
+    /// `v38 - 64`: owner player ID (`a6`; IDA `0x1036830`).
     pub owner_player: Option<u32>,
     pub capture_progress: f64,
+    /// `v38 - 88/-80`: pickup weapon ID (`a3`/`a4`; IDA `0x1036830`).
     pub pickup_weapon_id: Option<i64>,
+    /// `v38 - 16`: resolved pickup ammo (`a7` or `weapon_table[wid].ammo`; IDA `0x1036830`).
+    pub pickup_ammo: f64,
+    /// `v38 - 8`: active/pickup flag (`a8`; IDA `0x1036830`).
+    pub active: bool,
+    /// `v38 - 56..-24`: optional position override (`a9`; IDA `0x1036830`).
+    pub pos_override: Option<[f64; 3]>,
+}
+
+/// Event emitted at the end of `0x1036830` (`*(result + 896 * v46) = 80; *(result + 896 * v46 + 8) = a2`).
+pub const OBJECTIVE_UPDATE_EVENT_TYPE: u64 = 80;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ObjectiveZoneEvent {
+    pub event_type: u64,
+    pub zone_id: u32,
+}
+
+/// Hook/event trace returned by `update_objective_zone` (`IDA 0x1036830`).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ObjectiveZoneUpdateResult {
+    pub resolved_ammo: f64,
+    pub created_entry: bool,
+    pub pos_hook_called: bool,
+    pub ammo_hook_called: bool,
+    pub state_hook_called: bool,
+    pub event: ObjectiveZoneEvent,
 }
 
 impl SpatialWorld {
@@ -429,9 +470,13 @@ impl SpatialWorld {
                     y: b.min.y as f64,
                     z: c.z as f64,
                     radius: (sz.x.max(sz.z) * 0.5).max(1.0) as f64,
+                    owner_tag: 0,
                     owner_player: None,
                     capture_progress: 0.0,
                     pickup_weapon_id: Some(1),
+                    pickup_ammo: f64::NAN,
+                    active: true,
+                    pos_override: None,
                 });
                 next_obj_id = next_obj_id.wrapping_add(1);
             }
@@ -460,16 +505,8 @@ impl SpatialWorld {
                 tall_bounds: false,
             };
             let idx = colliders.len();
-            let (min_x, min_y, min_z, max_x, max_y, max_z) =
-                spatial_hash_cell_bounds(&col, SPATIAL_CELL_SIZE);
-            for gx in min_x..=max_x {
-                for gy in min_y..=max_y {
-                    for gz in min_z..=max_z {
-                        grid.entry((gx, gy, gz)).or_default().push(idx);
-                    }
-                }
-            }
             colliders.push(col);
+            let _ = insert_collider_into_grid_raw(&colliders, &mut grid, idx, SPATIAL_CELL_SIZE);
         }
 
         let ramps: Vec<MapRamp> = map.ramps.iter().filter(|r| r.collidable).cloned().collect();
@@ -707,9 +744,50 @@ impl SpatialWorld {
         }
         self.spawns[0]
     }
+    /// IDA 0xfd60f0 | crates/kr-sim/src/game/world.rs:237 (`sub_FD60F0`)
+    /// Full-function 1:1 port: bounds-checks `collider_idx`, computes clamped 3D spatial-hash
+    /// cell bounds `(min_x..=max_x, min_y..=max_y, min_z..=max_z)`, guards non-empty ranges,
+    /// and inserts `collider_idx` into every overlapping cell in `self.grid` using overflow-safe
+    /// inclusive `i32` iteration.
+    pub fn insert_collider_into_grid(&mut self, collider_idx: usize, cell_size: f64) -> usize {
+        insert_collider_into_grid_raw(&self.colliders, &mut self.grid, collider_idx, cell_size)
+    }
 }
 
-/// IDA 0xfd60f0 | crates/kr-sim/src/game/world.rs
+/// IDA 0xfd60f0 | crates/kr-sim/src/game/world.rs:237 (`sub_FD60F0`)
+/// Core spatial-hash cell insertion loop operating on `(colliders, grid)`.
+fn insert_collider_into_grid_raw(
+    colliders: &[WorldCollider],
+    grid: &mut HashMap<(i32, i32, i32), Vec<usize>>,
+    collider_idx: usize,
+    cell_size: f64,
+) -> usize {
+    // C lines 125-127: if ( v8 <= v7 ) sub_172658(v7, v8, &stru_31EB298);
+    assert!(
+        collider_idx < colliders.len(),
+        "collider index {collider_idx} out of bounds (len {})",
+        colliders.len()
+    );
+    let obj = &colliders[collider_idx];
+    let (min_x, min_y, min_z, max_x, max_y, max_z) = spatial_hash_cell_bounds(obj, cell_size);
+    // C line 176: if ( v11 <= (int)v9 && v109 <= v121 && v123 <= v45 )
+    if min_x > max_x || min_y > max_y || min_z > max_z {
+        return 0;
+    }
+    // C lines 178-337: overflow-safe inclusive triple loop inserting (0, a2) into HashMap<(i32, i32, i32), Vec<_>>
+    let mut inserted = 0usize;
+    for gx in min_x..=max_x {
+        for gy in min_y..=max_y {
+            for gz in min_z..=max_z {
+                grid.entry((gx, gy, gz)).or_default().push(collider_idx);
+                inserted += 1;
+            }
+        }
+    }
+    inserted
+}
+
+/// IDA 0xfd60f0 | crates/kr-sim/src/game/world.rs:237 (`sub_FD60F0`, lines 128-174)
 /// Computes spatial-hash grid cell bounds `(min_x, min_y, min_z, max_x, max_y, max_z)`.
 pub fn spatial_hash_cell_bounds(
     obj: &WorldCollider,
@@ -721,7 +799,7 @@ pub fn spatial_hash_cell_bounds(
             .floor()
             .clamp(i32::MIN as f64, i32::MAX as f64) as i32
     };
-    // C: (v111 - v113 + -6.0 - v124) / cell_size
+    // C: (v111 - v113 + -6.0 - v124) / cell_size, mirrored for max_x / min_z / max_z and Y bounds
     let min_x = clamp_cell(obj.x - obj.half_x - 6.0 - obj.spatial_margin);
     let min_y = clamp_cell(obj.y - obj.half_y - 6.0 - obj.spatial_margin);
     let min_z = clamp_cell(obj.z - obj.half_z - 6.0 - obj.spatial_margin);
@@ -807,7 +885,143 @@ const SRM_WALL_NORMALS: [[f64; 3]; 4] = [
     [0.0, 0.0, -1.0],
 ];
 
-/// IDA 0x1010e10 | crates/kr-sim/src/game/srm.rs
+/// IDA 0x1010e10 | crates/kr-sim/src/game/srm.rs:223 (`sub_1010E10`)
+/// Full result of SRM walljump/dash reflection, jump trigger, vertical impulse, and `sub_10112C0`
+/// impulse vector.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SrmReflectResult {
+    pub dir: [f64; 3],
+    pub speed: f64,
+    pub impulse: (f64, f64, f64),
+    pub did_jump: bool,
+    pub vert_vel: f64,
+}
+
+/// IDA 0x1010e10 | crates/kr-sim/src/game/srm.rs:223 (`sub_1010E10`, 224 lines)
+/// Full-function 1:1 port of SRM walljump / dash velocity reflection, normalization,
+/// `sub_FF6C60` jump flag (`a6` / `a8`), IEEE-754 `fmax(base_speed, prev_speed)` preservation,
+/// velocity/SRM vertical-component writes (`+3520/+3528/+3536`, `+3920/+3928/+3936`),
+/// and impulse vector passed to `sub_10112C0(a1, &dir, speed, 1000.0)`.
+#[allow(clippy::too_many_arguments)]
+pub fn srm_walljump_reflect_full(
+    player: &mut PlayerSim,
+    dt_scale: f64,
+    move_angle: f64,
+    is_walljump: bool,
+    force_jump: bool,
+    has_move_input: bool,
+    damped: bool,
+    tls_move_active: bool,
+) -> SrmReflectResult {
+    let (v51, dir_x, dir_y, dir_z, divisor, prev_x, prev_z) = if is_walljump {
+        // C lines 58-60: v18 = *(DWORD *)(a1 + 4536) - 1; if ((unsigned int)v18 >= 4) sub_172658(...)
+        let v18 = player.wall_dir_index.wrapping_sub(1);
+        assert!(
+            v18 < 4,
+            "SRM wall_dir_index {} out of bounds (expected 1..=4)",
+            player.wall_dir_index
+        );
+        let [nx, ny, nz] = SRM_WALL_NORMALS[v18 as usize];
+        // C lines 65-69: reflect (srm_vel_x, srm_vel_z) across wall normal
+        let dot2 = 2.0 * (player.srm_vel_z * nz + player.srm_vel_x * nx);
+        let rx = player.srm_vel_x - nx * dot2;
+        let rz = player.srm_vel_z - nz * dot2;
+        // C lines 70-77: |srm_vel_z| > 0.0075 || |srm_vel_x| > 0.0075 || has_move_input
+        let over_thresh =
+            player.srm_vel_z.abs() > 0.0075 || player.srm_vel_x.abs() > 0.0075 || has_move_input;
+        // C lines 78-87: damp by 0.7 when a8 != 0, update srm_vel_x/z, srm_timer=0, srm_boost=1150.0
+        let damp = if damped { 0.7 } else { 1.0 };
+        let v27 = rx * damp;
+        let v28 = rz * damp;
+        player.srm_vel_x = v27;
+        player.srm_vel_z = v28;
+        player.srm_timer = 0.0;
+        player.srm_boost = 1150.0;
+        let (dx, dy, dz) = if over_thresh {
+            (v27, 0.0, v28)
+        } else {
+            (nx, ny, nz)
+        };
+        (0.07000000000000001_f64, dx, dy, dz, 25000.0_f64, v27, v28)
+    } else {
+        // C lines 103-126: dash branch (a5 == 0)
+        player.srm_timer = 0.0;
+        let prev_x = player.srm_vel_x;
+        let prev_z = player.srm_vel_z;
+        let (dx, dz) = if !has_move_input || !tls_move_active {
+            let (s, c) = player.yaw.sin_cos();
+            (-s, -c)
+        } else {
+            let (s, c) = (move_angle - player.yaw).sin_cos();
+            (c, s)
+        };
+        (0.035_f64, dx, 0.0, dz, 1500.0_f64, prev_x, prev_z)
+    };
+
+    // C lines 128-142: normalize (dir_x, dir_y, dir_z)
+    let len_sq = dir_z * dir_z + dir_y * dir_y + dir_x * dir_x;
+    let inv_len = if len_sq > 0.0 {
+        1.0 / len_sq.sqrt()
+    } else {
+        1.0
+    };
+    let dir = [dir_x * inv_len, dir_y * inv_len, dir_z * inv_len];
+
+    // C lines 143-186: jump trigger (sub_FF6C60) and vertical velocity v35 (0.07 / 0.035 / NaN)
+    let (did_jump, vert_vel) = if !force_jump {
+        if damped {
+            player.did_jump = true;
+            (true, f64::NAN)
+        } else {
+            (false, v51)
+        }
+    } else {
+        player.did_jump = true;
+        (true, if damped { f64::NAN } else { v51 })
+    };
+
+    // C lines 187-219: speed = fmax(dt_scale / divisor + base_speed, sqrt(prev_z^2 + prev_x^2))
+    // with exact IEEE-754 NaN propagation matching _mm_cmpunord_sd / _mm_cmpgt_sd
+    let base_const = if is_walljump {
+        0.0525_f64
+    } else {
+        0.09999500000000001_f64
+    };
+    let base_speed = dt_scale / divisor + base_const;
+    let prev_speed_sq = prev_z * prev_z + prev_x * prev_x;
+    let prev_speed = prev_speed_sq.sqrt();
+    let final_speed = if base_speed.is_nan() || prev_speed_sq < 0.0 {
+        f64::NAN
+    } else if prev_speed.is_nan() {
+        base_speed
+    } else {
+        base_speed.max(prev_speed)
+    };
+
+    // C lines 207-211: write velocity (+3520/+3528/+3536) and SRM velocity (+3920/+3928/+3936)
+    player.vel_x = 0.0;
+    player.vel_y = vert_vel;
+    player.vel_z = 0.0;
+    player.srm_vel_x = 0.0;
+    player.srm_vel_y = vert_vel;
+    player.srm_vel_z = 0.0;
+
+    // C lines 212-222: sub_10112C0(a1, &dir, final_speed, 1000.0)
+    let impulse = (
+        dir[0] * final_speed,
+        dir[1] * final_speed,
+        dir[2] * final_speed,
+    );
+    SrmReflectResult {
+        dir,
+        speed: final_speed,
+        impulse,
+        did_jump,
+        vert_vel,
+    }
+}
+
+/// IDA 0x1010e10 | crates/kr-sim/src/game/srm.rs:223
 /// Walljump / dash velocity reflection and normalization (`sub_1010E10`).
 pub fn srm_walljump_reflect(
     player: &mut PlayerSim,
@@ -817,46 +1031,20 @@ pub fn srm_walljump_reflect(
     has_move_input: bool,
     damped: bool,
 ) -> (f64, f64, f64) {
-    let (dir_x, dir_y, dir_z, divisor) = if is_walljump {
-        let idx = player.wall_dir_index.saturating_sub(1).min(3) as usize;
-        let [nx, ny, nz] = SRM_WALL_NORMALS[idx];
-        let dot2 = 2.0 * (player.srm_vel_z * nz + player.srm_vel_x * nx);
-        let rx = player.srm_vel_x - nx * dot2;
-        let rz = player.srm_vel_z - nz * dot2;
-        let over_thresh =
-            player.srm_vel_z.abs() > 0.0075 || player.srm_vel_x.abs() > 0.0075 || has_move_input;
-        let damp = if damped { 0.7 } else { 1.0 };
-        player.srm_vel_x = rx * damp;
-        player.srm_vel_z = rz * damp;
-        player.srm_timer = 0.0;
-        player.srm_boost = 1150.0;
-        if over_thresh {
-            (player.srm_vel_x, 0.0, player.srm_vel_z, 25000.0)
-        } else {
-            (nx, ny, nz, 25000.0)
-        }
-    } else if !has_move_input {
-        let (s, c) = player.yaw.sin_cos();
-        (-s, 0.0, -c, 1500.0)
-    } else {
-        let (s, c) = (move_angle - player.yaw).sin_cos();
-        (c, 0.0, s, 1500.0)
-    };
-
-    let len_sq = dir_x * dir_x + dir_y * dir_y + dir_z * dir_z;
-    let inv_len = if len_sq > 0.0 {
-        1.0 / len_sq.sqrt()
-    } else {
-        1.0
-    };
-    player.vel_y = 0.0;
-    let base_speed = if is_walljump { 0.0525 } else { 0.099995 };
-    let speed = dt_scale / divisor + base_speed;
-    (
-        dir_x * inv_len * speed,
-        dir_y * inv_len * speed,
-        dir_z * inv_len * speed,
+    if is_walljump && (player.wall_dir_index == 0 || player.wall_dir_index > 4) {
+        player.wall_dir_index = player.wall_dir_index.clamp(1, 4);
+    }
+    srm_walljump_reflect_full(
+        player,
+        dt_scale,
+        move_angle,
+        is_walljump,
+        false,
+        has_move_input,
+        damped,
+        true,
     )
+    .impulse
 }
 
 /// IDA 0x1002680 (lines 1700-1701) | crates/kr-sim/src/game/actions.rs:1360
@@ -1007,8 +1195,103 @@ pub fn resolve_hitscan_at(
     hit
 }
 
+/// IDA 0x1036050 | crates/kr-sim/src/game/player.rs:1021 (`sub_1036050`, 298 lines)
+/// Full-function 1:1 port of `Player::set_loadout`:
+/// - clears `weapon_extras` (`+720`), `reloads` (`+816`), `ammos` (`+768`), `max_ammos` (`+792`), `weapons` (`+696`)
+/// - sets `loadout_id` (`+3944`) and `loadout_dirty = true` (`+4592`)
+/// - pushes slot 0 (defaulting to `-1` when absent/None), slot 1 (also updating `secondary_weapon` `+1528`),
+///   slot 2, slot 3
+/// - appends default melee ID `12` unless already present, `no_melee` (`a11 != 0`), or `config_disable_melee` (`*(a3 + 1844) == 1`)
+/// - resolves per-weapon `reloads`/`ammos`/`max_ammos` with config `ammo_override` (`+464/+472`) and
+///   per-slot finite `custom_ammos` (`a7/a8`) and `custom_max_ammos` (`a9/a10`) overrides
+/// - clones `weapons` into `loadout_weapons` (`+992/+1000/+1008`)
+#[allow(clippy::too_many_arguments)]
+pub fn set_player_loadout_full(
+    player: &mut PlayerSim,
+    weapon_table: &[WeaponDef],
+    ammo_override: Option<f64>,
+    config_disable_melee: bool,
+    no_melee: bool,
+    loadout_id: i64,
+    slots: &[Option<i64>],
+    custom_ammos: Option<&[Option<f64>]>,
+    custom_max_ammos: Option<&[Option<f64>]>,
+) {
+    // C lines 56-61: clear +720, set +3944, clear +816, +768, +792, +696
+    player.weapon_extras.clear();
+    player.loadout_id = loadout_id;
+    player.reloads.clear();
+    player.ammos.clear();
+    player.max_ammos.clear();
+    player.weapons.clear();
+
+    // C lines 62-76: v13 = -1; if (a6 != 0 && *a5 == 1) v13 = *(a5 + 8); push v13; +4592 = 1
+    let primary = slots.first().and_then(|&w| w).unwrap_or(-1);
+    player.weapons.push(primary);
+    player.loadout_dirty = true;
+
+    // C lines 78-137: slots 1..=3; slot 1 also writes tagged secondary_weapon at +1528..+1552
+    if slots.len() >= 2 {
+        if let Some(sec_wid) = slots[1] {
+            player.weapons.push(sec_wid);
+            player.secondary_weapon = Some(sec_wid);
+        }
+        if slots.len() != 2 {
+            if let Some(wid2) = slots[2] {
+                player.weapons.push(wid2);
+            }
+            if slots.len() > 3 {
+                if let Some(wid3) = slots[3] {
+                    player.weapons.push(wid3);
+                }
+            }
+        }
+    }
+
+    // C lines 138-171: append default melee weapon ID 12 if absent, !no_melee, and *(a3 + 1844) != 1
+    if !player.weapons.contains(&DEFAULT_MELEE_WEAPON_ID) && !no_melee && !config_disable_melee {
+        player.weapons.push(DEFAULT_MELEE_WEAPON_ID);
+    }
+
+    // C lines 172-270: per-weapon reloads, ammos, max_ammos with per-slot custom overrides
+    for (idx, &wid) in player.weapons.iter().enumerate() {
+        player.reloads.push(0.0);
+        let mut ammo = f64::NAN;
+        let mut max_ammo = f64::NAN;
+        if wid >= 0 {
+            if let Some(entry) = weapon_table.get(wid as usize) {
+                if let Some(base) = entry.ammo {
+                    ammo = ammo_override.unwrap_or(base);
+                }
+                max_ammo = match entry.reserve_mult {
+                    Some(mult) => mult * ammo,
+                    None => ammo,
+                };
+            }
+        }
+        // C lines 224-230: custom_ammos[idx] when finite (IEEE-754 exponent != 0x7FF)
+        if let Some(Some(custom_a)) = custom_ammos.and_then(|s| s.get(idx)).copied() {
+            if custom_a.is_finite() {
+                ammo = custom_a;
+            }
+        }
+        player.ammos.push(ammo);
+        // C lines 248-254: custom_max_ammos[idx] when finite (IEEE-754 exponent != 0x7FF)
+        if let Some(Some(custom_m)) = custom_max_ammos.and_then(|s| s.get(idx)).copied() {
+            if custom_m.is_finite() {
+                max_ammo = custom_m;
+            }
+        }
+        player.max_ammos.push(max_ammo);
+    }
+
+    // C lines 271-294: clone weapons (+680/+688/+696) into loadout_weapons (+992/+1000/+1008)
+    player.loadout_weapons.clear();
+    player.loadout_weapons.extend_from_slice(&player.weapons);
+}
+
 /// IDA 0x1036050 | crates/kr-sim/src/game/player.rs:1021 (`Player::set_loadout`)
-/// Rebuilds `weapons`, `ammos`, `max_ammos`, and `reloads`, appending default melee ID `12`.
+/// Rebuilds `weapons`, `ammos`, `max_ammos`, `reloads`, and `loadout_weapons`, appending default melee ID `12`.
 pub fn set_player_loadout(
     player: &mut PlayerSim,
     weapon_table: &[WeaponDef],
@@ -1017,53 +1300,49 @@ pub fn set_player_loadout(
     loadout_id: i64,
     slots: &[Option<i64>],
 ) {
-    // C: *(_QWORD *)(a1 + 3944) = a4; clear reloads, ammos, max_ammos, weapons
-    player.loadout_id = loadout_id;
-    player.reloads.clear();
-    player.ammos.clear();
-    player.max_ammos.clear();
-    player.weapons.clear();
-
-    let primary = slots.first().and_then(|&w| w).unwrap_or(1);
-    player.weapons.push(primary);
-    // C: *(_BYTE *)(a1 + 4592) = 1;
-    player.loadout_dirty = true;
-
-    for &slot in slots.iter().skip(1).take(3) {
-        if let Some(wid) = slot {
-            player.weapons.push(wid);
-        }
-    }
-
-    // C: append default melee weapon ID 12 if absent
-    if !player.weapons.contains(&DEFAULT_MELEE_WEAPON_ID) && !no_melee {
-        player.weapons.push(DEFAULT_MELEE_WEAPON_ID);
-    }
-
-    reset_player_ammo(player, weapon_table, ammo_override);
+    set_player_loadout_full(
+        player,
+        weapon_table,
+        ammo_override,
+        false,
+        no_melee,
+        loadout_id,
+        slots,
+        None,
+        None,
+    );
 }
 
-/// IDA 0x10416b0 | crates/kr-sim/src/game/player.rs:968 (`Player::reset_ammo`)
-/// Resets `reloads`, `ammos`, `max_ammos`, and `reload_state` (`+3960`) from `weapon_table`.
+/// IDA 0x10416b0 | crates/kr-sim/src/game/player.rs:968 (`sub_10416B0`, 164 lines)
+/// Full-function 1:1 port of `Player::reset_ammo`:
+/// - clears `reloads` (`+800/+808/+816`), `ammos` (`+752/+760/+768`), `max_ammos` (`+776/+784/+792`)
+/// - zeroes 16-byte `reload_state` (`+3960`)
+/// - for each weapon ID in `weapons` (`+680/+688/+696`), pushes `0.0` to `reloads`, resolves
+///   `WeaponDef` (`stride 2696`, `+160/+168` base ammo with config `+464/+472` `ammo_override`,
+///   `+720/+728` `reserve_mult`), or pushes `f64::NAN` (`0x7FF8000000000000`) when `wid < 0` or OOB.
 pub fn reset_player_ammo(
     player: &mut PlayerSim,
     weapon_table: &[WeaponDef],
     ammo_override: Option<f64>,
 ) {
+    // C lines 76-79: clear reloads/ammos/max_ammos and zero 16-byte reload_state (+3960)
     player.reloads.clear();
     player.ammos.clear();
     player.max_ammos.clear();
     player.reload_state = 0;
 
+    // C lines 80-157: iterate 0..weapons.len()
     for &wid in &player.weapons {
         player.reloads.push(0.0);
         if wid >= 0 {
             if let Some(entry) = weapon_table.get(wid as usize) {
+                // C lines 113-119: if *(v22 + 160) == 1 { use override (+464/+472) if present else *(v22 + 168) } else NAN
                 let ammo = match entry.ammo {
                     Some(base) => ammo_override.unwrap_or(base),
                     None => f64::NAN,
                 };
                 player.ammos.push(ammo);
+                // C lines 129-130: if *(v22 + 720) == 1 { v17 = v17 * *(v22 + 728) }
                 let max_ammo = match entry.reserve_mult {
                     Some(mult) => ammo * mult,
                     None => ammo,
@@ -1072,12 +1351,13 @@ pub fn reset_player_ammo(
                 continue;
             }
         }
+        // C lines 142-155: out-of-range or negative wid -> NAN (0x7FF8000000000000)
         player.ammos.push(f64::NAN);
         player.max_ammos.push(f64::NAN);
     }
 }
 
-/// IDA 0x1036830 | crates/kr-sim/src/game/objectives.rs:476
+/// IDA 0x1036830 | crates/kr-sim/src/game/objectives.rs:476 (`sub_1036830`, 216 lines)
 /// Resolves objective pickup ammo from `weapon_table` when `explicit_ammo` is `None`.
 pub fn objective_pickup_ammo(
     weapon_table: &[WeaponDef],
@@ -1096,6 +1376,104 @@ pub fn objective_pickup_ammo(
         }
     }
     f64::NAN
+}
+
+/// IDA 0x1036830 | crates/kr-sim/src/game/objectives.rs:476 (`sub_1036830`, 216 lines)
+/// Full-function 1:1 port of objective pickup/zone update:
+/// - looks up `zone_id` in `world.objectives`; if missing and `mode_flag != 1`, returns `None`
+///   (if `mode_flag == 1`, creates a new entry)
+/// - resolves pickup ammo (`explicit_ammo` or `weapon_table[weapon_id.unwrap_or(0)].ammo` or `NaN`)
+///   and writes `zone.pickup_ammo` (`v38 - 16`)
+/// - applies `(mode_flag & 1)` position-override (`v38 - 56..-24`) and owner (`v38 - 72/-64`) branches
+/// - writes `zone.pickup_weapon_id` (`v38 - 88/-80`) and `zone.active` (`v38 - 8`)
+/// - emits `ObjectiveZoneEvent { event_type: 80, zone_id }` (`a1[569..572]`, stride 896 B)
+#[allow(clippy::too_many_arguments)]
+pub fn update_objective_zone(
+    world: &mut SpatialWorld,
+    weapon_table: &[WeaponDef],
+    mode_flag: u32,
+    zone_id: u32,
+    weapon_id: Option<i64>,
+    owner: Option<(u64, u32)>,
+    explicit_ammo: Option<f64>,
+    active: bool,
+    pos_override: Option<[f64; 3]>,
+) -> Option<ObjectiveZoneUpdateResult> {
+    // C lines 55-126: lookup zone_id; if missing and mode_flag != 1 return early; if mode_flag == 1 create
+    let (idx, created_entry) = match world.objectives.iter().position(|z| z.id == zone_id) {
+        Some(i) => (i, false),
+        None => {
+            if mode_flag != 1 {
+                return None;
+            }
+            let new_pos = pos_override.unwrap_or([0.0, 0.0, 0.0]);
+            world.objectives.push(ObjectiveZone {
+                id: zone_id,
+                x: new_pos[0],
+                y: new_pos[1],
+                z: new_pos[2],
+                radius: 1.0,
+                owner_tag: 0,
+                owner_player: None,
+                capture_progress: 0.0,
+                pickup_weapon_id: None,
+                pickup_ammo: f64::NAN,
+                active: false,
+                pos_override: None,
+            });
+            (world.objectives.len() - 1, true)
+        }
+    };
+
+    // C lines 128-148: resolve pickup ammo and write *(v38 - 16)
+    let resolved_ammo = objective_pickup_ammo(weapon_table, weapon_id, explicit_ammo);
+    let zone = &mut world.objectives[idx];
+    zone.pickup_ammo = resolved_ammo;
+
+    // C lines 149-189: mode_flag bit 0 controls pos_override / ammo hooks and owner writes
+    let mut pos_hook_called = false;
+    let mut ammo_hook_called = false;
+    if (mode_flag & 1) != 0 {
+        if let Some(pos) = pos_override {
+            pos_hook_called = true;
+            zone.pos_override = Some(pos);
+            if let Some((tag, owner_id)) = owner {
+                if tag != 0 {
+                    zone.owner_tag = tag;
+                    zone.owner_player = Some(owner_id);
+                }
+            }
+        } else if let Some((tag, owner_id)) = owner {
+            if tag != 0 {
+                ammo_hook_called = true;
+                zone.pos_override = None;
+                zone.owner_tag = tag;
+                zone.owner_player = Some(owner_id);
+            }
+        }
+    } else if let Some((tag, owner_id)) = owner {
+        if tag != 0 {
+            zone.owner_tag = tag;
+            zone.owner_player = Some(owner_id);
+        }
+    }
+
+    // C lines 190-192: write weapon_id (-88/-80) and active flag (-8)
+    zone.pickup_weapon_id = weapon_id;
+    zone.active = active;
+
+    // C lines 193-214: state hook + enqueue event (type 80, zone_id)
+    Some(ObjectiveZoneUpdateResult {
+        resolved_ammo,
+        created_entry,
+        pos_hook_called,
+        ammo_hook_called,
+        state_hook_called: true,
+        event: ObjectiveZoneEvent {
+            event_type: OBJECTIVE_UPDATE_EVENT_TYPE,
+            zone_id,
+        },
+    })
 }
 
 /// Input command for one authoritative simulation step (`IDA 0xfe3030`).
@@ -1481,4 +1859,350 @@ pub fn tick_objectives(world: &mut SpatialWorld, players: &[PlayerSim], dt: f64)
         }
     }
     captured_by
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn empty_world() -> SpatialWorld {
+        SpatialWorld {
+            map_index: 0,
+            map_name: "test".to_string(),
+            colliders: Vec::new(),
+            ramps: Vec::new(),
+            grid: HashMap::new(),
+            spawns: Vec::new(),
+            spawn_meta: Vec::new(),
+            objectives: Vec::new(),
+            death_y: DEFAULT_DEATH_Y,
+        }
+    }
+
+    // --- 0x10416b0: reset_player_ammo ---
+
+    #[test]
+    fn reset_player_ammo_covers_all_ida_branches() {
+        let mut table = default_weapon_table();
+        // Add a custom weapon with ammo: Some(15.0) and reserve_mult: None
+        let mut no_mult = table[1];
+        no_mult.id = table.len() as i64;
+        no_mult.ammo = Some(15.0);
+        no_mult.reserve_mult = None;
+        let no_mult_id = no_mult.id;
+        table.push(no_mult);
+
+        let mut p = PlayerSim::new(1, "p1".into(), 0, [0.0; 3]);
+        p.reload_state = 0xDEAD_BEEF;
+        p.reloads = vec![9.0, 8.0];
+        p.ammos = vec![1.0];
+        p.max_ammos = vec![2.0];
+        // Weapons: [AR(1), Knife(12, ammo=None), no_mult, negative(-1), OOB(999)]
+        p.weapons = vec![1, DEFAULT_MELEE_WEAPON_ID, no_mult_id, -1, 999];
+
+        reset_player_ammo(&mut p, &table, None);
+        assert_eq!(p.reload_state, 0);
+        assert_eq!(p.reloads, vec![0.0; 5]);
+        assert_eq!(p.ammos[0], 30.0);
+        assert_eq!(p.max_ammos[0], 90.0);
+        assert!(p.ammos[1].is_nan());
+        assert!(p.max_ammos[1].is_nan());
+        assert_eq!(p.ammos[2], 15.0);
+        assert_eq!(p.max_ammos[2], 15.0);
+        assert!(p.ammos[3].is_nan());
+        assert!(p.max_ammos[3].is_nan());
+        assert!(p.ammos[4].is_nan());
+        assert!(p.max_ammos[4].is_nan());
+
+        // With ammo_override: applies to weapons with Some(ammo), NOT to ammo: None (melee)
+        reset_player_ammo(&mut p, &table, Some(7.0));
+        assert_eq!(p.ammos[0], 7.0);
+        assert_eq!(p.max_ammos[0], 21.0);
+        assert!(p.ammos[1].is_nan());
+        assert!(p.max_ammos[1].is_nan());
+        assert_eq!(p.ammos[2], 7.0);
+        assert_eq!(p.max_ammos[2], 7.0);
+    }
+
+    #[test]
+    fn reset_player_ammo_empty_weapons() {
+        let table = default_weapon_table();
+        let mut p = PlayerSim::new(1, "p1".into(), 0, [0.0; 3]);
+        p.reload_state = 42;
+        p.reloads = vec![1.0];
+        p.ammos = vec![1.0];
+        p.max_ammos = vec![1.0];
+        reset_player_ammo(&mut p, &table, None);
+        assert_eq!(p.reload_state, 0);
+        assert!(p.reloads.is_empty());
+        assert!(p.ammos.is_empty());
+        assert!(p.max_ammos.is_empty());
+    }
+
+    // --- 0x1036050: set_player_loadout / set_player_loadout_full ---
+
+    #[test]
+    fn set_player_loadout_full_covers_all_ida_branches() {
+        let table = default_weapon_table();
+        let mut p = PlayerSim::new(1, "p1".into(), 0, [0.0; 3]);
+        p.weapon_extras = vec![10, 20];
+        p.reload_state = 0xCAFE; // 0x1036050 does NOT zero reload_state
+
+        // 4 slots, with custom_ammos (including NaN & +Inf fallbacks) and custom_max_ammos
+        set_player_loadout_full(
+            &mut p,
+            &table,
+            None,
+            false,
+            false,
+            7,
+            &[Some(1), Some(2), Some(4), Some(0)],
+            Some(&[Some(12.0), Some(f64::NAN), Some(f64::INFINITY), None]),
+            Some(&[Some(48.0), Some(f64::NEG_INFINITY), Some(99.0), None]),
+        );
+        assert_eq!(p.loadout_id, 7);
+        assert!(p.loadout_dirty);
+        assert!(p.weapon_extras.is_empty());
+        assert_eq!(p.reload_state, 0xCAFE);
+        assert_eq!(p.secondary_weapon, Some(2));
+        // Melee 12 appended as 5th weapon
+        assert_eq!(p.weapons, vec![1, 2, 4, 0, DEFAULT_MELEE_WEAPON_ID]);
+        assert_eq!(p.loadout_weapons, p.weapons);
+        assert_eq!(p.reloads, vec![0.0; 5]);
+        // Slot 0: custom ammo 12.0, custom max 48.0
+        assert_eq!(p.ammos[0], 12.0);
+        assert_eq!(p.max_ammos[0], 48.0);
+        // Slot 1 (Pistol 10 / 30): NaN custom ammo -> base 10.0; -Inf custom max -> base 30.0
+        assert_eq!(p.ammos[1], 10.0);
+        assert_eq!(p.max_ammos[1], 30.0);
+        // Slot 2 (Revolver 6 / 24): +Inf custom ammo -> base 6.0; custom max 99.0
+        assert_eq!(p.ammos[2], 6.0);
+        assert_eq!(p.max_ammos[2], 99.0);
+        // Slot 3 (Sniper 3 / 12): default
+        assert_eq!(p.ammos[3], 3.0);
+        assert_eq!(p.max_ammos[3], 12.0);
+        // Slot 4 (Knife): NaN
+        assert!(p.ammos[4].is_nan());
+        assert!(p.max_ammos[4].is_nan());
+    }
+
+    #[test]
+    fn set_player_loadout_empty_slot0_and_melee_flags() {
+        let table = default_weapon_table();
+        let mut p = PlayerSim::new(1, "p1".into(), 0, [0.0; 3]);
+
+        // Empty slots -> primary defaults to -1 (IDA line 62: v13 = -1), melee suppressed by config_disable_melee
+        set_player_loadout_full(&mut p, &table, None, true, false, 3, &[], None, None);
+        assert_eq!(p.weapons, vec![-1]);
+        assert_eq!(p.loadout_weapons, vec![-1]);
+        assert!(p.ammos[0].is_nan());
+        assert!(p.max_ammos[0].is_nan());
+
+        // Already contains melee 12 -> not duplicated
+        set_player_loadout_full(
+            &mut p,
+            &table,
+            None,
+            false,
+            false,
+            4,
+            &[Some(DEFAULT_MELEE_WEAPON_ID)],
+            None,
+            None,
+        );
+        assert_eq!(p.weapons, vec![DEFAULT_MELEE_WEAPON_ID]);
+    }
+
+    // --- 0x1010e10: srm_walljump_reflect_full ---
+
+    #[test]
+    fn srm_walljump_reflect_full_walljump_and_speed_preservation() {
+        let mut p = PlayerSim::new(1, "p1".into(), 0, [0.0; 3]);
+        p.wall_dir_index = 1; // normal = [1, 0, 0]
+        p.srm_vel_x = -0.2;
+        p.srm_vel_z = 0.0;
+        p.srm_timer = 5.0;
+
+        // Over threshold, undamped, force_jump=false -> reflects to +x, preserves prev speed 0.2 > 0.0525
+        let res = srm_walljump_reflect_full(&mut p, 0.0, 0.0, true, false, false, false, true);
+        assert!(!res.did_jump);
+        assert!((res.vert_vel - 0.07).abs() < 1e-12);
+        assert!((p.vel_y - 0.07).abs() < 1e-12);
+        assert!((p.srm_vel_y - 0.07).abs() < 1e-12);
+        assert_eq!(p.srm_vel_x, 0.0);
+        assert_eq!(p.srm_vel_z, 0.0);
+        assert_eq!(p.srm_timer, 0.0);
+        assert_eq!(p.srm_boost, 1150.0);
+        assert!((res.dir[0] - 1.0).abs() < 1e-12);
+        assert!((res.speed - 0.2).abs() < 1e-12);
+        assert!((res.impulse.0 - 0.2).abs() < 1e-12);
+
+        // Below threshold + damped -> falls back to wall normal, did_jump=true, vert_vel=NaN
+        p.wall_dir_index = 4; // normal = [0, 0, -1]
+        p.srm_vel_x = 0.001;
+        p.srm_vel_z = 0.001;
+        let res2 = srm_walljump_reflect_full(&mut p, 2500.0, 0.0, true, false, false, true, true);
+        assert!(res2.did_jump);
+        assert!(res2.vert_vel.is_nan());
+        assert!(p.vel_y.is_nan());
+        assert!(p.srm_vel_y.is_nan());
+        assert!((res2.dir[2] - (-1.0)).abs() < 1e-12);
+        assert!((res2.speed - (2500.0 / 25000.0 + 0.0525)).abs() < 1e-12);
+    }
+
+    #[test]
+    fn srm_walljump_reflect_full_dash_and_nan_propagation() {
+        let mut p = PlayerSim::new(1, "p1".into(), 0, [0.0; 3]);
+        p.yaw = 0.0;
+        p.srm_vel_x = 0.0;
+        p.srm_vel_z = 0.0;
+
+        // Dash with force_jump=true, damped=false, tls_move_active=false -> (-sin(0), 0, -cos(0)) = (0, 0, -1)
+        let res = srm_walljump_reflect_full(&mut p, 150.0, 1.0, false, true, true, false, false);
+        assert!(res.did_jump);
+        assert!((res.vert_vel - 0.035).abs() < 1e-12);
+        assert!((res.dir[2] - (-1.0)).abs() < 1e-12);
+        assert!((res.speed - (150.0 / 1500.0 + 0.099995)).abs() < 1e-12);
+
+        // Dash with move input active -> (cos(move_angle - yaw), 0, sin(move_angle - yaw))
+        let res_move = srm_walljump_reflect_full(&mut p, 0.0, 0.0, false, false, true, false, true);
+        assert!((res_move.dir[0] - 1.0).abs() < 1e-12);
+        assert!(res_move.dir[2].abs() < 1e-12);
+
+        // NaN dt_scale propagates NaN speed (IDA _mm_cmpunord_sd)
+        let res_nan = srm_walljump_reflect_full(&mut p, f64::NAN, 0.0, false, false, false, false, false);
+        assert!(res_nan.speed.is_nan());
+    }
+
+    #[test]
+    #[should_panic(expected = "out of bounds")]
+    fn srm_walljump_reflect_full_panics_on_invalid_wall_dir() {
+        let mut p = PlayerSim::new(1, "p1".into(), 0, [0.0; 3]);
+        p.wall_dir_index = 0;
+        let _ = srm_walljump_reflect_full(&mut p, 0.0, 0.0, true, false, false, false, true);
+    }
+
+    // --- 0xfd60f0: spatial_hash_cell_bounds & insert_collider_into_grid ---
+
+    #[test]
+    fn insert_collider_into_grid_inserts_all_cells_and_handles_empty_bounds() {
+        let mut w = empty_world();
+        w.colliders.push(WorldCollider {
+            x: 0.0,
+            y: 0.0,
+            z: 0.0,
+            half_x: 10.0,
+            half_y: 10.0,
+            half_z: 10.0,
+            spatial_margin: 2.0,
+            ..Default::default()
+        });
+        // (-18..18) / 64 -> cells -1..=0 on all 3 axes -> 2*2*2 = 8 cells
+        let count = w.insert_collider_into_grid(0, SPATIAL_CELL_SIZE);
+        assert_eq!(count, 8);
+        assert_eq!(w.grid.len(), 8);
+        for gx in -1..=0 {
+            for gy in -1..=0 {
+                for gz in -1..=0 {
+                    assert_eq!(w.grid.get(&(gx, gy, gz)), Some(&vec![0]));
+                }
+            }
+        }
+
+        // Inverted bounds (min > max) -> 0 insertions
+        w.colliders.push(WorldCollider {
+            x: 0.0,
+            y: 0.0,
+            z: 0.0,
+            half_x: -100.0,
+            half_y: 1.0,
+            half_z: 1.0,
+            ..Default::default()
+        });
+        assert_eq!(w.insert_collider_into_grid(1, SPATIAL_CELL_SIZE), 0);
+    }
+
+    #[test]
+    #[should_panic(expected = "out of bounds")]
+    fn insert_collider_into_grid_panics_on_oob() {
+        let mut w = empty_world();
+        w.insert_collider_into_grid(0, SPATIAL_CELL_SIZE);
+    }
+
+    // --- 0x1036830: objective_pickup_ammo & update_objective_zone ---
+
+    #[test]
+    fn update_objective_zone_covers_all_ida_branches() {
+        let table = default_weapon_table();
+        let mut w = empty_world();
+
+        // Missing zone with mode_flag != 1 -> early return None
+        assert!(update_objective_zone(&mut w, &table, 0, 99, Some(1), None, None, true, None).is_none());
+        assert!(w.objectives.is_empty());
+
+        // Missing zone with mode_flag == 1 -> creates zone, resolves AR ammo (30.0), sets pos_override & owner
+        let r1 = update_objective_zone(
+            &mut w,
+            &table,
+            1,
+            99,
+            Some(1),
+            Some((1, 42)),
+            None,
+            true,
+            Some([10.0, 20.0, 30.0]),
+        )
+        .expect("mode_flag==1 creates zone");
+        assert!(r1.created_entry);
+        assert!(r1.pos_hook_called);
+        assert!(!r1.ammo_hook_called);
+        assert!(r1.state_hook_called);
+        assert_eq!(r1.resolved_ammo, 30.0);
+        assert_eq!(r1.event, ObjectiveZoneEvent { event_type: 80, zone_id: 99 });
+        assert_eq!(w.objectives[0].pos_override, Some([10.0, 20.0, 30.0]));
+        assert_eq!(w.objectives[0].owner_player, Some(42));
+        assert!(w.objectives[0].active);
+
+        // Existing zone with mode_flag=1, pos_override=None, owner=Some((2, 77)), explicit_ammo=Some(12.5)
+        // -> clears pos_override, triggers ammo_hook
+        let r2 = update_objective_zone(
+            &mut w,
+            &table,
+            1,
+            99,
+            Some(0),
+            Some((2, 77)),
+            Some(12.5),
+            false,
+            None,
+        )
+        .expect("existing zone updated");
+        assert!(!r2.created_entry);
+        assert!(!r2.pos_hook_called);
+        assert!(r2.ammo_hook_called);
+        assert_eq!(r2.resolved_ammo, 12.5);
+        assert_eq!(w.objectives[0].pos_override, None);
+        assert_eq!(w.objectives[0].owner_tag, 2);
+        assert_eq!(w.objectives[0].owner_player, Some(77));
+        assert!(!w.objectives[0].active);
+
+        // Existing zone with mode_flag=0 (bit 0 clear) -> updates owner without pos/ammo hooks; weapon_id=None -> wid 0 (Sniper ammo 3.0)
+        let r3 = update_objective_zone(
+            &mut w,
+            &table,
+            0,
+            99,
+            None,
+            Some((3, 88)),
+            None,
+            true,
+            Some([1.0, 2.0, 3.0]),
+        )
+        .expect("existing zone updated with mode_flag=0");
+        assert!(!r3.pos_hook_called);
+        assert!(!r3.ammo_hook_called);
+        assert_eq!(r3.resolved_ammo, 3.0);
+        assert_eq!(w.objectives[0].owner_player, Some(88));
+        assert_eq!(w.objectives[0].pickup_weapon_id, None);
+    }
 }

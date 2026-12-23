@@ -12,10 +12,13 @@
 use std::fmt;
 use std::io::{self, Read, Write};
 use std::net::TcpStream;
+#[cfg(not(target_arch = "wasm32"))]
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+#[cfg(not(target_arch = "wasm32"))]
 use rustls::pki_types::ServerName;
+#[cfg(not(target_arch = "wasm32"))]
 use rustls::{ClientConfig, ClientConnection, RootCertStore, StreamOwned};
 
 const WS_GUID: &str = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
@@ -33,17 +36,20 @@ pub trait TlsConnector {
 }
 
 /// Real TLS 1.2 / TLS 1.3 connector backed by `rustls` (`ring` crypto provider + `webpki-roots`).
+#[cfg(not(target_arch = "wasm32"))]
 #[derive(Debug, Clone)]
 pub struct RustlsConnector {
     config: Arc<ClientConfig>,
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 impl Default for RustlsConnector {
     fn default() -> Self {
         Self::new()
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 impl RustlsConnector {
     pub fn new() -> Self {
         static SHARED_CONFIG: OnceLock<Arc<ClientConfig>> = OnceLock::new();
@@ -65,6 +71,7 @@ impl RustlsConnector {
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 impl TlsConnector for RustlsConnector {
     fn wrap_tls(&self, host: &str, stream: TcpStream) -> Result<Box<dyn ByteStream>, WsError> {
         let server_name = ServerName::try_from(host.to_string())
@@ -78,6 +85,27 @@ impl TlsConnector for RustlsConnector {
             .complete_io(&mut tls_stream.sock)
             .map_err(WsError::Io)?;
         Ok(Box::new(tls_stream))
+    }
+}
+
+/// Placeholder TLS connector on `wasm32` where raw TCP + `rustls` are unavailable.
+#[cfg(target_arch = "wasm32")]
+#[derive(Debug, Default, Clone, Copy)]
+pub struct RustlsConnector;
+
+#[cfg(target_arch = "wasm32")]
+impl RustlsConnector {
+    pub fn new() -> Self {
+        Self
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+impl TlsConnector for RustlsConnector {
+    fn wrap_tls(&self, host: &str, _stream: TcpStream) -> Result<Box<dyn ByteStream>, WsError> {
+        Err(WsError::TlsNotAvailable(format!(
+            "cannot establish native rustls TLS to {host} on wasm32"
+        )))
     }
 }
 

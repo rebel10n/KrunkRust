@@ -129,7 +129,7 @@ pub struct DemoFrame {
     pub timestamp: f64, // +0x38 (56)
     pub delta_time: f64, // +0x40 (64)
 }
-const _: () = assert!(core::mem::size_of::<DemoFrame>() == 72);
+const _: () = assert!(core::mem::size_of::<DemoFrame>() == 24 + core::mem::size_of::<usize>() * 6);
 
 /// Recovered `DemoOutputPacket` (`kr-protocol::demo`, kind: `struct`, confidence: `offset-inferred`, size: 48 bytes).
 /// Source: linux-x64 ELF sub_B7E0E0 (crates/kr-protocol/src/demo.rs:484)
@@ -140,7 +140,7 @@ pub struct DemoOutputPacket {
     pub data: RustVec, // +0x0 (0) | Rust type: Vec<u8>
     pub events: RustVec, // +0x18 (24) | Rust type: Vec<DemoEvent>
 }
-const _: () = assert!(core::mem::size_of::<DemoOutputPacket>() == 48);
+const _: () = assert!(core::mem::size_of::<DemoOutputPacket>() == core::mem::size_of::<usize>() * 6);
 
 /// Recovered `DemoPlayer` (`kr-protocol::demo`, kind: `struct`, confidence: `offset-inferred`, size: 304 bytes).
 /// Source: linux-x64 ELF sub_B7E0E0 (crates/kr-protocol/src/demo.rs:484)
@@ -162,7 +162,7 @@ pub struct DemoPlayer {
     pub _pad_4: [u8; 8], // +0x120
     pub current_frame_idx: usize, // +0x128 (296)
 }
-const _: () = assert!(core::mem::size_of::<DemoPlayer>() == 304);
+const _: () = assert!(core::mem::size_of::<DemoPlayer>() == 272 + core::mem::size_of::<usize>() * 4);
 
 // --- GENERATED TYPES END ---
 

@@ -146,7 +146,7 @@ pub struct ClientManagerFuture {
     pub outer_state: u8, // +0xde0 (3552)
     pub _pad_tail: [u8; 7], // +0xde1..+0xde8
 }
-const _: () = assert!(core::mem::size_of::<ClientManagerFuture>() == 3560);
+const _: () = assert!(core::mem::size_of::<ClientManagerFuture>() == 3536 + core::mem::size_of::<usize>() * 3);
 
 // --- GENERATED TYPES END ---
 

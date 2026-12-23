@@ -106,6 +106,7 @@ pub struct EntrypointRequest {
     pub _pad_0: [u8; 6], // +0x1a
     pub payload_arg: u64, // +0x20 (32)
 }
+#[cfg(target_pointer_width = "64")]
 const _: () = assert!(core::mem::size_of::<EntrypointRequest>() == 40);
 
 // --- GENERATED TYPES END ---

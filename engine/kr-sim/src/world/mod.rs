@@ -214,66 +214,76 @@ pub fn sub_109af30(mut a1: i64, mut a2: i64, mut a3: i8) -> i64 {
     0_i64
 }
 
+#[cold]
+#[inline(never)]
+pub(crate) fn panic_bounds_check_172658(index: usize, len: usize, _loc: usize) -> ! {
+    panic!("index out of bounds: the len is {len} but the index is {index}");
+}
+
+#[inline(always)]
+fn cmpord_sd_mask(a: f64, b: f64) -> u64 {
+    if !a.is_nan() && !b.is_nan() {
+        u64::MAX
+    } else {
+        0
+    }
+}
+
 // evidence=ida-playable | addr=0x109aec0 | size=107B | source=crates/kr-sim/src/world/mod.rs:388
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
+#[allow(unused_variables, unused_assignments, unused_mut, unused_parens, dead_code)]
 pub fn sub_109aec0(mut a1: i64, mut a2: i64, mut a3: i128) -> i64 {
-    let mut i: i64 = 0_i64;
-    let mut v3: i64 = 0_i64;
-    let mut v4: i64 = 0_i64;
-    let mut v5: i64 = 0_i64;
-    let mut v6: u64 = 0_u64;
-    let mut v8: u64 = 0_u64;
-    let mut v9: i64 = 0_i64;
-    #[allow(non_snake_case)] let _mm_cmpord_sd = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
-    #[allow(non_snake_case)] let sub_172658 = |_a: &[i64]| -> i64 { panic!("index out of bounds") };
-    let mut _pc: usize = 0;
-    let mut _steps: u32 = 0;
-    'cfg: loop {
-        _steps = _steps.wrapping_add(1);
-        if _steps > 100_000 { break 'cfg; }
-        match _pc {
-            0 => {
-                v3 = (a1.wrapping_add(71_i64));
-                v4 = (a1.wrapping_add(70_i64));
-                v5 = (a1.wrapping_add(1_i64));
-                v6 = ((a1.wrapping_add(2_i64)) as u64);
-                i = 0_i64;
-                _pc = 1;
+    use self::cmpord_sd_mask as _mm_cmpord_sd;
+    use self::panic_bounds_check_172658 as sub_172658;
+    unsafe {
+        let q = a1 as *const u64;
+        let v3: usize = *q.add(71) as usize;
+        let v4: *const u8 = *q.add(70) as *const u8;
+        let v5: *mut u8 = *q.add(1) as *mut u8;
+        let v6: u64 = *q.add(2);
+        let a3_bits: u64 = a3 as u64;
+        let a3_f64: f64 = f64::from_bits(a3_bits);
+        let mut i: usize = 0;
+        while v3 != i {
+            let v8: u64 = (v4.add(4 * i) as *const u32).read_unaligned() as u64;
+            if v6 <= v8 {
+                sub_172658(v8 as usize, v6 as usize, 0);
             }
-            1 => {
-                _pc = if (v3 != i) { 2 } else { 9 };
+            let v9: usize = 792 * (v8 as usize);
+            if (v5.add(v9 + 320) as *const i64).read_unaligned() == a2 {
+                let sanitized = _mm_cmpord_sd(a3_f64, a3_f64) & a3_bits;
+                (v5.add(v9 + 640) as *mut u64).write_unaligned(sanitized);
+                return 0;
             }
-            2 => {
-                v8 = ((v4.wrapping_add((4_i64.wrapping_mul(i)))) as u64);
-                _pc = if ((v6 as i64) <= (v8 as i64)) { 4 } else { 5 };
-            }
-            3 => {
-                i = (i as i64).wrapping_add(1_i64) as i64;
-                _pc = 1;
-            }
-            4 => {
-                let _ = sub_172658(&[0_i64, 0_i64, 0_i64]);
-                _pc = 5;
-            }
-            5 => {
-                v9 = (792_i64.wrapping_mul((v8 as i64)));
-                _pc = if ((v5.wrapping_add((v9.wrapping_add(320_i64)))) == a2) { 6 } else { 8 };
-            }
-            6 => {
-                let _ = ((v9.wrapping_add((v5.wrapping_add(640_i64)))), ((_mm_cmpord_sd(&[(a3 as i64), (a3 as i64)]).wrapping_add(0_i64)) & ((a3 as i64).wrapping_add(0_i64))));
-                return 0_i64;
-            }
-            7 => {
-                _pc = 8;
-            }
-            8 => {
-                _pc = 1;
-            }
-            9 => {
-                break 'cfg;
-            }
-            _ => break 'cfg,
+            i += 1;
         }
     }
-    0_i64
+    0
+}
+
+#[cfg(test)]
+mod lifted_world_mod_tests {
+    use super::sub_109aec0;
+
+    #[test]
+    fn test_109aec0_updates_matching_object_and_sanitizes_nan() {
+        let mut world = vec![0u64; 80];
+        let mut objects = vec![0u8; 792 * 3];
+        let indices: [u32; 2] = [2, 1];
+        // Object 1 has id 42 at +320
+        objects[792 + 320..792 + 328].copy_from_slice(&42i64.to_le_bytes());
+        world[1] = objects.as_mut_ptr() as u64;
+        world[2] = 3;
+        world[70] = indices.as_ptr() as u64;
+        world[71] = 2;
+
+        let val: f64 = 12.5;
+        sub_109aec0(world.as_ptr() as i64, 42, val.to_bits() as i128);
+        let got = f64::from_le_bytes(objects[792 + 640..792 + 648].try_into().unwrap());
+        assert_eq!(got, 12.5);
+
+        // NaN should be sanitized to 0.0
+        sub_109aec0(world.as_ptr() as i64, 42, f64::NAN.to_bits() as i128);
+        let got_nan = f64::from_le_bytes(objects[792 + 640..792 + 648].try_into().unwrap());
+        assert_eq!(got_nan, 0.0);
+    }
 }

@@ -1,18 +1,23 @@
 // Clean-room matchmaker HTTP client and non-blocking WebSocket transport for kr-net.
 
 use std::fmt;
+#[cfg(not(target_arch = "wasm32"))]
 use std::io::ErrorKind;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
+#[cfg(not(target_arch = "wasm32"))]
 use std::thread::{self, JoinHandle};
+#[cfg(not(target_arch = "wasm32"))]
 use std::time::Duration;
 
-use kr_protocol::wire::{
-    decode_server_packet, encode_client_packet, ClientPacket, ServerPacket, WireError,
-};
+#[cfg(not(target_arch = "wasm32"))]
+use kr_protocol::wire::{decode_server_packet, encode_client_packet};
+use kr_protocol::wire::{ClientPacket, ServerPacket, WireError};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+#[cfg(not(target_arch = "wasm32"))]
 use tungstenite::stream::MaybeTlsStream;
+#[cfg(not(target_arch = "wasm32"))]
 use tungstenite::Message;
 
 /// Errors returned by matchmaker HTTP calls and WebSocket transport operations.
@@ -239,6 +244,7 @@ pub fn parse_seek_game_response(json: &str) -> Result<SeekGameResponse, NetError
 }
 
 /// Query the matchmaker `/seek-game` HTTP endpoint with a short timeout.
+#[cfg(not(target_arch = "wasm32"))]
 pub fn seek_game(cfg: &MatchmakerConfig) -> Result<SeekGameResponse, NetError> {
     let base = cfg.base_url.trim_end_matches('/');
     let url = format!("{base}/seek-game");
@@ -264,6 +270,14 @@ pub fn seek_game(cfg: &MatchmakerConfig) -> Result<SeekGameResponse, NetError> {
     parse_seek_game_response(&body)
 }
 
+/// Query the matchmaker `/seek-game` HTTP endpoint (unavailable on `wasm32` without JS fetch bridge).
+#[cfg(target_arch = "wasm32")]
+pub fn seek_game(_cfg: &MatchmakerConfig) -> Result<SeekGameResponse, NetError> {
+    Err(NetError::Http(
+        "native HTTP client is unavailable on wasm32".to_string(),
+    ))
+}
+
 /// The credentials returned by a login round trip.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LoginCredentials {
@@ -277,6 +291,7 @@ pub struct LoginCredentials {
 /// `known_frvr_id` is the identity the client already holds. When it is `Some`, the
 /// request carries it and the server reuses the same account, so the login costs one
 /// round trip instead of a fresh registration.
+#[cfg(not(target_arch = "wasm32"))]
 pub fn login(base_url: &str, known_frvr_id: Option<&str>) -> Result<LoginCredentials, NetError> {
     let base = base_url.trim_end_matches('/');
     let url = format!("{base}/v1/auth/login");
@@ -303,6 +318,14 @@ pub fn login(base_url: &str, known_frvr_id: Option<&str>) -> Result<LoginCredent
     parse_login_response(&text)
 }
 
+/// Log in and return the account credentials (unavailable on `wasm32` without JS fetch bridge).
+#[cfg(target_arch = "wasm32")]
+pub fn login(_base_url: &str, _known_frvr_id: Option<&str>) -> Result<LoginCredentials, NetError> {
+    Err(NetError::Http(
+        "native HTTP client is unavailable on wasm32".to_string(),
+    ))
+}
+
 /// Parse a login response body into credentials.
 pub fn parse_login_response(body: &str) -> Result<LoginCredentials, NetError> {
     let value: Value = serde_json::from_str(body).map_err(|e| NetError::Json(e.to_string()))?;
@@ -321,6 +344,7 @@ pub fn parse_login_response(body: &str) -> Result<LoginCredentials, NetError> {
     })
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 fn set_stream_nonblocking(stream: &mut MaybeTlsStream<std::net::TcpStream>) -> std::io::Result<()> {
     match stream {
         MaybeTlsStream::Plain(tcp) => tcp.set_nonblocking(true),
@@ -336,11 +360,13 @@ pub struct NetClient {
     connected: Arc<AtomicBool>,
     stop: Arc<AtomicBool>,
     last_error: Arc<Mutex<Option<String>>>,
+    #[cfg(not(target_arch = "wasm32"))]
     worker: Option<JoinHandle<()>>,
 }
 
 impl NetClient {
     /// Start connecting to `url` on a background thread.
+    #[cfg(not(target_arch = "wasm32"))]
     pub fn connect(url: impl Into<String>) -> Self {
         let url = url.into();
         let (tx_out, rx_out) = mpsc::channel::<ClientPacket>();
@@ -364,6 +390,21 @@ impl NetClient {
             stop,
             last_error,
             worker: Some(worker),
+        }
+    }
+
+    /// On `wasm32`, the native `tungstenite` background-thread client is unavailable.
+    #[cfg(target_arch = "wasm32")]
+    pub fn connect(_url: impl Into<String>) -> Self {
+        let (_tx_in, rx_in) = mpsc::channel::<ServerPacket>();
+        Self {
+            tx_out: None,
+            rx_in,
+            connected: Arc::new(AtomicBool::new(false)),
+            stop: Arc::new(AtomicBool::new(true)),
+            last_error: Arc::new(Mutex::new(Some(
+                "native WebSocket client is unavailable on wasm32".to_string(),
+            ))),
         }
     }
 
@@ -412,6 +453,7 @@ impl NetClient {
     pub fn disconnect(&mut self) {
         self.stop.store(true, Ordering::Release);
         self.tx_out.take();
+        #[cfg(not(target_arch = "wasm32"))]
         if let Some(handle) = self.worker.take() {
             let _ = handle.join();
         }
@@ -425,12 +467,14 @@ impl Drop for NetClient {
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 fn record_error(slot: &Arc<Mutex<Option<String>>>, msg: String) {
     if let Ok(mut guard) = slot.lock() {
         *guard = Some(msg);
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 fn run_ws_worker(
     url: String,
     rx_out: mpsc::Receiver<ClientPacket>,
