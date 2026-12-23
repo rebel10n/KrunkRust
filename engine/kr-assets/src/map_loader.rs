@@ -1237,7 +1237,7 @@ mod tests {
     #[test]
     fn loads_real_obj_models_and_png_textures() {
         let assets = native_assets_dir();
-        if !assets.join("models").join("weapon_2.obj").is_file()
+        if !assets.join("models").join("weapons").join("weapon_2.obj").is_file()
             || !assets.join("textures").join("wall_0.png").is_file()
         {
             eprintln!(

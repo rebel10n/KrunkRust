@@ -33,7 +33,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        crate: [kr-connect, kr-console, kr-patch, kr-live, kr-server, kr-snapshot]
+        crate: [kr-assets, kr-connect, kr-console, kr-patch, kr-live, kr-server, kr-snapshot]
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -41,5 +41,45 @@ jobs:
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@1.99.1
 
+      - name: Fetch and verify Krunker assets
+        if: matrix.crate == 'kr-assets' || matrix.crate == 'kr-server'
+        run: |
+          set -euo pipefail
+          dest="${RUNNER_TEMP}/krunker-assets"
+          manifest="${GITHUB_WORKSPACE}/meta/krunker-assets.sha256"
+          rm -rf "$dest"
+          mkdir -p "$dest"
+          count=0
+          while read -r sha rel || [ -n "${sha:-}" ]; do
+            [ -z "${sha:-}" ] && continue
+            case "$sha" in \#*) continue ;; esac
+            case "$rel" in
+              /*|*..*)
+                echo "error: unsafe path in manifest: $rel" >&2
+                exit 1
+                ;;
+            esac
+            mkdir -p "$dest/$(dirname "$rel")"
+            curl -fsSL --retry 3 --retry-delay 2 "https://assets.krunk.io/${rel}" -o "$dest/$rel"
+            count=$((count + 1))
+          done < "$manifest"
+          (cd "$dest" && sha256sum -c "$manifest")
+          bytes=$(du -sb "$dest" | awk '{print $1}')
+          echo "Verified ${count} assets (${bytes} bytes) from https://assets.krunk.io/"
+          echo "KRUNKER_NATIVE_ASSETS_DIR=$dest" >> "$GITHUB_ENV"
+          echo "KRUNKER_NATIVE_UI_IMG_DIR=$dest/img" >> "$GITHUB_ENV"
+
       - name: Check extension crate
+        if: matrix.crate != 'kr-assets' && matrix.crate != 'kr-server'
         run: cargo test -p ${{ matrix.crate }}
+
+      - name: Check asset-backed crate (no skipped tests)
+        if: matrix.crate == 'kr-assets' || matrix.crate == 'kr-server'
+        run: |
+          set -euo pipefail
+          log="${RUNNER_TEMP}/cargo-test-${{ matrix.crate }}.log"
+          cargo test --release -p ${{ matrix.crate }} -- --nocapture 2>&1 | tee "$log"
+          if grep -E '^(skip:|SKIP )' "$log"; then
+            echo "error: unexpected skipped test in ${{ matrix.crate }} with verified assets present" >&2
+            exit 1
+          fi

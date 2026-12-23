@@ -148,12 +148,16 @@ pub fn load_ui_icon(name: &str) -> Result<RgbaImageData, TexError> {
     let assets = native_assets_dir();
     let ui_img = native_ui_img_dir();
     let trimmed = name.strip_prefix("ui/img/").unwrap_or(name);
-    let candidates = [
+    let mut candidates = vec![
         assets.join(name),
         assets.join("img").join(name),
         assets.join("textures").join(name),
         ui_img.join(trimmed),
     ];
+    if let Some(webp) = trimmed.strip_suffix(".png").filter(|s| s.ends_with(".webp")) {
+        candidates.push(assets.join("img").join(webp));
+        candidates.push(ui_img.join(webp));
+    }
     for path in &candidates {
         if path.is_file() {
             return load_image_rgba(path);
