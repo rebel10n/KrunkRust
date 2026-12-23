@@ -33,7 +33,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        crate: [kr-assets, kr-connect, kr-console, kr-patch, kr-live, kr-server, kr-snapshot]
+        crate: [kr-assets, kr-connect, kr-console, kr-patch, kr-live, kr-server, kr-sim, kr-snapshot]
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -42,7 +42,7 @@ jobs:
         uses: dtolnay/rust-toolchain@1.99.1
 
       - name: Fetch and verify Krunker assets
-        if: matrix.crate == 'kr-assets' || matrix.crate == 'kr-server'
+        if: matrix.crate == 'kr-assets' || matrix.crate == 'kr-server' || matrix.crate == 'kr-sim'
         run: |
           set -euo pipefail
           dest="${RUNNER_TEMP}/krunker-assets"
@@ -59,22 +59,27 @@ jobs:
                 exit 1
                 ;;
             esac
+            case "$rel" in
+              data/*|assets/*|i18n/*) base="https://beta.krunk.io" ;;
+              *) base="https://assets.krunk.io" ;;
+            esac
             mkdir -p "$dest/$(dirname "$rel")"
-            curl -fsSL --retry 3 --retry-delay 2 "https://assets.krunk.io/${rel}" -o "$dest/$rel"
+            curl -fsSL --retry 3 --retry-delay 2 "${base}/${rel}" -o "$dest/$rel"
             count=$((count + 1))
           done < "$manifest"
           (cd "$dest" && sha256sum -c "$manifest")
           bytes=$(du -sb "$dest" | awk '{print $1}')
-          echo "Verified ${count} assets (${bytes} bytes) from https://assets.krunk.io/"
+          echo "Verified ${count} assets (${bytes} bytes) from assets.krunk.io and beta.krunk.io"
           echo "KRUNKER_NATIVE_ASSETS_DIR=$dest" >> "$GITHUB_ENV"
+          echo "KRUNKER_ASSETS_DIR=$dest" >> "$GITHUB_ENV"
           echo "KRUNKER_NATIVE_UI_IMG_DIR=$dest/img" >> "$GITHUB_ENV"
 
       - name: Check extension crate
-        if: matrix.crate != 'kr-assets' && matrix.crate != 'kr-server'
+        if: matrix.crate != 'kr-assets' && matrix.crate != 'kr-server' && matrix.crate != 'kr-sim'
         run: cargo test -p ${{ matrix.crate }}
 
       - name: Check asset-backed crate (no skipped tests)
-        if: matrix.crate == 'kr-assets' || matrix.crate == 'kr-server'
+        if: matrix.crate == 'kr-assets' || matrix.crate == 'kr-server' || matrix.crate == 'kr-sim'
         run: |
           set -euo pipefail
           log="${RUNNER_TEMP}/cargo-test-${{ matrix.crate }}.log"

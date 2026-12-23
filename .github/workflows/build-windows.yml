@@ -26,6 +26,69 @@ jobs:
           rustc -O tools/check_fidelity.rs -o $env:TEMP/check_fidelity.exe
           & "$env:TEMP/check_fidelity.exe"
 
+      - name: Fetch and verify Krunker assets
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dest = Join-Path $env:RUNNER_TEMP 'krunker-assets'
+          $manifest = Join-Path $env:GITHUB_WORKSPACE 'meta/krunker-assets.sha256'
+          if (Test-Path $dest) { Remove-Item -Recurse -Force $dest }
+          New-Item -ItemType Directory -Force -Path $dest | Out-Null
+          $count = 0
+          $bytes = 0L
+          foreach ($raw in Get-Content -Path $manifest) {
+            $line = $raw.Trim()
+            if (-not $line -or $line.StartsWith('#')) { continue }
+            $parts = $line -split '\s+', 2
+            if ($parts.Length -ne 2) { throw "Malformed manifest line: $line" }
+            $expected = $parts[0].ToLowerInvariant()
+            $rel = $parts[1].Trim()
+            if ($rel.StartsWith('/') -or $rel.StartsWith('\') -or $rel -match '(^|[\\/])\.\.([\\/]|$)') {
+              throw "Unsafe path in manifest: $rel"
+            }
+            $base = if ($rel -match '^(data|assets|i18n)/') { 'https://beta.krunk.io' } else { 'https://assets.krunk.io' }
+            $out = Join-Path $dest $rel
+            $parent = Split-Path -Parent $out
+            if (-not (Test-Path $parent)) { New-Item -ItemType Directory -Force -Path $parent | Out-Null }
+            $ok = $false
+            for ($attempt = 1; $attempt -le 3; $attempt++) {
+              try {
+                Invoke-WebRequest -Uri "$base/$rel" -OutFile $out -UseBasicParsing
+                $ok = $true
+                break
+              } catch {
+                if ($attempt -eq 3) { throw }
+                Start-Sleep -Seconds 2
+              }
+            }
+            if (-not $ok) { throw "Failed to download $rel" }
+            $actual = (Get-FileHash -Path $out -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($actual -ne $expected) {
+              throw "SHA-256 mismatch for ${rel}: expected $expected got $actual"
+            }
+            $bytes += (Get-Item $out).Length
+            $count++
+          }
+          Write-Host "Verified $count assets ($bytes bytes) from assets.krunk.io and beta.krunk.io"
+          "KRUNKER_NATIVE_ASSETS_DIR=$dest" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "KRUNKER_ASSETS_DIR=$dest" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "KRUNKER_NATIVE_UI_IMG_DIR=$(Join-Path $dest 'img')" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Run asset-backed tests (no skipped tests)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $log = Join-Path $env:RUNNER_TEMP 'cargo-test-windows-x64.log'
+          & cargo test --release -p kr-assets -p kr-server -p kr-sim -- --nocapture 2>&1 |
+            ForEach-Object { $_.ToString() } |
+            Tee-Object -FilePath $log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $skips = Select-String -Path $log -Pattern '^(skip:|SKIP )'
+          if ($skips) {
+            $skips | ForEach-Object { Write-Error $_.Line }
+            throw 'Unexpected skipped test on windows-x64 with verified assets present'
+          }
+
       - name: Build release binary
         shell: pwsh
         run: |

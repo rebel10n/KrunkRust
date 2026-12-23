@@ -562,12 +562,27 @@ fn parse_i18n(text: &str) -> HashMap<String, String> {
     map
 }
 
+fn resolve_default_assets_dir(
+    assets_env: Option<PathBuf>,
+    native_env: Option<PathBuf>,
+) -> PathBuf {
+    assets_env
+        .or_else(|| native_env.filter(|p| p.join("data/weapons.json").is_file()))
+        .unwrap_or_else(|| PathBuf::from(DEFAULT_ASSETS_DIR))
+}
+
 impl GameData {
-    /// Load game data from `KRUNKER_ASSETS_DIR` if set, otherwise `DEFAULT_ASSETS_DIR`.
+    /// Load game data from `KRUNKER_ASSETS_DIR` if set, otherwise `KRUNKER_NATIVE_ASSETS_DIR`
+    /// if set and containing `data/weapons.json`, otherwise `DEFAULT_ASSETS_DIR`.
     pub fn load_default() -> Result<Self, DataError> {
-        let dir = std::env::var("KRUNKER_ASSETS_DIR")
-            .map(PathBuf::from)
-            .unwrap_or_else(|_| PathBuf::from(DEFAULT_ASSETS_DIR));
+        let dir = resolve_default_assets_dir(
+            std::env::var_os("KRUNKER_ASSETS_DIR")
+                .filter(|v| !v.is_empty())
+                .map(PathBuf::from),
+            std::env::var_os("KRUNKER_NATIVE_ASSETS_DIR")
+                .filter(|v| !v.is_empty())
+                .map(PathBuf::from),
+        );
         Self::load_from_dir(&dir)
     }
 
@@ -794,8 +809,48 @@ mod tests {
     use super::*;
 
     #[test]
+    fn resolve_default_assets_dir_honors_native_when_data_present() {
+        let base = std::env::temp_dir().join(format!("kr-data-env-{}", std::process::id()));
+        let with_data = base.join("with-data");
+        let without_data = base.join("without-data");
+        let explicit = base.join("explicit");
+        std::fs::create_dir_all(with_data.join("data")).expect("mkdir with-data");
+        std::fs::create_dir_all(&without_data).expect("mkdir without-data");
+        std::fs::write(with_data.join("data/weapons.json"), "{}").expect("write marker");
+
+        assert_eq!(
+            resolve_default_assets_dir(Some(explicit.clone()), Some(with_data.clone())),
+            explicit
+        );
+        assert_eq!(
+            resolve_default_assets_dir(None, Some(with_data.clone())),
+            with_data
+        );
+        assert_eq!(
+            resolve_default_assets_dir(None, Some(without_data)),
+            PathBuf::from(DEFAULT_ASSETS_DIR)
+        );
+        assert_eq!(
+            resolve_default_assets_dir(None, None),
+            PathBuf::from(DEFAULT_ASSETS_DIR)
+        );
+
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
     fn loads_real_unpacked_beta_data() {
         let data = GameData::load_default().expect("failed to load real Krunker beta data");
+        println!("GameData loaded from {}", data.assets_dir.display());
+        if std::env::var_os("KRUNKER_ASSETS_DIR").is_none_or(|v| v.is_empty()) {
+            if let Some(native) = std::env::var_os("KRUNKER_NATIVE_ASSETS_DIR")
+                .filter(|v| !v.is_empty())
+                .map(PathBuf::from)
+                .filter(|p| p.join("data/weapons.json").is_file())
+            {
+                assert_eq!(data.assets_dir, native);
+            }
+        }
 
         assert!(!data.weapons.is_empty(), "weapons must be non-empty");
         assert!(!data.classes.is_empty(), "classes must be non-empty");
