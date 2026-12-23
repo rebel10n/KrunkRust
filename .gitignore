@@ -35,3 +35,9 @@
 Thumbs.db
 *.swp
 *.swo
+
+# Unversioned reverse-engineering dumps and compiled scratch tools from krunker-rs
+/_meta/
+/_tools/
+*.objdump-x.txt
+# Keep meta/ida-playable/bodies.tar.gz tracked: CI check_fidelity unpacks it.

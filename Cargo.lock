@@ -1191,15 +1191,19 @@ version = "0.1.0"
 name = "kr-app"
 version = "0.1.0"
 dependencies = [
+ "flate2",
  "glam",
  "kr-airig",
  "kr-assets",
  "kr-audio",
  "kr-clipboard",
+ "kr-connect",
+ "kr-console",
  "kr-data",
  "kr-entity",
  "kr-hud",
  "kr-input",
+ "kr-live",
  "kr-net",
  "kr-platform",
  "kr-protocol",
@@ -1210,6 +1214,7 @@ dependencies = [
  "kr-sim",
  "kr-ui",
  "kr-uijs",
+ "serde_json",
  "winit",
 ]
 
@@ -1244,6 +1249,9 @@ version = "0.1.0"
 [[package]]
 name = "kr-connect"
 version = "0.1.0"
+dependencies = [
+ "flate2",
+]
 
 [[package]]
 name = "kr-console"
@@ -1299,6 +1307,7 @@ version = "0.1.0"
 name = "kr-live"
 version = "0.1.0"
 dependencies = [
+ "kr-connect",
  "rustls",
  "webpki-roots 0.26.11",
 ]

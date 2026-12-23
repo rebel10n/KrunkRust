@@ -17,9 +17,12 @@ use std::fmt;
 
 /// Every C2S frame is `msgpack([wire_name, ...args])` followed by 2 trailer bytes
 /// `[ah_num >> 4 & 0x0f, ah_num & 0x0f]`.
-/// Before every send except `cptR`: `ah_num = (ah_num + KRUNKER_AHKEY) & 0xff`.
-pub const KRUNKER_AHKEY: u16 = 0x43e1;
-pub const KRUNKER_AHNUM_STEP: u8 = 0xe1;
+/// Before every send except `cptR`: `ah_num = ah_num.wrapping_add(KRUNKER_AHNUM_STEP)`.
+/// - Shipped 10.0.11 beta binary (`IDA 0xb79180:41-58` & `0xb792d0:1122-1139`):
+///   `KRUNKER_AHNUM_STEP = 0x02` (`add ah_num, 2`, exempt ONLY `"cptR"` `0x52747063`).
+/// - Older 10.0.7r1 JS bundle (`krunker_build.h:18-19`): `KRUNKER_AHKEY = 0x43e1`, step `0xe1`.
+pub const KRUNKER_AHKEY: u16 = 0x0002;
+pub const KRUNKER_AHNUM_STEP: u8 = 0x02;
 pub const KRUNKER_AHNUM_EXEMPT_WIRE: &str = "cptR";
 
 /// Flat player-list stride for S2C `"0"` (`ADD_PLAYERS`) from `krunker_build.h`.

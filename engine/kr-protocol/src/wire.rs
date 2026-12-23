@@ -1,5 +1,15 @@
-// Clean-room MessagePack wire protocol and demo recorder/playback wrapper
-// for kr-protocol, wired to the ELF-pinned DemoFrame / DemoOutputPacket types.
+//! LOCAL OFFLINE / DEMO HARNESS PACKET SCHEMA (NOT THE SHIPPED KRUNKER WIRE).
+//!
+//! This module encodes internal offline/demo harness packets (`"i"`, `"s"`, `"c"`,
+//! `"p"`, `"w"`, `"kf"`, `"po"`, without a 2-byte `ahNum` trailer) used solely by
+//! the local `DemoRecorder` / `DemoPlayback` and offline `kr-sim` harness.
+//!
+//! **Do NOT use this module for live Krunker WebSocket traffic.**
+//! The canonical shipped Krunker wire protocol (tag-first MessagePack frames such as
+//! `["en", enter[35], ...]`, `["q", resync, firstIsn, dts, dtLen, angles, changes]`,
+//! `["ct", channel, text]` with the 2-nibble `ahNum` trailer) lives in:
+//! - `crates/kr-connect/src/wire.rs` (`encode_wire_frame`, `encode_c2s_enter`, `encode_c2s_input`)
+//! - `crates/kr-live/src/protocol.rs` (`encode_c2s_frame`, `decode_s2c_frame`, `AhNumState`)
 
 use std::cell::RefCell;
 use std::fmt;
@@ -38,7 +48,9 @@ impl fmt::Display for WireError {
 
 impl std::error::Error for WireError {}
 
-/// Client-to-server MessagePack packet.
+/// Local offline/demo harness client packet (NOT the shipped Krunker C2S wire).
+/// For live Krunker C2S wire frames with the 2-nibble `ahNum` trailer, use
+/// `kr_connect::wire` or `kr_live::protocol`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum ClientPacket {
     Input {
@@ -308,7 +320,8 @@ fn decode_player_state(v: &Value) -> Result<NetPlayerState, WireError> {
     })
 }
 
-/// Encode a `ClientPacket` into a MessagePack frame.
+/// Encode a local offline/demo harness `ClientPacket` into a MessagePack frame
+/// (NOT the shipped Krunker C2S wire; no 2-byte `ahNum` trailer).
 pub fn encode_client_packet(packet: &ClientPacket) -> Result<Vec<u8>, WireError> {
     let val = match packet {
         ClientPacket::Input {

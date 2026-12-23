@@ -55,7 +55,7 @@ struct Locals2D1B50 {
 
 // split-helper 1/3 | addr=0x2d1b50 | source=crates/kr-app/src/play/collector.rs:12 | blocks=0..40
 #[inline(never)]
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
+#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code, unreachable_patterns)]
 fn sub_2d1b50_part0(l: &mut Locals2D1B50, pc: usize) -> Option<usize> {
     #[allow(non_snake_case)] let __readfsqword = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
     #[allow(non_snake_case)] let free = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
@@ -238,7 +238,7 @@ fn sub_2d1b50_part0(l: &mut Locals2D1B50, pc: usize) -> Option<usize> {
 
 // split-helper 2/3 | addr=0x2d1b50 | source=crates/kr-app/src/play/collector.rs:12 | blocks=40..80
 #[inline(never)]
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
+#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code, unreachable_patterns)]
 fn sub_2d1b50_part1(l: &mut Locals2D1B50, pc: usize) -> Option<usize> {
     #[allow(non_snake_case)] let __incfsqword = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
     #[allow(non_snake_case)] let __readfsbyte = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
@@ -435,7 +435,7 @@ fn sub_2d1b50_part1(l: &mut Locals2D1B50, pc: usize) -> Option<usize> {
 
 // split-helper 3/3 | addr=0x2d1b50 | source=crates/kr-app/src/play/collector.rs:12 | blocks=80..107
 #[inline(never)]
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
+#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code, unreachable_patterns)]
 fn sub_2d1b50_part2(l: &mut Locals2D1B50, pc: usize) -> Option<usize> {
     #[allow(non_snake_case)] let bcmp = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
     #[allow(non_snake_case)] let sub_16c973 = |_a: &[i64]| -> i64 { panic!("allocation failed") };
@@ -535,7 +535,7 @@ fn sub_2d1b50_part2(l: &mut Locals2D1B50, pc: usize) -> Option<usize> {
 }
 
 // evidence=ida-playable | addr=0x2d1b50 | size=1367B | source=crates/kr-app/src/play/collector.rs:12
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
+#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code, unreachable_patterns)]
 pub fn sub_2d1b50(mut a1: i64) -> i8 {
     let mut l = Locals2D1B50 {
         a1,

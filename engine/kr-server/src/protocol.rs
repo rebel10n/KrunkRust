@@ -318,9 +318,10 @@ pub enum ClientPacket {
         spectate: bool,
         name: Option<String>,
     },
-    /// `["q", [isn, dt_ms, pitch(*1000), yaw(*1000), moveDir, shoot, ads, jump, reload, crouch, scroll, wSwap, slowdown, reset, interact]]`
-    /// Exact 15-field order from `KrunkNative/client/src/net/krunker_link.c:3443`.
+    /// `["q", resync, firstIsn, dts, dtLen, angles, changes_map]` (or flat 15-field array).
+    /// Exact layout from `KrunkNative/client/src/net/krunker_link.c:3443-3590`.
     Input {
+        resync: bool,
         seq: u32,
         delta_ms: f64,
         /// Pitch (vertical aim) in radians (`xDire`)
@@ -356,9 +357,178 @@ pub enum ClientPacket {
     },
     /// `["load"]`
     Load,
+    /// `["sb", kind, arg]` (e.g. `["sb", "welc", saved_username_or_nil]` sent right after `["ready", 1]`)
+    SpeechBubble { kind: String, arg: Option<String> },
+    /// Multi-frame delta-compressed `"q"` batch (`krunker_link.c:3484-3596`).
+    InputBatch(Vec<UnpackedInputFrame>),
     /// Any other recognized or unrecognized C2S packet.
     Other { wire: String, args: Vec<MpValue> },
 }
+
+/// Per-connection delta state for Krunker's delta-compressed `"q"` input windows
+/// (`KrunkNative/client/src/net/krunker_link.c:3484-3596`).
+/// Persists fields `4..=14` (`moveDir, shoot, ads, jump, reload, crouch, scroll, wSwap,
+/// slowdown, reset, interact`) and last `(pitch, yaw)` across windows when keys are held.
+#[derive(Debug, Clone)]
+pub struct ClientInputDeltaState {
+    pub pitch: f64,
+    pub yaw: f64,
+    pub move_dir: i64,
+    pub shoot: bool,
+    pub scope: bool,
+    pub jump: bool,
+    pub reload: bool,
+    pub crouch: bool,
+    pub scroll: i64,
+    pub weapon_swap: i64,
+    pub slowdown: f64,
+    pub reset: i64,
+    pub interact: bool,
+}
+
+impl Default for ClientInputDeltaState {
+    fn default() -> Self {
+        Self {
+            pitch: 0.0,
+            yaw: 0.0,
+            move_dir: -1,
+            shoot: false,
+            scope: false,
+            jump: false,
+            reload: false,
+            crouch: false,
+            scroll: 0,
+            weapon_swap: 0,
+            slowdown: 0.0,
+            reset: 0,
+            interact: false,
+        }
+    }
+}
+
+/// One unpacked input frame from a multi-frame batched `"q"` window.
+#[derive(Debug, Clone, PartialEq)]
+pub struct UnpackedInputFrame {
+    pub resync: bool,
+    pub seq: u32,
+    pub delta_ms: f64,
+    pub x_dire: f64,
+    pub y_dire: f64,
+    pub move_dir: i64,
+    pub shoot: bool,
+    pub scope: bool,
+    pub jump: bool,
+    pub reload: bool,
+    pub crouch: bool,
+    pub scroll: i64,
+    pub weapon_swap: i64,
+    pub slowdown: f64,
+    pub reset: i64,
+    pub interact: bool,
+    /// Lag-compensation server timestamp from 7th arg `syncTimes["<frame>"]` (`krunker_link.c:3565`).
+    pub sync_tim_ms: Option<u64>,
+    /// Interpolation fraction from 7th arg `syncTimes["<frame>p"]` (`krunker_link.c:3578`).
+    pub sync_prg: Option<f64>,
+}
+
+/// Allowed shipped Krunker `KRUNKER_AHNUM_STEP` values:
+/// - `0x02`: beta 10.0.11 (`IDA 0xb79180:52`, `0xb792d0:1132`, live `beta.krunk.io` browser)
+/// - `0xe1`: 10.0.7r1 (`KrunkNative/shared/include/krunker_build.h:19`, `KRUNKER_AHKEY = 0x43e1`)
+pub const ALLOWED_AHNUM_STEPS: &[u8] = &[0x02, 0xe1];
+
+/// Per-connection adaptive `ahNum` trailer verifier (`krunker_build.h:16-24`, `krunker_proto.h:137-166`).
+/// Only `"cptR"` is exempt. Closes all 5 audit holes:
+/// - H1: `00 00` is NEVER exempt (always `Mismatch`).
+/// - H2: missing/short/long trailer (`trailer.len() != 2`) on non-`cptR` is ALWAYS `Mismatch`.
+/// - H3: only `ALLOWED_AHNUM_STEPS` (`{0x02, 0xe1}`) can be learned on frame 1.
+/// - H4: callers MUST drop mismatched frames (never execute) and disconnect after `max_mismatches`.
+/// - H5: `"f"` emission is rate-limited in `listener.rs` (not a per-frame oracle).
+#[derive(Debug, Default, Clone)]
+pub struct AdaptiveAhNumVerifier {
+    pub learned_step: Option<u8>,
+    pub expected: u8,
+    pub validated_count: u64,
+    pub consecutive_mismatches: u32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AhCheckOutcome {
+    Exempt,
+    Learned(u8),
+    Valid(u8),
+    Mismatch { expected: u8, got: u8 },
+}
+
+impl AdaptiveAhNumVerifier {
+    pub fn check_and_step(&mut self, wire: &str, trailer: &[u8]) -> AhCheckOutcome {
+        // ONLY exempt packet in shipped Krunker (`krunker_build.h:22-24`, `IDA 0xb79180:41`): "cptR"
+        if wire == "cptR" {
+            return AhCheckOutcome::Exempt;
+        }
+        // H2: stripped or malformed trailer length is a Mismatch, NEVER Exempt
+        if trailer.len() != 2 {
+            self.consecutive_mismatches += 1;
+            return AhCheckOutcome::Mismatch {
+                expected: self.expected,
+                got: 0,
+            };
+        }
+        let hi = trailer[0];
+        let lo = trailer[1];
+        if hi > 0x0f || lo > 0x0f {
+            self.consecutive_mismatches += 1;
+            return AhCheckOutcome::Mismatch {
+                expected: self.expected,
+                got: ((hi & 0x0f) << 4) | (lo & 0x0f),
+            };
+        }
+        let got = (hi << 4) | lo;
+        match self.learned_step {
+            None => {
+                // H1 + H3: 0x00 and any non-allowlisted first trailer are rejected immediately
+                if !ALLOWED_AHNUM_STEPS.contains(&got) {
+                    self.consecutive_mismatches += 1;
+                    return AhCheckOutcome::Mismatch {
+                        expected: 0x02,
+                        got,
+                    };
+                }
+                self.learned_step = Some(got);
+                self.expected = got.wrapping_add(got);
+                self.validated_count += 1;
+                self.consecutive_mismatches = 0;
+                AhCheckOutcome::Learned(got)
+            }
+            Some(step) => {
+                if got == self.expected {
+                    self.validated_count += 1;
+                    self.consecutive_mismatches = 0;
+                    self.expected = self.expected.wrapping_add(step);
+                    AhCheckOutcome::Valid(got)
+                } else {
+                    self.consecutive_mismatches += 1;
+                    AhCheckOutcome::Mismatch {
+                        expected: self.expected,
+                        got,
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Non-core C2S tags explicitly classified as `ClientPacket::Other` (all defined in
+/// `KrunkNative/shared/include/krunker_build.h` `KRUNKER_C2S_*`; logged once per connection):
+/// - Gameplay extras / custom / prop-hunt / map: `int`, `intSec`, `drpw`, `spry`, `cnfm`, `cd`,
+///   `maVote`, `vote`, `k0`, `k1`, `k2`, `fpSp`, `prpt`, `stlkrt`, `prp`, `prpR`, `mpos`, `code`, `chrsp`
+/// - Moderation / social / custom scripting / bots: `v2k`, `kpd`, `rkpd`, `pnh`, `vc`, `sd`, `_0`, `custom`, `bots`, `bcfg`
+/// - Trade mode (8 tags): `strd`, `trd`, `atrd`, `utrd`, `utrdc`, `dtrd`, `ctrd`, `tct`
+pub const IGNORED_NON_FFA_C2S_TAGS: &[&str] = &[
+    "int", "intSec", "drpw", "spry", "cnfm", "cd", "maVote", "vote", "k0", "k1", "k2", "fpSp",
+    "prpt", "stlkrt", "prp", "prpR", "mpos", "code", "v2k", "kpd", "rkpd", "pnh", "vc", "sd", "_0",
+    "custom", "bots", "bcfg", "chrsp", "strd", "trd", "atrd", "utrd", "utrdc", "dtrd", "ctrd",
+    "tct",
+];
 
 /// Decode a C2S binary WebSocket frame and optionally validate its 2-byte `ahNum` trailer.
 pub fn parse_client_packet(
@@ -407,57 +577,162 @@ pub fn parse_client_packet(
             }
         }
         "q" => {
-            // Exact 15-field Krunker input frame (`krunker_link.c:3443`):
-            // [0] isn, [1] dt_ms, [2] pitch(*1000), [3] yaw(*1000), [4] moveDir,
-            // [5] shoot, [6] ads, [7] jump, [8] reload, [9] crouch,
-            // [10] scroll, [11] wSwap, [12] slowdown/10, [13] reset, [14] interact
-            let inner = args
-                .first()
-                .and_then(|v| v.as_array())
-                .unwrap_or(args.as_slice());
-            let truthy = |idx: usize| -> bool {
-                inner.get(idx).map(|v| match v {
+            let val_truthy = |v: &MpValue| -> bool {
+                match v {
                     MpValue::Bool(b) => *b,
                     MpValue::Int(n) => *n != 0,
                     MpValue::Uint(n) => *n != 0,
                     MpValue::F64(f) => *f != 0.0,
                     _ => false,
-                }).unwrap_or(false)
+                }
             };
-            let norm_rad = |v: f64| -> f64 {
-                if v.abs() > 10.0 { v / 1000.0 } else { v }
+            // NON-SHIPPED COMPATIBILITY FALLBACK (Format B: flat 15-field array).
+            // The shipped v10 client ALWAYS sends Format A (delta-compressed, `krunker_link.c:3484-3596`)
+            // and NEVER sends Format B. The fractional-F64 `abs() > 10.0` branch below is our own
+            // heuristic (the only remaining magnitude heuristic in the workspace, confined solely to
+            // this non-shipped Format B compatibility path).
+            let parse_flat_angle = |v: Option<&MpValue>| -> f64 {
+                match v {
+                    Some(MpValue::Int(n)) => (*n as f64) / 1000.0,
+                    Some(MpValue::Uint(n)) => (*n as f64) / 1000.0,
+                    Some(MpValue::F64(f)) => {
+                        if f.fract() == 0.0 || f.abs() > 10.0 {
+                            *f / 1000.0
+                        } else {
+                            *f
+                        }
+                    }
+                    _ => 0.0,
+                }
             };
-            let seq = inner.first().and_then(|v| v.as_i64()).unwrap_or(0) as u32;
-            let delta_ms = inner.get(1).and_then(|v| v.as_f64()).unwrap_or(50.0);
-            let x_dire = norm_rad(inner.get(2).and_then(|v| v.as_f64()).unwrap_or(0.0));
-            let y_dire = norm_rad(inner.get(3).and_then(|v| v.as_f64()).unwrap_or(0.0));
-            let move_dir = inner.get(4).and_then(|v| v.as_i64()).unwrap_or(-1);
-            let shoot = truthy(5);
-            let scope = truthy(6);
-            let jump = truthy(7);
-            let reload = truthy(8);
-            let crouch = truthy(9);
-            let scroll = inner.get(10).and_then(|v| v.as_i64()).unwrap_or(0);
-            let weapon_swap = inner.get(11).and_then(|v| v.as_i64()).unwrap_or(0);
-            let slowdown = inner.get(12).and_then(|v| v.as_f64()).unwrap_or(0.0);
-            let reset = inner.get(13).and_then(|v| v.as_i64()).unwrap_or(0);
-            let interact = truthy(14);
-            ClientPacket::Input {
-                seq,
-                delta_ms,
-                x_dire,
-                y_dire,
-                move_dir,
-                shoot,
-                scope,
-                jump,
-                reload,
-                crouch,
-                scroll,
-                weapon_swap,
-                slowdown,
-                reset,
-                interact,
+
+            // Format A (real shipped client `krunker_link.c:3484-3596`, `kr-connect/src/wire.rs:302`):
+            // ["q", resync(0), firstIsn(1), dts_str_or_arr(2), dt_len(3), angles?(4), changes_map?(5), syncTimes?(6)]
+            if args.len() >= 4
+                && matches!(args.get(2), Some(MpValue::Str(_) | MpValue::Array(_)))
+            {
+                let resync = args.first().map(&val_truthy).unwrap_or(false);
+                let seq = args.get(1).and_then(|v| v.as_i64()).unwrap_or(0) as u32;
+                let dt_len = args.get(3).and_then(|v| v.as_i64()).unwrap_or(2).max(0) as usize;
+                let delta_ms = match args.get(2) {
+                    Some(MpValue::Str(s)) => {
+                        let w = if dt_len > 0 { dt_len.min(s.len()) } else { s.len() };
+                        s.get(..w)
+                            .and_then(|chunk| chunk.parse::<f64>().ok())
+                            .unwrap_or(50.0)
+                    }
+                    Some(MpValue::Array(arr)) => {
+                        arr.first().and_then(|v| v.as_f64()).unwrap_or(50.0)
+                    }
+                    _ => 50.0,
+                };
+                let angles = args.get(4).and_then(|v| v.as_array());
+                let x_dire = angles
+                    .and_then(|a| a.first())
+                    .and_then(|v| v.as_f64())
+                    .unwrap_or(0.0)
+                    / 1000.0;
+                let y_dire = angles
+                    .and_then(|a| a.get(1))
+                    .and_then(|v| v.as_f64())
+                    .unwrap_or(0.0)
+                    / 1000.0;
+                let mut move_dir = -1i64;
+                let mut shoot = false;
+                let mut scope = false;
+                let mut jump = false;
+                let mut reload = false;
+                let mut crouch = false;
+                let mut scroll = 0i64;
+                let mut weapon_swap = 0i64;
+                let mut slowdown = 0.0f64;
+                let mut reset = 0i64;
+                let mut interact = false;
+                if let Some(MpValue::Map(entries)) = args.get(5) {
+                    for (k, v) in entries {
+                        let Some(ks) = k.as_str() else { continue };
+                        let field_idx = ks
+                            .rsplit_once('-')
+                            .and_then(|(_, f)| f.parse::<usize>().ok());
+                        match field_idx {
+                            Some(4) => move_dir = v.as_i64().unwrap_or(-1),
+                            Some(5) => shoot = val_truthy(v),
+                            Some(6) => scope = val_truthy(v),
+                            Some(7) => jump = val_truthy(v),
+                            Some(8) => reload = val_truthy(v),
+                            Some(9) => crouch = val_truthy(v),
+                            Some(10) => scroll = v.as_i64().unwrap_or(0),
+                            Some(11) => weapon_swap = v.as_i64().unwrap_or(0),
+                            Some(12) => slowdown = v.as_f64().unwrap_or(0.0),
+                            Some(13) => reset = v.as_i64().unwrap_or(0),
+                            Some(14) => interact = val_truthy(v),
+                            _ => {}
+                        }
+                    }
+                }
+                ClientPacket::Input {
+                    resync,
+                    seq,
+                    delta_ms,
+                    x_dire,
+                    y_dire,
+                    move_dir,
+                    shoot,
+                    scope,
+                    jump,
+                    reload,
+                    crouch,
+                    scroll,
+                    weapon_swap,
+                    slowdown,
+                    reset,
+                    interact,
+                }
+            } else {
+                // Format B (flat 15-field array `krunker_link.c:3443`):
+                // [0] isn, [1] dt_ms, [2] pitch(*1000), [3] yaw(*1000), [4] moveDir,
+                // [5] shoot, [6] ads, [7] jump, [8] reload, [9] crouch,
+                // [10] scroll, [11] wSwap, [12] slowdown/10, [13] reset, [14] interact
+                let inner = args
+                    .first()
+                    .and_then(|v| v.as_array())
+                    .unwrap_or(args.as_slice());
+                let truthy = |idx: usize| -> bool {
+                    inner.get(idx).map(&val_truthy).unwrap_or(false)
+                };
+                let seq = inner.first().and_then(|v| v.as_i64()).unwrap_or(0) as u32;
+                let delta_ms = inner.get(1).and_then(|v| v.as_f64()).unwrap_or(50.0);
+                let x_dire = parse_flat_angle(inner.get(2));
+                let y_dire = parse_flat_angle(inner.get(3));
+                let move_dir = inner.get(4).and_then(|v| v.as_i64()).unwrap_or(-1);
+                let shoot = truthy(5);
+                let scope = truthy(6);
+                let jump = truthy(7);
+                let reload = truthy(8);
+                let crouch = truthy(9);
+                let scroll = inner.get(10).and_then(|v| v.as_i64()).unwrap_or(0);
+                let weapon_swap = inner.get(11).and_then(|v| v.as_i64()).unwrap_or(0);
+                let slowdown = inner.get(12).and_then(|v| v.as_f64()).unwrap_or(0.0);
+                let reset = inner.get(13).and_then(|v| v.as_i64()).unwrap_or(0);
+                let interact = truthy(14);
+                ClientPacket::Input {
+                    resync: false,
+                    seq,
+                    delta_ms,
+                    x_dire,
+                    y_dire,
+                    move_dir,
+                    shoot,
+                    scope,
+                    jump,
+                    reload,
+                    crouch,
+                    scroll,
+                    weapon_swap,
+                    slowdown,
+                    reset,
+                    interact,
+                }
             }
         }
         "v" => {
@@ -466,9 +741,12 @@ pub fn parse_client_packet(
         }
         "po" => ClientPacket::SocketPong,
         "ct" => {
+            // Shipped client (`krunker_link.c:3638, 3648`) sends ["ct", channel_int, text_str];
+            // also accept legacy 1-arg ["ct", text_str] from kr-live.
             let message = args
-                .first()
+                .get(1)
                 .and_then(|v| v.as_str())
+                .or_else(|| args.first().and_then(|v| v.as_str()))
                 .unwrap_or("")
                 .to_string();
             ClientPacket::Chat { message }
@@ -487,22 +765,292 @@ pub fn parse_client_packet(
             hash: args.get(2).and_then(|v| v.as_str()).unwrap_or("").to_string(),
         },
         "load" => ClientPacket::Load,
+        "sb" => {
+            let kind = args
+                .first()
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
+            let arg = args.get(1).and_then(|v| v.as_str()).map(|s| s.to_string());
+            ClientPacket::SpeechBubble { kind, arg }
+        }
         _ => ClientPacket::Other { wire, args },
     };
     Ok(pkt)
 }
 
-/// Convert Krunker 8-way `moveDir` (`0..=7`, `-1` = idle) to `(forward, right)`.
+/// Unpack a real delta-compressed multi-frame `"q"` window using per-client [`ClientInputDeltaState`]
+/// (`krunker_link.c:3484-3596`: splits `dts` by `dtLen` or array, applies per-frame angle deltas and
+/// `"<frame>-<field>"` changes onto `state` so held keys persist across windows).
+pub fn unpack_q_window_stateful(
+    args: &[MpValue],
+    state: &mut ClientInputDeltaState,
+) -> Vec<UnpackedInputFrame> {
+    let val_truthy = |v: &MpValue| -> bool {
+        match v {
+            MpValue::Bool(b) => *b,
+            MpValue::Int(n) => *n != 0,
+            MpValue::Uint(n) => *n != 0,
+            MpValue::F64(f) => *f != 0.0,
+            _ => false,
+        }
+    };
+
+    // Format A: ["q", resync(0), firstIsn(1), dts_str_or_num_or_arr(2), dtLen(3), angles?(4), changes?(5), syncTimes?(6)]
+    if args.len() >= 4
+        && matches!(
+            args.get(2),
+            Some(
+                MpValue::Str(_)
+                    | MpValue::Array(_)
+                    | MpValue::Int(_)
+                    | MpValue::Uint(_)
+                    | MpValue::F64(_)
+            )
+        )
+    {
+        let resync = args.first().map(&val_truthy).unwrap_or(false);
+        // Bug 5 fix: reset delta_state on accepted resync=1 (shipped client re-emits all 11 fields)
+        if resync {
+            *state = ClientInputDeltaState::default();
+        }
+        let first_isn = args.get(1).and_then(|v| v.as_i64()).unwrap_or(0) as u32;
+        let dt_len = args.get(3).and_then(|v| v.as_i64()).unwrap_or(2).max(0) as usize;
+        let mut dts: Vec<f64> = Vec::new();
+        match args.get(2) {
+            Some(MpValue::Str(s)) if dt_len > 0 && !s.is_empty() => {
+                let mut pos = 0;
+                while pos + dt_len <= s.len() {
+                    if let Ok(v) = s[pos..pos + dt_len].parse::<f64>() {
+                        dts.push(v);
+                    }
+                    pos += dt_len;
+                }
+            }
+            Some(MpValue::Array(arr)) => {
+                for v in arr {
+                    if let Some(f) = v.as_f64() {
+                        dts.push(f);
+                    }
+                }
+            }
+            Some(v @ (MpValue::Int(_) | MpValue::Uint(_) | MpValue::F64(_))) => {
+                if let Some(f) = v.as_f64() {
+                    dts.push(f);
+                }
+            }
+            _ => {}
+        }
+        if dts.is_empty() {
+            dts.push(50.0);
+        }
+        let angles = args.get(4).and_then(|v| v.as_array());
+        let changes_entries = match args.get(5) {
+            Some(MpValue::Map(entries)) => Some(entries.as_slice()),
+            _ => None,
+        };
+        let sync_times_entries = match args.get(6) {
+            Some(MpValue::Map(entries)) => Some(entries.as_slice()),
+            _ => None,
+        };
+
+        let mut frames = Vec::with_capacity(dts.len());
+        for (idx, &dt_ms) in dts.iter().enumerate() {
+            // Format A angles (`krunker_link.c:3447`) are ALWAYS milliradians (pitch*1000, yaw*1000)
+            if let Some(ang) = angles {
+                if idx == 0 {
+                    if let Some(p0) = ang.first().and_then(|v| v.as_f64()) {
+                        state.pitch = p0 / 1000.0;
+                    }
+                    if let Some(y0) = ang.get(1).and_then(|v| v.as_f64()) {
+                        state.yaw = y0 / 1000.0;
+                    }
+                } else {
+                    if let Some(dp) = ang.get(idx * 2).and_then(|v| v.as_f64()) {
+                        state.pitch += dp / 1000.0;
+                    }
+                    if let Some(dy) = ang.get(idx * 2 + 1).and_then(|v| v.as_f64()) {
+                        state.yaw += dy / 1000.0;
+                    }
+                }
+            }
+            if let Some(entries) = changes_entries {
+                for (k, v) in entries {
+                    let Some(ks) = k.as_str() else { continue };
+                    let Some((f_str, field_str)) = ks.split_once('-') else { continue };
+                    if f_str.parse::<usize>().ok() != Some(idx) {
+                        continue;
+                    }
+                    match field_str.parse::<usize>().ok() {
+                        Some(4) => state.move_dir = v.as_i64().unwrap_or(-1),
+                        Some(5) => state.shoot = val_truthy(v),
+                        Some(6) => state.scope = val_truthy(v),
+                        Some(7) => state.jump = val_truthy(v),
+                        Some(8) => state.reload = val_truthy(v),
+                        Some(9) => state.crouch = val_truthy(v),
+                        Some(10) => state.scroll = v.as_i64().unwrap_or(0),
+                        Some(11) => state.weapon_swap = v.as_i64().unwrap_or(0),
+                        Some(12) => state.slowdown = v.as_f64().unwrap_or(0.0),
+                        Some(13) => state.reset = v.as_i64().unwrap_or(0),
+                        Some(14) => state.interact = val_truthy(v),
+                        _ => {}
+                    }
+                }
+            }
+            let mut sync_tim_ms = None;
+            let mut sync_prg = None;
+            if let Some(st) = sync_times_entries {
+                let k_tim = format!("{idx}");
+                let k_prg = format!("{idx}p");
+                for (k, v) in st {
+                    if let Some(ks) = k.as_str() {
+                        if ks == k_tim {
+                            sync_tim_ms = v.as_u64();
+                        } else if ks == k_prg {
+                            sync_prg = v.as_f64();
+                        }
+                    }
+                }
+            }
+            // Per krunker_link.c:3578: "<j>p" is omitted when progress == 0.0
+            if sync_tim_ms.is_some() && sync_prg.is_none() {
+                sync_prg = Some(0.0);
+            }
+            frames.push(UnpackedInputFrame {
+                resync: resync && idx == 0,
+                seq: first_isn.wrapping_add(idx as u32),
+                delta_ms: dt_ms,
+                x_dire: state.pitch,
+                y_dire: state.yaw,
+                move_dir: state.move_dir,
+                shoot: state.shoot,
+                scope: state.scope,
+                jump: state.jump,
+                reload: state.reload,
+                crouch: state.crouch,
+                scroll: state.scroll,
+                weapon_swap: state.weapon_swap,
+                slowdown: state.slowdown,
+                reset: state.reset,
+                interact: state.interact,
+                sync_tim_ms,
+                sync_prg,
+            });
+        }
+        frames
+    } else {
+        // NON-SHIPPED COMPATIBILITY FALLBACK (Format B: flat 15-field single frame).
+        // The shipped v10 client ALWAYS sends Format A (delta-compressed, `krunker_link.c:3484-3596`)
+        // and NEVER sends Format B. The fractional-F64 `abs() > 10.0` pass-through is our own
+        // heuristic (the only remaining magnitude heuristic in the workspace, confined solely to
+        // this non-shipped Format B compatibility path).
+        let parse_flat_angle = |v: Option<&MpValue>| -> f64 {
+            match v {
+                Some(MpValue::Int(n)) => (*n as f64) / 1000.0,
+                Some(MpValue::Uint(n)) => (*n as f64) / 1000.0,
+                Some(MpValue::F64(f)) => {
+                    if f.fract() == 0.0 || f.abs() > 10.0 {
+                        *f / 1000.0
+                    } else {
+                        *f
+                    }
+                }
+                _ => 0.0,
+            }
+        };
+        let inner = args
+            .first()
+            .and_then(|v| v.as_array())
+            .unwrap_or(args);
+        let truthy = |idx: usize| -> bool { inner.get(idx).map(&val_truthy).unwrap_or(false) };
+        let seq = inner.first().and_then(|v| v.as_i64()).unwrap_or(0) as u32;
+        let delta_ms = inner.get(1).and_then(|v| v.as_f64()).unwrap_or(50.0);
+        state.pitch = parse_flat_angle(inner.get(2));
+        state.yaw = parse_flat_angle(inner.get(3));
+        state.move_dir = inner.get(4).and_then(|v| v.as_i64()).unwrap_or(-1);
+        state.shoot = truthy(5);
+        state.scope = truthy(6);
+        state.jump = truthy(7);
+        state.reload = truthy(8);
+        state.crouch = truthy(9);
+        state.scroll = inner.get(10).and_then(|v| v.as_i64()).unwrap_or(0);
+        state.weapon_swap = inner.get(11).and_then(|v| v.as_i64()).unwrap_or(0);
+        state.slowdown = inner.get(12).and_then(|v| v.as_f64()).unwrap_or(0.0);
+        state.reset = inner.get(13).and_then(|v| v.as_i64()).unwrap_or(0);
+        state.interact = truthy(14);
+        vec![UnpackedInputFrame {
+            resync: false,
+            seq,
+            delta_ms,
+            x_dire: state.pitch,
+            y_dire: state.yaw,
+            move_dir: state.move_dir,
+            shoot: state.shoot,
+            scope: state.scope,
+            jump: state.jump,
+            reload: state.reload,
+            crouch: state.crouch,
+            scroll: state.scroll,
+            weapon_swap: state.weapon_swap,
+            slowdown: state.slowdown,
+            reset: state.reset,
+            interact: state.interact,
+            sync_tim_ms: None,
+            sync_prg: None,
+        }]
+    }
+}
+
+/// Decode a C2S frame with adaptive per-connection `ahNum` learning & validation + stateful `"q"` unpacking.
+pub fn parse_client_packet_adaptive(
+    payload: &[u8],
+    verifier: &mut AdaptiveAhNumVerifier,
+    delta_state: &mut ClientInputDeltaState,
+) -> Result<(ClientPacket, AhCheckOutcome), ProtocolError> {
+    let (wire, args, trailer) = decode_c2s_frame(payload)?;
+    let outcome = verifier.check_and_step(&wire, &trailer);
+    // NEVER mutate per-client delta_state on a mismatched ahNum trailer!
+    if matches!(outcome, AhCheckOutcome::Mismatch { .. }) {
+        return Ok((ClientPacket::Other { wire, args }, outcome));
+    }
+    if wire == "q" {
+        let is_format_a = args.len() >= 4
+            && matches!(
+                args.get(2),
+                Some(
+                    MpValue::Str(_)
+                        | MpValue::Array(_)
+                        | MpValue::Int(_)
+                        | MpValue::Uint(_)
+                        | MpValue::F64(_)
+                )
+            );
+        if !is_format_a && args.len() > 1 && matches!(args.first(), Some(MpValue::Array(_))) {
+            return Err(ProtocolError::InvalidPacket(
+                "format B q frame accepts exactly 1 array arg (trailing syncTimes requires shipped Format A)"
+                    .to_string(),
+            ));
+        }
+        let frames = unpack_q_window_stateful(&args, delta_state);
+        return Ok((ClientPacket::InputBatch(frames), outcome));
+    }
+    let mut dummy_ah = AhNumState::new();
+    let pkt = parse_client_packet(payload, &mut dummy_ah, false)?;
+    Ok((pkt, outcome))
+}
+
+/// Convert Krunker 8-way `moveDir` (`krunker_link.c:13`: `1` = forward, `3` = right, `5` = back,
+/// `7` = left, `-1` = idle) to `(forward, right)`.
 pub fn axes_from_move_dir(move_dir: i64) -> (f32, f32) {
     match move_dir {
-        0 => (1.0, 0.0),
-        1 => (0.7071, 0.7071),
-        2 => (0.0, 1.0),
-        3 => (-0.7071, 0.7071),
-        4 => (-1.0, 0.0),
-        5 => (-0.7071, -0.7071),
-        6 => (0.0, -1.0),
-        7 => (0.7071, -0.7071),
+        1 => (1.0, 0.0),
+        2 => (0.7071, 0.7071),
+        3 => (0.0, 1.0),
+        4 => (-0.7071, 0.7071),
+        5 => (-1.0, 0.0),
+        6 => (-0.7071, -0.7071),
+        7 => (0.0, -1.0),
+        0 => (0.7071, -0.7071),
         _ => (0.0, 0.0),
     }
 }

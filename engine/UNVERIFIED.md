@@ -6,7 +6,7 @@ Every crate listed below still has functions that are not `PORTED_1TO1`.
 | Crate | Total | PORTED_1TO1 | Unverified | Untracked_sub | PORTED_PARTIAL | STUBBED | MISSING | STUB_TODO | THUNK | UNMAPPED |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | `kr-airig` | 14 | 0 | 14 | 0 | 0 | 14 | 0 | 0 | 0 | 0 |
-| `kr-app` | 301 | 0 | 301 | 3 | 2 | 297 | 0 | 0 | 0 | 2 |
+| `kr-app` | 301 | 0 | 301 | 5 | 2 | 297 | 0 | 0 | 0 | 2 |
 | `kr-assets` | 59 | 0 | 59 | 0 | 1 | 58 | 0 | 0 | 0 | 0 |
 | `kr-audio` | 13 | 0 | 13 | 0 | 0 | 13 | 0 | 0 | 0 | 0 |
 | `kr-clipboard` | 3 | 0 | 3 | 0 | 0 | 3 | 0 | 0 | 0 | 0 |
@@ -22,5 +22,5 @@ Every crate listed below still has functions that are not `PORTED_1TO1`.
 | `kr-script` | 62 | 0 | 62 | 0 | 0 | 62 | 0 | 0 | 0 | 0 |
 | `kr-services` | 399 | 1 | 398 | 0 | 1 | 397 | 0 | 0 | 0 | 0 |
 | `kr-sim` | 95 | 0 | 95 | 0 | 3 | 91 | 0 | 0 | 0 | 1 |
-| `kr-ui` | 940 | 1 | 939 | 0 | 71 | 674 | 0 | 186 | 6 | 2 |
+| `kr-ui` | 940 | 1 | 939 | 0 | 58 | 688 | 0 | 185 | 6 | 2 |
 | `kr-uijs` | 111 | 0 | 111 | 0 | 0 | 102 | 0 | 0 | 7 | 2 |

@@ -3,6 +3,10 @@
 use crate::{elf, macho, pe};
 use std::fmt;
 
+/// Canonical rehosted frontend URL (`https://beta.krunk.io/`, 22 bytes - fits in-place
+/// inside `https://beta.krunker.io/` (24 bytes at ELF `0x24bc6e3`)).
+pub const DEFAULT_REHOST_FRONTEND_URL: &str = "https://beta.krunk.io/";
+
 /// Known shipped frontend base URLs in `krunker-linux` (`IDA 0x7b0a90` + `.rodata`).
 pub const KNOWN_FRONTEND_URLS: &[(&str, &str)] = &[
     ("https://beta.krunker.io/", "0x24bc6e3"),

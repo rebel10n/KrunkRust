@@ -8,7 +8,7 @@
 #[allow(dead_code)]
 struct Locals1038F10 {
     _qword_: i64,
-    _qword__2: i64,
+    _qword_2: i64,
     a1: i64,
     a2: i64,
     a3: i64,
@@ -676,10 +676,10 @@ fn sub_1038f10_part3(l: &mut Locals1038F10, pc: usize) -> Option<usize> {
 
 // evidence=ida-playable | addr=0x1038f10 | size=1423B | source=crates/kr-sim/src/game/objectives.rs:393
 #[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
-pub fn sub_1038f10(mut a1: i64, mut a2: i64, mut a3: i64, mut _qword_: i64, mut _qword__2: i64, mut a6: i64, mut a7: i64, mut a8: u8, mut a9: i64) {
+pub fn sub_1038f10(mut a1: i64, mut a2: i64, mut a3: i64, mut _qword_: i64, mut _qword_2: i64, mut a6: i64, mut a7: i64, mut a8: u8, mut a9: i64) {
     let mut l = Locals1038F10 {
         _qword_,
-        _qword__2,
+        _qword_2,
         a1,
         a2,
         a3,

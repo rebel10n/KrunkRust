@@ -18,7 +18,9 @@
 //! loopback or reverse-proxy behind holyWisp edge TLS).
 
 use crate::protocol::{
-    parse_client_packet, percent_decode, AhNumState, WsHandshakeParams, DEFAULT_TICK_RATE_HZ,
+    parse_client_packet, parse_client_packet_adaptive, percent_decode, AdaptiveAhNumVerifier,
+    AhCheckOutcome, AhNumState, ClientInputDeltaState, ClientPacket, WsHandshakeParams,
+    DEFAULT_TICK_RATE_HZ,
 };
 use crate::room::{now_ms, RoomManager};
 use std::io::{self, Read, Write};
@@ -68,6 +70,7 @@ pub struct ServerConfig {
     pub tick_rate: u32,
     pub data_query_v: String,
     pub strict_ah_num: bool,
+    pub state_file: Option<String>,
 }
 
 impl Default for ServerConfig {
@@ -80,8 +83,77 @@ impl Default for ServerConfig {
             tick_rate: DEFAULT_TICK_RATE_HZ,
             data_query_v: DEFAULT_DATA_QUERY_VERSION.to_string(),
             strict_ah_num: false,
+            state_file: None,
         }
     }
+}
+
+static GLOBAL_SIGNAL_SHUTDOWN: AtomicBool = AtomicBool::new(false);
+
+extern "C" fn handle_posix_signal(_sig: i32) {
+    GLOBAL_SIGNAL_SHUTDOWN.store(true, Ordering::SeqCst);
+}
+
+#[cfg(unix)]
+extern "C" {
+    fn signal(sig: i32, handler: extern "C" fn(i32)) -> usize;
+}
+
+/// Install `SIGTERM`/`SIGINT` handlers and a process-wide panic hook that logs a full backtrace,
+/// broadcasts `["error", "Server Restarting", "000001"]` to connected clients, and persists room state.
+pub fn install_crash_and_signal_handlers(
+    rooms: Arc<Mutex<RoomManager>>,
+    shutdown: Arc<AtomicBool>,
+    state_file: Option<String>,
+) {
+    #[cfg(unix)]
+    unsafe {
+        const SIGINT: i32 = 2;
+        const SIGTERM: i32 = 15;
+        signal(SIGINT, handle_posix_signal);
+        signal(SIGTERM, handle_posix_signal);
+    }
+
+    let panic_rooms = Arc::clone(&rooms);
+    let panic_shutdown = Arc::clone(&shutdown);
+    let panic_state = state_file.clone();
+    std::panic::set_hook(Box::new(move |info| {
+        let bt = std::backtrace::Backtrace::force_capture();
+        eprintln!("kr-server PANIC: {info}\nBacktrace:\n{bt}");
+        // NEVER use blocking `.lock()` inside panic hook: if the panicking thread already holds
+        // `rooms`, `.lock()` would permanently deadlock before unwinding.
+        if let Ok(mut mgr) = panic_rooms.try_lock() {
+            mgr.broadcast_shutdown_notice("Server Restarting", "000001");
+            if let Some(ref path) = panic_state {
+                mgr.save_state_file(path);
+            }
+            drop(mgr);
+            // Sleep BEFORE setting shutdown=true so WS threads flush error+dc frames first.
+            thread::sleep(Duration::from_millis(120));
+        } else {
+            eprintln!("kr-server PANIC: rooms lock held by panicking thread, skipping broadcast");
+        }
+        panic_shutdown.store(true, Ordering::SeqCst);
+    }));
+
+    // Watcher thread that converts SIGTERM/SIGINT into graceful shutdown + client error notice
+    thread::spawn(move || {
+        while !shutdown.load(Ordering::Relaxed) {
+            if GLOBAL_SIGNAL_SHUTDOWN.load(Ordering::SeqCst) {
+                eprintln!("kr-server received SIGTERM/SIGINT: notifying clients and saving state");
+                if let Ok(mut mgr) = rooms.lock() {
+                    mgr.broadcast_shutdown_notice("Server Restarting", "000002");
+                    if let Some(ref path) = state_file {
+                        mgr.save_state_file(path);
+                    }
+                }
+                thread::sleep(Duration::from_millis(120));
+                shutdown.store(true, Ordering::SeqCst);
+                break;
+            }
+            thread::sleep(Duration::from_millis(25));
+        }
+    });
 }
 
 /// Running game + matchmaker server handle.
@@ -105,25 +177,35 @@ impl KrServer {
         }
         listener.set_nonblocking(true)?;
 
-        let rooms = Arc::new(Mutex::new(RoomManager::new(
-            config.region.clone(),
-            config.tick_rate,
-        )));
+        let mut mgr = RoomManager::new(config.region.clone(), config.tick_rate);
+        if let Some(ref path) = config.state_file {
+            mgr.load_state_file(path);
+        }
+        let rooms = Arc::new(Mutex::new(mgr));
         let shutdown = Arc::new(AtomicBool::new(false));
         let cfg = Arc::new(config);
         let acceptor: Arc<dyn TlsAcceptor> = Arc::new(NoTlsAcceptor);
 
-        // Background simulation tick thread
+        // Background simulation tick thread (also checkpoints state every 5 s)
         let tick_rooms = Arc::clone(&rooms);
         let tick_shutdown = Arc::clone(&shutdown);
+        let tick_state_file = cfg.state_file.clone();
         let tick_rate = cfg.tick_rate.max(1);
         let tick_thread = thread::spawn(move || {
             let dt = 1.0 / f64::from(tick_rate);
             let sleep_dur = Duration::from_secs_f64(dt);
+            let mut ticks_since_save = 0u32;
             while !tick_shutdown.load(Ordering::Relaxed) {
                 thread::sleep(sleep_dur);
                 if let Ok(mut mgr) = tick_rooms.lock() {
                     mgr.tick_all(dt);
+                    ticks_since_save += 1;
+                    if ticks_since_save >= tick_rate * 5 {
+                        ticks_since_save = 0;
+                        if let Some(ref path) = tick_state_file {
+                            mgr.save_state_file(path);
+                        }
+                    }
                 }
             }
         });
@@ -164,6 +246,11 @@ impl KrServer {
             accept_thread: Some(accept_thread),
             tick_thread: Some(tick_thread),
         })
+    }
+
+    /// Clone the shared shutdown flag (for signal/panic handlers).
+    pub fn shutdown_flag(&self) -> Arc<AtomicBool> {
+        Arc::clone(&self.shutdown)
     }
 
     /// Block until shutdown (used by `main.rs`).
@@ -418,9 +505,11 @@ fn handle_connection(
                 &body,
             )?;
         }
-        ("POST", "/v1/auth") | ("POST", "/v1/auth/login") => {
+        ("POST", "/v1/auth")
+        | ("POST", "/v1/auth/login")
+        | ("POST", "/v1/auth/register") => {
             let frvr_id = next_uuid_v4();
-            let token = format!("eyJhbGciOiJSUzI1NiJ9.{}.sig", base64_encode(frvr_id.as_bytes()));
+            let token = make_frvr_jwt(&frvr_id);
             let body = format!(
                 r#"{{"accessToken":"{token}","refreshToken":"{token}","frvrId":"{frvr_id}"}}"#
             );
@@ -431,6 +520,29 @@ fn handle_connection(
                 "application/json",
                 "*",
                 &body,
+            )?;
+        }
+        ("POST", "/v1/auth/refresh") => {
+            let frvr_id = next_uuid_v4();
+            let token = make_frvr_jwt(&frvr_id);
+            let body = format!(r#"{{"accessToken":"{token}","refreshToken":"{token}"}}"#);
+            write_http_response(
+                stream.as_mut(),
+                200,
+                "OK",
+                "application/json; charset=utf-8",
+                "*",
+                &body,
+            )?;
+        }
+        ("POST", "/v1/auth/logout") => {
+            write_http_response(
+                stream.as_mut(),
+                200,
+                "OK",
+                "application/json; charset=utf-8",
+                "*",
+                r#"{"ok":true}"#,
             )?;
         }
         ("GET", "/v1/auth") | ("GET", "/v1/auth/me") => {
@@ -445,6 +557,66 @@ fn handle_connection(
                 "application/json; charset=utf-8",
                 "*",
                 &body,
+            )?;
+        }
+        ("GET", p) if p.starts_with("/v1/leaderboards") => {
+            write_http_response(
+                stream.as_mut(),
+                200,
+                "OK",
+                "application/json; charset=utf-8",
+                "*",
+                r#"{"entries":[]}"#,
+            )?;
+        }
+        ("GET", p) if p.starts_with("/v1/players/") => {
+            write_http_response(
+                stream.as_mut(),
+                200,
+                "OK",
+                "application/json; charset=utf-8",
+                "*",
+                r#"{"id":"guest","username":"Guest"}"#,
+            )?;
+        }
+        ("GET", p) if p.starts_with("/v1/shop/products") => {
+            write_http_response(
+                stream.as_mut(),
+                200,
+                "OK",
+                "application/json; charset=utf-8",
+                "*",
+                "[]",
+            )?;
+        }
+        ("GET", p) if p.starts_with("/v1/social") => {
+            write_http_response(
+                stream.as_mut(),
+                200,
+                "OK",
+                "application/json; charset=utf-8",
+                "*",
+                r#"{"ok":true,"friends":[],"data":[]}"#,
+            )?;
+        }
+        ("GET", p) if p.starts_with("/v1/tailor") => {
+            write_http_response(
+                stream.as_mut(),
+                200,
+                "OK",
+                "application/json; charset=utf-8",
+                "*",
+                r#"{"config":{}}"#,
+            )?;
+        }
+        ("POST", "/v1/tm5") => {
+            write_http_response(
+                stream.as_mut(),
+                204,
+                "No Content",
+                "text/plain",
+                "*",
+                "",
             )?;
         }
         ("GET", p) if p.starts_with("/v1/iap/providers") => {
@@ -581,14 +753,13 @@ fn run_ws_session(
 
     stream.set_read_timeout_opt(Some(Duration::from_millis(15)))?;
     let mut ah = AhNumState::new();
+    let mut adaptive_ah = AdaptiveAhNumVerifier::default();
+    let mut input_delta_state = ClientInputDeltaState::default();
+    let mut last_f_sent_ms: u64 = 0;
+    let mut seen_ignored_c2s: std::collections::HashSet<String> = std::collections::HashSet::new();
 
     loop {
-        if shutdown.load(Ordering::Relaxed) {
-            let _ = write_ws_frame(stream.as_mut(), 0x08, &1001u16.to_be_bytes());
-            break;
-        }
-
-        // Flush all queued outbound S2C frames for this client
+        // Flush all queued outbound S2C frames for this client (including shutdown error/dc notices)
         let pending = {
             if let Ok(mut mgr) = rooms.lock() {
                 mgr.rooms
@@ -606,14 +777,103 @@ fn run_ws_session(
             }
         }
 
+        if shutdown.load(Ordering::Relaxed) {
+            let _ = write_ws_frame(stream.as_mut(), 0x08, &1001u16.to_be_bytes());
+            break;
+        }
+
         // Poll incoming RFC 6455 frame
         match read_ws_frame(stream.as_mut()) {
             Ok(Some((opcode, payload))) => match opcode {
                 0x02 | 0x01 => {
-                    if let Ok(pkt) = parse_client_packet(&payload, &mut ah, cfg.strict_ah_num) {
-                        if let Ok(mut mgr) = rooms.lock() {
-                            if let Some(room) = mgr.rooms.get_mut(&game_id) {
-                                room.handle_packet(sid, pkt);
+                    let parsed = if cfg.strict_ah_num {
+                        parse_client_packet(&payload, &mut ah, true)
+                            .map(|p| (p, AhCheckOutcome::Exempt))
+                    } else {
+                        parse_client_packet_adaptive(
+                            &payload,
+                            &mut adaptive_ah,
+                            &mut input_delta_state,
+                        )
+                    };
+                    match parsed {
+                        Ok((pkt, outcome)) => {
+                            match outcome {
+                                AhCheckOutcome::Learned(step) => {
+                                    eprintln!(
+                                        "kr-server ahNum learned sid={sid} step=0x{step:02x}"
+                                    );
+                                }
+                                AhCheckOutcome::Mismatch { expected, got } => {
+                                    // H4: NEVER execute mismatched frames! Drop + rate-limit "f" (H5) + disconnect after 3
+                                    eprintln!(
+                                        "kr-server ahNum MISMATCH DROP sid={sid} expected=0x{expected:02x} got=0x{got:02x} consecutive={}",
+                                        adaptive_ah.consecutive_mismatches
+                                    );
+                                    let now = now_ms();
+                                    if now.saturating_sub(last_f_sent_ms) >= 5_000 {
+                                        last_f_sent_ms = now;
+                                        let f_frame = crate::replication::encode_sync_failed(2);
+                                        let _ = write_ws_frame(stream.as_mut(), 0x02, &f_frame);
+                                    }
+                                    if adaptive_ah.consecutive_mismatches >= 3 {
+                                        let err = crate::replication::encode_error(
+                                            "Invalid Protocol",
+                                            "000003",
+                                        );
+                                        let _ = write_ws_frame(stream.as_mut(), 0x02, &err);
+                                        let _ = write_ws_frame(
+                                            stream.as_mut(),
+                                            0x08,
+                                            &1008u16.to_be_bytes(),
+                                        );
+                                        break;
+                                    }
+                                    continue;
+                                }
+                                AhCheckOutcome::Valid(_) | AhCheckOutcome::Exempt => {}
+                            }
+                            // Bug 5 fix: reset per-connection input delta state on EnterGame ("en") / respawn
+                            if matches!(pkt, ClientPacket::EnterGame { .. }) {
+                                input_delta_state = ClientInputDeltaState::default();
+                            }
+                            if let ClientPacket::Other { ref wire, ref args } = pkt {
+                                if seen_ignored_c2s.insert(wire.clone()) {
+                                    eprintln!(
+                                        "kr-server ignored C2S sid={sid} wire={wire} argc={}",
+                                        args.len()
+                                    );
+                                }
+                            }
+                            if let Ok(mut mgr) = rooms.lock() {
+                                if let Some(room) = mgr.rooms.get_mut(&game_id) {
+                                    room.handle_packet(sid, pkt);
+                                }
+                            }
+                        }
+                        Err(e) => {
+                            eprintln!(
+                                "kr-server malformed C2S frame sid={sid} len={}: {e}",
+                                payload.len()
+                            );
+                            if matches!(e, crate::protocol::ProtocolError::InvalidPacket(_)) {
+                                let err = crate::replication::encode_error(
+                                    "Invalid Protocol",
+                                    "000003",
+                                );
+                                let _ = write_ws_frame(stream.as_mut(), 0x02, &err);
+                                let _ = write_ws_frame(
+                                    stream.as_mut(),
+                                    0x08,
+                                    &1008u16.to_be_bytes(),
+                                );
+                                break;
+                            }
+                            let now = now_ms();
+                            if now.saturating_sub(last_f_sent_ms) >= 5_000 {
+                                last_f_sent_ms = now;
+                                let f_frame = crate::replication::encode_sync_failed(1);
+                                let _ = write_ws_frame(stream.as_mut(), 0x02, &f_frame);
                             }
                         }
                     }
@@ -742,6 +1002,20 @@ pub fn generate_validation_token() -> String {
     let digest = sha256(msg.as_bytes());
     let sig_b64 = base64_encode(&digest); // 32 bytes -> exact 44 base64 chars
     format!("{ts}:{nonce}:{sig_b64}")
+}
+
+fn make_frvr_jwt(frvr_id: &str) -> String {
+    let now = now_ms() / 1000;
+    let exp = now + 86_400;
+    let payload = format!(
+        r#"{{"sub":"{frvr_id}","iss":"FRVR","platform":"anonymous","verified":true,"iat":{now},"exp":{exp}}}"#
+    );
+    let b64url = base64_encode(payload.as_bytes())
+        .replace('+', "-")
+        .replace('/', "_")
+        .trim_end_matches('=')
+        .to_string();
+    format!("eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.{b64url}.sig")
 }
 
 fn next_uuid_v4() -> String {

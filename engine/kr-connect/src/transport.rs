@@ -131,6 +131,8 @@ pub enum TransportError {
     Protocol(String),
     TlsUnsupported(String),
     Closed(WsCloseCode, String),
+    /// Server-side IP reputation / anti-VPN disconnect (`Connection Banned 0x3`, `code 000009`).
+    BannedDatacenterEgress { reason: String, code: String },
 }
 
 impl fmt::Display for TransportError {
@@ -142,6 +144,9 @@ impl fmt::Display for TransportError {
             Self::Protocol(s) => write!(f, "websocket protocol error: {s}"),
             Self::TlsUnsupported(s) => write!(f, "tls backend not configured: {s}"),
             Self::Closed(code, reason) => write!(f, "websocket closed ({}): {reason}", code.0),
+            Self::BannedDatacenterEgress { reason, code } => {
+                write!(f, "banned datacenter egress ({code}): {reason}")
+            }
         }
     }
 }
@@ -267,8 +272,22 @@ impl WsStream {
         tls: &dyn TlsConnector,
         timeout: Option<Duration>,
     ) -> Result<Self, TransportError> {
+        Self::connect_via_egress(url, None, user_agent, tls, timeout)
+    }
+
+    /// Connect to a `ws://` or `wss://` URL, optionally dialing an explicit clean-egress
+    /// or in-house server `(host, port)` while preserving the URL's `Host` header and path.
+    // IDA 0xb228e0
+    pub fn connect_via_egress(
+        url: &str,
+        egress_override: Option<(&str, u16)>,
+        user_agent: &str,
+        tls: &dyn TlsConnector,
+        timeout: Option<Duration>,
+    ) -> Result<Self, TransportError> {
         let parsed = ParsedWsUrl::parse(url)?;
-        let tcp = TcpStream::connect((parsed.host.as_str(), parsed.port))?;
+        let (dial_host, dial_port) = egress_override.unwrap_or((parsed.host.as_str(), parsed.port));
+        let tcp = TcpStream::connect((dial_host, dial_port))?;
         let _ = tcp.set_nodelay(true);
         if let Some(t) = timeout {
             let _ = tcp.set_read_timeout(Some(t));

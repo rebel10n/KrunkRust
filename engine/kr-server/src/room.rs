@@ -5,16 +5,17 @@ use crate::protocol::{
     axes_from_move_dir, ClientPacket, DEFAULT_TICK_RATE_HZ, HEARTBEAT_INTERVAL_MS,
 };
 use crate::replication::{
-    encode_add_players, encode_change_health, encode_chat, encode_do_damage, encode_end_game,
+    encode_add_players, encode_change_health, encode_chat, encode_do_damage,
     encode_enter_ack, encode_get_kill, encode_get_score, encode_init_load, encode_init_load_signal,
     encode_io_init, encode_kill_player, encode_ready, encode_remove_player, encode_socket_ping,
-    encode_start_game, encode_sync_player, encode_update_players, encode_update_timer,
-    ReplicationTracker,
+    encode_speech_bubble, encode_start_game, encode_sync_failed, encode_sync_player_v27,
+    encode_update_players, encode_update_timer, ReplicationTracker,
 };
 use crate::scoring::{MatchPhase, ScoringState, HEADSHOT_BONUS, KILL_SCORE};
 use crate::sim::{
-    default_weapon_table, proc_inputs_step, resolve_hitscan, set_player_loadout, tick_objectives,
-    weapon_fire_direction, PlayerInputStep, PlayerSim, SpatialWorld, WeaponDef,
+    default_weapon_table, proc_inputs_step, resolve_hitscan_at, set_player_loadout,
+    tick_objectives, weapon_fire_direction, PlayerInputStep, PlayerSim, SpatialWorld, WeaponDef,
+    STATE_HISTORY_WINDOW_MS,
 };
 use std::collections::{HashMap, VecDeque};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -49,6 +50,10 @@ pub struct Room {
     pub clients: HashMap<u32, ClientSlot>,
     next_sid: u32,
     last_timer_sec: i64,
+    /// Two most recent `"k"` (`UPDATE_PLAYERS`) emission timestamps (`prev_k_ms` = `last_sync`,
+    /// `last_k_ms` = `new_sync`) for computing the real `span = new_sync - last_sync` (`krunker_link.c:3473`).
+    prev_k_ms: Option<u64>,
+    last_k_ms: Option<u64>,
 }
 
 impl Room {
@@ -67,6 +72,8 @@ impl Room {
             clients: HashMap::new(),
             next_sid: 1,
             last_timer_sec: -1,
+            prev_k_ms: None,
+            last_k_ms: None,
         }
     }
 
@@ -187,6 +194,7 @@ impl Room {
                     &[Some(primary_wid)],
                 );
                 player.class_index = class_index;
+                player.record_state(now_ms());
 
                 // Replace if already present, else insert
                 if let Some(existing) = self.players.iter_mut().find(|p| p.id == sid) {
@@ -211,10 +219,87 @@ impl Room {
                 self.send_to(sid, encode_start_game(sec, false));
                 let add_frame = encode_add_players(&[(&sock, &player)]);
                 self.broadcast(add_frame);
-                self.send_to(sid, encode_sync_player(&player, 0));
+                self.send_to(sid, encode_sync_player_v27(&player, 0));
                 self.send_to(sid, encode_update_timer(sec, 0));
             }
+            ClientPacket::InputBatch(frames) => {
+                if frames.is_empty() {
+                    return;
+                }
+                // When client sends resync=1, it is already resyncing in reply to "f" — do NOT re-emit "f"!
+                let mut emit_sync_failed = false;
+                let mut shots: Vec<(i64, [f64; 3], [f64; 3], Option<u64>, Option<f64>)> = Vec::new();
+                let mut synced_player: Option<PlayerSim> = None;
+
+                if let Some(p) = self.players.iter_mut().find(|p| p.id == sid) {
+                    // Bug 4 fix: reject replayed "q" windows whose seq <= last_input_seq (never double-execute or roll back)
+                    if !frames[0].resync
+                        && p.last_input_seq > 0
+                        && frames[0].seq <= p.last_input_seq
+                    {
+                        return;
+                    }
+                    // Expected firstIsn is last_input_seq + 1 unless client is explicitly resyncing (resync=1)
+                    if !frames[0].resync
+                        && p.last_input_seq > 0
+                        && frames[0].seq != p.last_input_seq.wrapping_add(1)
+                    {
+                        emit_sync_failed = true;
+                    }
+                    for f in &frames {
+                        let dt = (f.delta_ms / 1000.0).clamp(0.005, 0.1);
+                        let (forward, right) = axes_from_move_dir(f.move_dir);
+                        let weapon_slot = if f.weapon_swap > 0 {
+                            Some((f.weapon_swap - 1) as u8)
+                        } else {
+                            None
+                        };
+                        let step = PlayerInputStep {
+                            seq: f.seq,
+                            forward,
+                            right,
+                            yaw: f.y_dire as f32,
+                            pitch: f.x_dire as f32,
+                            scope: f.scope,
+                            jump: f.jump,
+                            crouch: f.crouch,
+                            reload: f.reload,
+                            scroll: f.scroll,
+                            weapon_slot,
+                            slowdown: f.slowdown,
+                            reset: f.reset,
+                            interact: f.interact,
+                        };
+                        proc_inputs_step(p, &step, &self.world, &self.weapon_table, dt);
+                        if f.shoot && p.alive && p.fire_cooldown <= 0.0 {
+                            let wid = p.active_weapon_id();
+                            let wdef = self
+                                .weapon_table
+                                .get(wid.max(0) as usize)
+                                .copied()
+                                .unwrap_or(self.weapon_table[1]);
+                            p.fire_cooldown = wdef.fire_cooldown_s;
+                            let origin = p.eye_pos();
+                            let dir = weapon_fire_direction(p.yaw, p.pitch);
+                            shots.push((wid, origin, dir, f.sync_tim_ms, f.sync_prg));
+                        }
+                    }
+                    synced_player = Some(p.clone());
+                }
+
+                for (wid, origin, dir, sync_tim_ms, sync_prg) in shots {
+                    self.resolve_shot(sid, wid, origin, dir, sync_tim_ms, sync_prg);
+                }
+                if let Some(p) = synced_player {
+                    let ping_ms = self.clients.get(&sid).map(|c| c.ping_ms).unwrap_or(0);
+                    if emit_sync_failed {
+                        self.send_to(sid, encode_sync_failed(6));
+                    }
+                    self.send_to(sid, encode_sync_player_v27(&p, ping_ms));
+                }
+            }
             ClientPacket::Input {
+                resync,
                 seq,
                 delta_ms,
                 x_dire,
@@ -225,8 +310,11 @@ impl Room {
                 jump,
                 reload,
                 crouch,
+                scroll,
                 weapon_swap,
-                ..
+                slowdown,
+                reset,
+                interact,
             } => {
                 let dt = (delta_ms / 1000.0).clamp(0.005, 0.1);
                 let (forward, right) = axes_from_move_dir(move_dir);
@@ -245,13 +333,21 @@ impl Room {
                     jump,
                     crouch,
                     reload,
+                    scroll,
                     weapon_slot,
+                    slowdown,
+                    reset,
+                    interact,
                 };
 
                 let mut shot_info: Option<(i64, [f64; 3], [f64; 3])> = None;
                 let mut synced_player: Option<PlayerSim> = None;
+                let mut needs_resync = resync;
 
                 if let Some(p) = self.players.iter_mut().find(|p| p.id == sid) {
+                    if p.last_input_seq > 0 && seq != p.last_input_seq.wrapping_add(1) {
+                        needs_resync = true;
+                    }
                     proc_inputs_step(p, &step, &self.world, &self.weapon_table, dt);
                     if shoot && p.alive && p.fire_cooldown <= 0.0 {
                         let wid = p.active_weapon_id();
@@ -269,12 +365,20 @@ impl Room {
                 }
 
                 if let Some((wid, origin, dir)) = shot_info {
-                    self.resolve_shot(sid, wid, origin, dir);
+                    self.resolve_shot(sid, wid, origin, dir, None, None);
                 }
 
                 if let Some(p) = synced_player {
                     let ping_ms = self.clients.get(&sid).map(|c| c.ping_ms).unwrap_or(0);
-                    self.send_to(sid, encode_sync_player(&p, ping_ms));
+                    if needs_resync {
+                        // Desync recovery (`krunker_link.c:3121-3144`): emit "f" SYNC_FAILED + "l" SYNC_PLAYER
+                        self.send_to(sid, encode_sync_failed(6));
+                        self.send_to(sid, encode_sync_player_v27(&p, ping_ms));
+                        let sec = self.scoring.time_left_s.ceil() as i64;
+                        self.send_to(sid, encode_update_timer(sec, 0));
+                    } else {
+                        self.send_to(sid, encode_sync_player_v27(&p, ping_ms));
+                    }
                 }
             }
             ClientPacket::SocketPong => {
@@ -347,22 +451,59 @@ impl Room {
                     self.send_to(sid, existing_frame);
                 }
             }
+            ClientPacket::SpeechBubble { kind, arg } => {
+                if kind == "welc" {
+                    let msg = match arg.as_deref().filter(|s| !s.is_empty()) {
+                        Some(name) => format!("Welcome back {name}"),
+                        None => "Welcome to Krunk".to_string(),
+                    };
+                    self.send_to(sid, encode_speech_bubble(&msg, 3000, false));
+                }
+            }
             ClientPacket::CaptchaResponse { .. }
             | ClientPacket::CheatCheckResponse { .. }
             | ClientPacket::Other { .. } => {}
         }
     }
 
-    /// Resolve an authoritative hitscan shot (`IDA 0x1002680` + `0x100aa70`) and emit real S2C
-    /// damage (`"4"`), health (`"h"`), kill (`"3"`, `"6"`), and score (`"5"`) packets.
-    fn resolve_shot(&mut self, shooter_id: u32, wid: i64, origin: [f64; 3], dir: [f64; 3]) {
+    /// Resolve an authoritative hitscan shot (`IDA 0x1002680` + `0x100aa70`) with lag-compensated
+    /// `syncTimes` rewind: `target_ms = servTim - prg * span` (`krunker_link.c:3470-3477`: `prg`
+    /// runs BACKWARD from `new_sync` toward `last_sync`), where `span = last_k_ms - prev_k_ms`
+    /// (falling back to `1000 / tick_rate` if < 2 `"k"` ticks have been sent), clamped to
+    /// `[now - 500 ms, now]` (`GAME_STATE_HISTORY = 500 ms`, `player.c:2993`).
+    fn resolve_shot(
+        &mut self,
+        shooter_id: u32,
+        wid: i64,
+        origin: [f64; 3],
+        dir: [f64; 3],
+        sync_tim_ms: Option<u64>,
+        sync_prg: Option<f64>,
+    ) {
         let wdef = self
             .weapon_table
             .get(wid.max(0) as usize)
             .copied()
             .unwrap_or(self.weapon_table[1]);
-        let Some(hit) = resolve_hitscan(shooter_id, origin, dir, &wdef, &self.world, &self.players)
-        else {
+        let rewind_ms = sync_tim_ms.map(|tim| {
+            let now = now_ms() as f64;
+            let span_ms = match (self.prev_k_ms, self.last_k_ms) {
+                (Some(prev), Some(last)) if last > prev => (last - prev) as f64,
+                _ => 1000.0 / f64::from(self.tick_rate.max(1)),
+            };
+            let prg = sync_prg.unwrap_or(0.0).clamp(0.0, 1.0);
+            let raw = (tim as f64) - prg * span_ms;
+            raw.clamp(now - (STATE_HISTORY_WINDOW_MS as f64), now)
+        });
+        let Some(hit) = resolve_hitscan_at(
+            shooter_id,
+            origin,
+            dir,
+            &wdef,
+            &self.world,
+            &self.players,
+            rewind_ms,
+        ) else {
             return;
         };
 
@@ -391,7 +532,7 @@ impl Room {
             );
         }
 
-        // If lethal: broadcast "3" KILL_PLAYER, send "6" GET_KILL + "5" GET_SCORE to killer
+        // If lethal: send "6" GET_KILL BEFORE "3" KILL_PLAYER (`krunker_link.c:808, 1218`), then "5" GET_SCORE
         if let Some(rec) = kill_rec {
             let victim_deaths = self
                 .players
@@ -399,15 +540,15 @@ impl Room {
                 .find(|p| p.id == rec.victim_id)
                 .map(|p| p.deaths)
                 .unwrap_or(1);
-            let killer_class = self
+            let (killer_class, killer_kills) = self
                 .players
                 .iter()
                 .find(|p| p.id == rec.killer_id)
-                .map(|p| p.class_index)
-                .unwrap_or(0);
+                .map(|p| (p.class_index, p.kills))
+                .unwrap_or((0, 1));
             let delta = KILL_SCORE + if rec.headshot { HEADSHOT_BONUS } else { 0 };
+            self.send_to(rec.killer_id, encode_get_kill(rec.victim_id, killer_kills));
             self.broadcast(encode_kill_player(&rec, victim_deaths));
-            self.send_to(rec.killer_id, encode_get_kill(rec.victim_id, rec.killer_id));
             self.send_to(
                 rec.killer_id,
                 encode_get_score(delta, false, rec.killer_score, killer_class),
@@ -451,6 +592,7 @@ impl Room {
             if p.reload_timer > 0.0 {
                 p.reload_timer = (p.reload_timer - dt).max(0.0);
             }
+            p.record_state(now);
         }
 
         // Scoring / respawns / match end
@@ -465,7 +607,7 @@ impl Room {
             self.scoring
                 .tick(&mut self.players, &self.world, &self.weapon_table, dt)
         {
-            self.broadcast(encode_end_game(&summary));
+            self.broadcast(crate::replication::encode_end_game_full(&summary));
             let inter_sec = self.scoring.intermission_left_s.ceil() as i64;
             self.last_timer_sec = inter_sec;
             self.broadcast(encode_update_timer(inter_sec, 1));
@@ -503,7 +645,7 @@ impl Room {
                     p.id,
                     encode_change_health(p.health, None, p.x, p.z, true, true),
                 );
-                self.send_to(p.id, encode_sync_player(p, ping_ms));
+                self.send_to(p.id, encode_sync_player_v27(p, ping_ms));
             }
         }
 
@@ -530,6 +672,8 @@ impl Room {
         if !self.players.is_empty() {
             let changed = self.replication.select_delta(&self.players);
             if !changed.is_empty() {
+                self.prev_k_ms = self.last_k_ms;
+                self.last_k_ms = Some(now);
                 let frame = encode_update_players(&changed, self.tick_rate, now);
                 self.broadcast(frame);
             }
@@ -618,6 +762,68 @@ impl RoomManager {
             entries.join(","),
             self.total_players()
         )
+    }
+
+    /// Broadcast an `"error"` (`0x1A`) + `"dc"` (`0x1B`) notice to every connected client across
+    /// all rooms (used on panic or graceful `SIGTERM`/`SIGINT` shutdown).
+    pub fn broadcast_shutdown_notice(&mut self, reason: &str, code: &str) {
+        let err_frame = crate::replication::encode_error(reason, code);
+        let dc_frame = crate::replication::encode_disconnect(reason);
+        for room in self.rooms.values_mut() {
+            for slot in room.clients.values_mut() {
+                slot.outbound.push_back(err_frame.clone());
+                slot.outbound.push_back(dc_frame.clone());
+            }
+        }
+    }
+
+    /// Atomically persist active room clock/phase state to `path` so `systemd` restarts resume
+    /// the live match timer rather than resetting to `04:00`.
+    pub fn save_state_file(&self, path: &str) {
+        let mut lines = String::new();
+        for room in self.rooms.values() {
+            let phase_id = match room.scoring.phase {
+                MatchPhase::Waiting => 0u8,
+                MatchPhase::Active => 1u8,
+                MatchPhase::Ended => 2u8,
+            };
+            lines.push_str(&format!(
+                "{}|{}|{:.3}|{:.3}\n",
+                room.game_id,
+                phase_id,
+                room.scoring.time_left_s,
+                room.scoring.intermission_left_s
+            ));
+        }
+        let tmp = format!("{path}.tmp");
+        if std::fs::write(&tmp, &lines).is_ok() {
+            let _ = std::fs::rename(&tmp, path);
+        }
+    }
+
+    /// Reload persisted room clock/phase state from `path` if present.
+    pub fn load_state_file(&mut self, path: &str) {
+        let Ok(content) = std::fs::read_to_string(path) else {
+            return;
+        };
+        for line in content.lines() {
+            let parts: Vec<&str> = line.split('|').collect();
+            if parts.len() != 4 {
+                continue;
+            }
+            let game_id = parts[0];
+            let phase = match parts[1] {
+                "0" => MatchPhase::Waiting,
+                "2" => MatchPhase::Ended,
+                _ => MatchPhase::Active,
+            };
+            let time_left_s = parts[2].parse::<f64>().unwrap_or(240.0).clamp(1.0, 240.0);
+            let inter_s = parts[3].parse::<f64>().unwrap_or(0.0).clamp(0.0, 30.0);
+            let room = self.get_or_create(game_id);
+            room.scoring.phase = phase;
+            room.scoring.time_left_s = time_left_s;
+            room.scoring.intermission_left_s = inter_s;
+        }
     }
 }
 

@@ -11,8 +11,27 @@
 //! - `0x10416b0`: `reset_player_ammo` (`WeaponDef` stride 2696 B)
 //! - `0x10566d0` / `0x1036830`: `ObjectiveZone` capture & ammo pickup
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::f64::consts::FRAC_PI_2;
+
+/// Maximum lag-compensation rewind window (`KrunkNative/shared/src/player.c:2993`: `GAME_STATE_HISTORY = 500 ms`).
+pub const STATE_HISTORY_WINDOW_MS: u64 = 500;
+
+/// Head band scale used by `combat_adjusted_height` (`KrunkNative/shared/src/player.c:33`:
+/// `#define COMBAT_HEAD_SCALE 2.0f`; `player.c:3126-3130`: `height - COMBAT_HEAD_SCALE + COMBAT_HEAD_SCALE * head_mlt`).
+pub const COMBAT_HEAD_SCALE: f64 = 2.0;
+
+/// One timestamped player pose stored in `PlayerSim::state_history` (`player.c:3146` `player_store_state`,
+/// `shared.h:1184-1194`).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct StoredPlayerState {
+    pub time_ms: u64,
+    pub x: f64,
+    pub y: f64,
+    pub z: f64,
+    pub height: f64,
+    pub adjusted_height: f64,
+}
 
 /// Exact binary Player struct size (`IDA 0x1035430`: `4616 * v7`).
 pub const PLAYER_STRUCT_SIZE: usize = 4616;
@@ -106,6 +125,10 @@ pub struct PlayerSim {
     pub pitch: f64,
     // +3576: player height (IDA 0xff8e80)
     pub height: f64,
+    /// Spawn head scale multiplier (`player->head_mlt`, `player.c:3129`; default `1.0`).
+    pub head_mlt: f64,
+    /// Mode head scale multiplier (`mode_head_mlt(player)`, `player.c:3129`; `1.0` in standard FFA, `> 1.0` in Bighead FFA).
+    pub mode_head_mlt: f64,
     // +3624: player radius offset (IDA 0xff8e80)
     pub radius_offset: f64,
     // +3656: slide_timer (IDA 0xff7ef0)
@@ -121,6 +144,8 @@ pub struct PlayerSim {
     pub reload_state: u128,
     // +4536: wall_dir_index (1..=4; IDA 0x1010e10)
     pub wall_dir_index: u32,
+    pub wall_jump_count: u32,
+    pub did_jump: bool,
     // +4546: crouching (IDA 0xff7ef0)
     pub crouching: bool,
     // +4569: on_ground (IDA 0xff7ef0)
@@ -140,6 +165,8 @@ pub struct PlayerSim {
     pub kills: u32,
     pub deaths: u32,
     pub streak: u32,
+    /// 500 ms lag-compensation position history ring (`KrunkNative/shared/src/player.c:3146`).
+    pub state_history: VecDeque<StoredPlayerState>,
 }
 
 impl PlayerSim {
@@ -163,6 +190,8 @@ impl PlayerSim {
             yaw: 0.0,
             pitch: 0.0,
             height: PLAYER_HEIGHT,
+            head_mlt: 1.0,
+            mode_head_mlt: 1.0,
             radius_offset: 0.0,
             slide_timer: 0.0,
             srm_timer: 0.0,
@@ -172,6 +201,8 @@ impl PlayerSim {
             loadout_id: 0,
             reload_state: 0,
             wall_dir_index: 0,
+            wall_jump_count: 0,
+            did_jump: false,
             crouching: false,
             on_ground: true,
             loadout_dirty: false,
@@ -188,7 +219,76 @@ impl PlayerSim {
             kills: 0,
             deaths: 0,
             streak: 0,
+            state_history: VecDeque::with_capacity(32),
         }
+    }
+
+    /// Shipped `combat_adjusted_height` (`KrunkNative/shared/src/player.c:3126-3130`):
+    /// `const float head_mlt = (player->head_mlt > 0.0f ? player->head_mlt : 1.0f) * mode_head_mlt(player);`
+    /// `return player->height - COMBAT_HEAD_SCALE + COMBAT_HEAD_SCALE * head_mlt;`
+    pub fn adjusted_height(&self) -> f64 {
+        let spawn_mlt = if self.head_mlt > 0.0 { self.head_mlt } else { 1.0 };
+        let mode_mlt = if self.mode_head_mlt > 0.0 { self.mode_head_mlt } else { 1.0 };
+        let eff_head_mlt = spawn_mlt * mode_mlt;
+        self.height - COMBAT_HEAD_SCALE + COMBAT_HEAD_SCALE * eff_head_mlt
+    }
+
+    /// Record the player's authoritative pose at `time_ms` and prune entries older than `500 ms`
+    /// (`KrunkNative/shared/src/player.c:3146-3159` `player_store_state`).
+    pub fn record_state(&mut self, time_ms: u64) {
+        let adjusted_height = self.adjusted_height();
+        self.state_history.push_back(StoredPlayerState {
+            time_ms,
+            x: self.x,
+            y: self.y,
+            z: self.z,
+            height: self.height,
+            adjusted_height,
+        });
+        while let Some(front) = self.state_history.front() {
+            if time_ms.saturating_sub(front.time_ms) > STATE_HISTORY_WINDOW_MS {
+                self.state_history.pop_front();
+            } else {
+                break;
+            }
+        }
+    }
+
+    /// Rewind `(x, y, z, adjusted_height)` to `target_ms` using the 500 ms `state_history` buffer with
+    /// linear interpolation between bracketing samples (reimplementation assumption: shipped
+    /// `players_fetch_state` at `player.c:3202-3209` uses step-lookup; here we linearly interpolate
+    /// using client `syncTimes` `servTim - prg * span`).
+    pub fn rewind_pose(&self, target_ms: f64) -> (f64, f64, f64, f64) {
+        if self.state_history.is_empty() {
+            return (self.x, self.y, self.z, self.adjusted_height());
+        }
+        let first = self.state_history.front().unwrap();
+        if target_ms <= first.time_ms as f64 {
+            return (first.x, first.y, first.z, first.adjusted_height);
+        }
+        let last = self.state_history.back().unwrap();
+        if target_ms >= last.time_ms as f64 {
+            return (last.x, last.y, last.z, last.adjusted_height);
+        }
+        for i in 1..self.state_history.len() {
+            let prev = &self.state_history[i - 1];
+            let next = &self.state_history[i];
+            if target_ms <= next.time_ms as f64 {
+                let span = (next.time_ms as f64) - (prev.time_ms as f64);
+                let alpha = if span > 0.0 {
+                    ((target_ms - prev.time_ms as f64) / span).clamp(0.0, 1.0)
+                } else {
+                    0.0
+                };
+                return (
+                    prev.x + (next.x - prev.x) * alpha,
+                    prev.y + (next.y - prev.y) * alpha,
+                    prev.z + (next.z - prev.z) * alpha,
+                    prev.adjusted_height + (next.adjusted_height - prev.adjusted_height) * alpha,
+                );
+            }
+        }
+        (last.x, last.y, last.z, last.adjusted_height)
     }
 
     pub fn eye_pos(&self) -> [f64; 3] {
@@ -556,7 +656,7 @@ pub struct HitscanResult {
     pub damage: i32,
 }
 
-/// Perform authoritative hitscan against world colliders and living enemy players.
+/// Perform authoritative hitscan against world colliders and living enemy players at present time.
 // IDA 0x1002680 + IDA 0x100aa70
 pub fn resolve_hitscan(
     shooter_id: u32,
@@ -565,6 +665,21 @@ pub fn resolve_hitscan(
     weapon: &WeaponDef,
     world: &SpatialWorld,
     players: &[PlayerSim],
+) -> Option<HitscanResult> {
+    resolve_hitscan_at(shooter_id, origin, dir, weapon, world, players, None)
+}
+
+/// Perform lag-compensated authoritative hitscan at optional `rewind_ms` (`syncTimes` `servTim + prg * tick_ms`,
+/// bounded to `STATE_HISTORY_WINDOW_MS = 500 ms` per `player.c:2993`).
+// IDA 0x1002680 + IDA 0x100aa70
+pub fn resolve_hitscan_at(
+    shooter_id: u32,
+    origin: [f64; 3],
+    dir: [f64; 3],
+    weapon: &WeaponDef,
+    world: &SpatialWorld,
+    players: &[PlayerSim],
+    rewind_ms: Option<f64>,
 ) -> Option<HitscanResult> {
     let mut best_dist = weapon.range;
 
@@ -584,16 +699,20 @@ pub fn resolve_hitscan(
         if target.id == shooter_id || !target.alive {
             continue;
         }
+        let (tx, ty, tz, th) = match rewind_ms {
+            Some(ts) => target.rewind_pose(ts),
+            None => (target.x, target.y, target.z, target.adjusted_height()),
+        };
         // Head hitbox (top 25% of player height)
         let head_min = [
-            target.x - PLAYER_RADIUS * 0.75,
-            target.y + target.height * 0.75,
-            target.z - PLAYER_RADIUS * 0.75,
+            tx - PLAYER_RADIUS * 0.75,
+            ty + th * 0.75,
+            tz - PLAYER_RADIUS * 0.75,
         ];
         let head_max = [
-            target.x + PLAYER_RADIUS * 0.75,
-            target.y + target.height + 0.5,
-            target.z + PLAYER_RADIUS * 0.75,
+            tx + PLAYER_RADIUS * 0.75,
+            ty + th + 0.5,
+            tz + PLAYER_RADIUS * 0.75,
         ];
         if let Some(t) = ray_aabb_hitscan(origin, dir, head_min, head_max, best_dist) {
             best_dist = t;
@@ -607,16 +726,8 @@ pub fn resolve_hitscan(
         }
 
         // Body hitbox
-        let body_min = [
-            target.x - PLAYER_RADIUS,
-            target.y,
-            target.z - PLAYER_RADIUS,
-        ];
-        let body_max = [
-            target.x + PLAYER_RADIUS,
-            target.y + target.height,
-            target.z + PLAYER_RADIUS,
-        ];
+        let body_min = [tx - PLAYER_RADIUS, ty, tz - PLAYER_RADIUS];
+        let body_max = [tx + PLAYER_RADIUS, ty + th, tz + PLAYER_RADIUS];
         if let Some(t) = ray_aabb_hitscan(origin, dir, body_min, body_max, best_dist) {
             best_dist = t;
             hit = Some(HitscanResult {
@@ -734,7 +845,11 @@ pub struct PlayerInputStep {
     pub jump: bool,
     pub crouch: bool,
     pub reload: bool,
+    pub scroll: i64,
     pub weapon_slot: Option<u8>,
+    pub slowdown: f64,
+    pub reset: i64,
+    pub interact: bool,
 }
 
 /// IDA 0xfe3030 | crates/kr-sim/src/game/procinputs.rs (`proc_inputs_step`)
@@ -766,6 +881,35 @@ pub fn proc_inputs_step(
         if (slot as usize) < player.weapons.len() {
             player.weapon_slot = slot;
         }
+    } else if input.scroll != 0 && !player.weapons.is_empty() {
+        let len = player.weapons.len() as i64;
+        let next = ((player.weapon_slot as i64 + input.scroll).rem_euclid(len)) as u8;
+        player.weapon_slot = next;
+    }
+    if input.reset > 0 {
+        let spawn = world.spawn_for_index(player.id as usize);
+        player.x = spawn[0];
+        player.y = spawn[1];
+        player.z = spawn[2];
+        player.vel_x = 0.0;
+        player.vel_y = 0.0;
+        player.vel_z = 0.0;
+        player.on_ground = true;
+        player.did_jump = false;
+    }
+    if input.interact {
+        for zone in &world.objectives {
+            let dx = player.x - zone.x;
+            let dz = player.z - zone.z;
+            if dx * dx + dz * dz <= zone.radius * zone.radius {
+                if let Some(wid) = zone.pickup_weapon_id {
+                    let ammo = objective_pickup_ammo(weapon_table, Some(wid), None);
+                    if !player.ammos.is_empty() && ammo.is_finite() {
+                        player.ammos[0] = ammo;
+                    }
+                }
+            }
+        }
     }
     if input.reload {
         let wid = player.active_weapon_id();
@@ -784,10 +928,11 @@ pub fn proc_inputs_step(
     let (sin_y, cos_y) = jump_heading(player);
     let move_x = sin_y * (input.forward as f64) + cos_y * (input.right as f64);
     let move_z = -cos_y * (input.forward as f64) + sin_y * (input.right as f64);
+    let slow_mult = (1.0 - input.slowdown.clamp(0.0, 0.9)).max(0.1);
     let speed = if player.crouching {
-        MOVE_SPEED * 0.6
+        MOVE_SPEED * 0.6 * slow_mult
     } else {
-        MOVE_SPEED
+        MOVE_SPEED * slow_mult
     };
     player.vel_x = move_x * speed;
     player.vel_z = move_z * speed;
@@ -795,6 +940,7 @@ pub fn proc_inputs_step(
     if input.jump && player.on_ground {
         player.vel_y = JUMP_VELOCITY;
         player.on_ground = false;
+        player.did_jump = true;
     }
 
     // Gravity integration
@@ -813,6 +959,7 @@ pub fn proc_inputs_step(
         player.y = 0.0;
         player.vel_y = 0.0;
         player.on_ground = true;
+        player.did_jump = false;
         player.ground_y = 0.0;
     }
 

@@ -5,16 +5,21 @@ edition.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+flate2 = "1.1"
 glam = { workspace = true }
+serde_json = { workspace = true }
 winit = { workspace = true }
 kr-airig = { path = "../kr-airig" }
 kr-assets = { path = "../kr-assets" }
 kr-audio = { path = "../kr-audio" }
 kr-clipboard = { path = "../kr-clipboard" }
+kr-connect = { path = "../kr-connect" }
+kr-console = { path = "../kr-console" }
 kr-data = { path = "../kr-data" }
 kr-entity = { path = "../kr-entity" }
 kr-hud = { path = "../kr-hud" }
 kr-input = { path = "../kr-input" }
+kr-live = { path = "../kr-live" }
 kr-net = { path = "../kr-net" }
 kr-platform = { path = "../kr-platform" }
 kr-protocol = { path = "../kr-protocol" }

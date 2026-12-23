@@ -291,16 +291,16 @@ fn loopback_live_match_ws_msgpack_and_ahnum_framing() {
             ]),
         );
 
-        // 3) Read C2S "en" (ENTER_GAME) and verify ahNum step #1 (0xE1 -> [0x0E, 0x01])
+        // 3) Read C2S "en" (ENTER_GAME) and verify fixarray(13) + 35-elem enter + ahNum step #1
         let (op1, frame1) = read_ws_client_frame(&mut stream);
         assert_eq!(op1, 0x02);
         let mut r1 = MpReader::new(&frame1);
         let v1 = r1.read_value();
-        assert_eq!(
-            v1.as_array().and_then(|a| a[0].as_str()),
-            Some("en")
-        );
-        assert_eq!(&frame1[r1.pos()..], &[0x0e, 0x01]);
+        let a1 = v1.as_array().expect("en array");
+        assert_eq!(a1.len(), 13);
+        assert_eq!(a1[0].as_str(), Some("en"));
+        assert_eq!(a1[1].as_array().map(|a| a.len()), Some(35));
+        assert_eq!(&frame1[r1.pos()..], &[0x00, 0x02]);
 
         // 4) S2C "0" (ADD_PLAYERS) with 53-stride player list
         let mut plist = vec![MpValue::Nil; ADD_PLAYERS_STRIDE];
@@ -345,23 +345,25 @@ fn loopback_live_match_ws_msgpack_and_ahnum_framing() {
         let a2 = v2.as_array().unwrap();
         assert_eq!(a2[0].as_str(), Some("v"));
         assert_eq!(a2[1].as_u64(), Some(12));
-        assert_eq!(&frame2[r2.pos()..], &[0x0c, 0x02]);
+        assert_eq!(&frame2[r2.pos()..], &[0x00, 0x04]);
 
-        // 6) Read C2S "q" (INPUT) -> ahNum step #3 (0xC2 + 0xE1 = 0xA3 -> [0x0A, 0x03])
+        // 6) Read C2S "q" (INPUT) -> fixarray(7) delta window + ahNum step #3 (0x06 -> [0x00, 0x06])
         let (op3, frame3) = read_ws_client_frame(&mut stream);
         assert_eq!(op3, 0x02);
         let mut r3 = MpReader::new(&frame3);
         let v3 = r3.read_value();
-        assert_eq!(v3.as_array().and_then(|a| a[0].as_str()), Some("q"));
-        assert_eq!(&frame3[r3.pos()..], &[0x0a, 0x03]);
+        let a3 = v3.as_array().expect("q array");
+        assert_eq!(a3.len(), 7);
+        assert_eq!(a3[0].as_str(), Some("q"));
+        assert_eq!(&frame3[r3.pos()..], &[0x00, 0x06]);
 
-        // 7) Read C2S "cptR" -> EXEMPT from ahNum step! Trailer stays [0x0A, 0x03]
+        // 7) Read C2S "cptR" -> EXEMPT from ahNum step! Trailer stays [0x00, 0x06]
         let (op4, frame4) = read_ws_client_frame(&mut stream);
         assert_eq!(op4, 0x02);
         let mut r4 = MpReader::new(&frame4);
         let v4 = r4.read_value();
         assert_eq!(v4.as_array().and_then(|a| a[0].as_str()), Some("cptR"));
-        assert_eq!(&frame4[r4.pos()..], &[0x0a, 0x03]);
+        assert_eq!(&frame4[r4.pos()..], &[0x00, 0x06]);
 
         // 8) S2C "4" (DO_DAMAGE), "3" (KILL_PLAYER), "5" (GET_SCORE), "pi" (SOCKET_PING)
         write_ws_server_binary(
@@ -406,13 +408,13 @@ fn loopback_live_match_ws_msgpack_and_ahnum_framing() {
             &mp_array_bytes(vec![MpValue::Str("pi".to_string())]),
         );
 
-        // Read C2S "po" (PING reply to "pi") -> ahNum step #4 (0xA3 + 0xE1 = 0x84 -> [0x08, 0x04])
+        // Read C2S "po" (PING reply to "pi") -> ahNum step #4 (0x06 + 0x02 = 0x08 -> [0x00, 0x08])
         let (op5, frame5) = read_ws_client_frame(&mut stream);
         assert_eq!(op5, 0x02);
         let mut r5 = MpReader::new(&frame5);
         let v5 = r5.read_value();
         assert_eq!(v5.as_array().and_then(|a| a[0].as_str()), Some("po"));
-        assert_eq!(&frame5[r5.pos()..], &[0x08, 0x04]);
+        assert_eq!(&frame5[r5.pos()..], &[0x00, 0x08]);
     });
 
     let ws_url = format!("ws://{addr}/ws?gameId=FRA%3Aab12c");
@@ -557,7 +559,7 @@ fn protocol_ida_edge_cases_and_account_store_roundtrip() {
     let (wire, cargs, ctrail) = decode_c2s_frame(&c2s_raw).expect("decode c2s");
     assert_eq!(wire, "po");
     assert!(cargs.is_empty());
-    assert_eq!(ctrail, vec![0x0e, 0x01]);
+    assert_eq!(ctrail, vec![0x00, 0x02]);
 
     // TLS connector construction and NoTlsConnector rejection
     let _rustls = RustlsConnector::new();

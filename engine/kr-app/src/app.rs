@@ -383,6 +383,7 @@ struct InteractiveApp {
     net_seq: u32,
     window: Option<Arc<Window>>,
     renderer: Option<KrRenderer>,
+    gpu_recovery: crate::crash_recovery::WgpuRecoveryState,
     lobby_angle: f32,
     last_frame: Instant,
     accumulator: f32,
@@ -439,6 +440,7 @@ impl InteractiveApp {
             net_seq: 0,
             window: None,
             renderer: None,
+            gpu_recovery: crate::crash_recovery::WgpuRecoveryState::default(),
             lobby_angle: 0.4,
             last_frame: Instant::now(),
             accumulator: 0.0,
@@ -594,7 +596,58 @@ impl InteractiveApp {
 
         let lobby_mode = self.screen == AppScreen::Lobby;
         if let Err(err) = renderer.render_frame_to_surface(&self.sim, &ui, lobby_mode, self.lobby_angle) {
-            eprintln!("render error: {err}");
+            let err_str = err.to_string();
+            let kind = if err_str.contains("Device lost") || err_str.contains("device lost") {
+                crate::crash_recovery::WgpuFailureKind::DeviceLost
+            } else if err_str.contains("OutOfMemory") || err_str.contains("out of memory") {
+                crate::crash_recovery::WgpuFailureKind::OutOfMemory
+            } else if err_str.contains("Outdated") {
+                crate::crash_recovery::WgpuFailureKind::SurfaceOutdated
+            } else if err_str.contains("Lost") {
+                crate::crash_recovery::WgpuFailureKind::SurfaceLost
+            } else {
+                crate::crash_recovery::WgpuFailureKind::SurfaceTimeout
+            };
+            let now_ms = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_millis() as u64)
+                .unwrap_or(0);
+            let log_path = std::env::temp_dir().join("krunker.log");
+            match self.gpu_recovery.on_error(kind, now_ms, &log_path) {
+                crate::crash_recovery::WgpuRecoveryAction::RebuildDevice { .. } => {
+                    // IDA 0x2e0440:2928-3025: drop old GPU/renderer state (sub_29F8F0),
+                    // preserve session/sim, rebuild new wgpu::Device + pipeline (sub_2E50D0/sub_2DE080),
+                    // and log "gpu: game rebuilt on a new device" (0x2055fd8).
+                    self.renderer = None;
+                    if let Some(ref win) = self.window {
+                        let phys = win.inner_size();
+                        match KrRenderer::new_with_target(
+                            Arc::clone(win),
+                            phys.width.max(1),
+                            phys.height.max(1),
+                        ) {
+                            Ok(new_renderer) => {
+                                self.renderer = Some(new_renderer);
+                                eprintln!("gpu: game rebuilt on a new device");
+                            }
+                            Err(rebuild_err) => {
+                                let msg = rebuild_err.to_string();
+                                self.gpu_recovery.on_rebuild_failed(&msg, &log_path);
+                                self.fatal_error = Some(format!("wgpu device rebuild failed: {msg}"));
+                            }
+                        }
+                    }
+                }
+                crate::crash_recovery::WgpuRecoveryAction::ReconfigureSurface { emit_log, .. } => {
+                    if emit_log {
+                        eprintln!("{}", crate::crash_recovery::WGPU_RECONFIGURE_LOG);
+                    }
+                }
+                crate::crash_recovery::WgpuRecoveryAction::SkipFrame => {}
+                crate::crash_recovery::WgpuRecoveryAction::FatalCrash => {
+                    self.fatal_error = Some(format!("fatal render error: {err_str}"));
+                }
+            }
         }
     }
 }

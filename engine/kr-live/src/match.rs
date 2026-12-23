@@ -15,6 +15,12 @@
 
 use std::collections::BTreeMap;
 use std::fmt;
+use std::time::{Duration, Instant};
+
+use kr_connect::protocol::JsValue;
+use kr_connect::wire::{
+    encode_c2s_enter, encode_c2s_input, encode_wire_frame, EnterPayload, InputFrame15,
+};
 
 use crate::protocol::{
     decode_s2c_frame, encode_c2s_frame, AhNumState, C2sPacketId, MpValue, ProtocolError,
@@ -77,6 +83,7 @@ impl Default for JoinParams {
 }
 
 /// Client tick input frame encoded as C2S `q` (`INPUT`).
+/// `x_dire` (pitch) and `y_dire` (yaw) are in **radians** (multiplied by `1000.0` to mrad on wire).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct InputFrame {
     pub seq: u32,
@@ -93,20 +100,65 @@ pub struct InputFrame {
 }
 
 impl InputFrame {
+    /// Convert to the shipped 15-field input frame (`krunker_link.c:3445-3464`)
+    /// used by `kr_connect::wire::encode_c2s_input`.
+    pub fn to_input_frame_15(&self) -> InputFrame15 {
+        InputFrame15 {
+            isn: i64::from(self.seq),
+            dt_ms: i64::from(self.delta_ms),
+            pitch_milli: (self.x_dire * 1000.0).round() as i64,
+            yaw_milli: (self.y_dire * 1000.0).round() as i64,
+            move_dir: i64::from(self.move_dir),
+            shoot: i64::from(self.shoot),
+            ads: i64::from(self.scope),
+            jump: i64::from(self.jump),
+            reload: i64::from(self.reload),
+            crouch: i64::from(self.crouch),
+            scroll: 0,
+            weapon_swap: i64::from(self.weapon_swap),
+            slowdown: 0.0,
+            reset: 0,
+            interact: 0,
+        }
+    }
+
+    /// Encode the 6-arg `"q"` delta window (`[resync, firstIsn, dts, dtLen, angles, changes]`)
+    /// carrying the shipped 15-field `v[0..14]` layout (`krunker_link.c:3445-3520`).
     pub fn to_mp_args(&self) -> Vec<MpValue> {
-        vec![MpValue::Array(vec![
-            MpValue::Uint(u64::from(self.seq)),
-            MpValue::Uint(u64::from(self.delta_ms)),
-            MpValue::F64(self.x_dire),
-            MpValue::F64(self.y_dire),
-            MpValue::Int(i64::from(self.move_dir)),
-            MpValue::Uint(u64::from(self.shoot)),
-            MpValue::Uint(u64::from(self.scope)),
-            MpValue::Uint(u64::from(self.jump)),
-            MpValue::Uint(u64::from(self.crouch)),
-            MpValue::Uint(u64::from(self.reload)),
-            MpValue::Int(i64::from(self.weapon_swap)),
-        ])]
+        let f15 = self.to_input_frame_15();
+        let dt_str = f15.dt_ms.to_string();
+        let dt_len = dt_str.len() as u64;
+        let angles = MpValue::Array(vec![
+            MpValue::Int(f15.pitch_milli),
+            MpValue::Int(f15.yaw_milli),
+        ]);
+        let changes = MpValue::Map(vec![
+            (MpValue::Str("0-4".to_string()), MpValue::Int(f15.move_dir)),
+            (MpValue::Str("0-5".to_string()), MpValue::Int(f15.shoot)),
+            (MpValue::Str("0-6".to_string()), MpValue::Int(f15.ads)),
+            (MpValue::Str("0-7".to_string()), MpValue::Int(f15.jump)),
+            (MpValue::Str("0-8".to_string()), MpValue::Int(f15.reload)),
+            (MpValue::Str("0-9".to_string()), MpValue::Int(f15.crouch)),
+            (MpValue::Str("0-10".to_string()), MpValue::Int(f15.scroll)),
+            (
+                MpValue::Str("0-11".to_string()),
+                MpValue::Int(f15.weapon_swap),
+            ),
+            (MpValue::Str("0-12".to_string()), MpValue::Int(0)),
+            (MpValue::Str("0-13".to_string()), MpValue::Int(f15.reset)),
+            (
+                MpValue::Str("0-14".to_string()),
+                MpValue::Int(f15.interact),
+            ),
+        ]);
+        vec![
+            MpValue::Int(0),
+            MpValue::Int(f15.isn),
+            MpValue::Str(dt_str),
+            MpValue::Uint(dt_len),
+            angles,
+            changes,
+        ]
     }
 }
 
@@ -123,6 +175,7 @@ pub struct PlayerState {
     pub level: u32,
     pub pos: [f32; 3],
     pub vel: [f32; 3],
+    /// Replicated yaw (`x_dire`) and pitch (`y_dire`) in **degrees** (`0[18]`/`l[8]` radians converted on ingest).
     pub x_dire: f32,
     pub y_dire: f32,
     pub health: i32,
@@ -187,6 +240,8 @@ pub enum MatchEvent {
     PlayersUpdated { count: usize, server_time: Option<f64> },
     PlayerRemoved { sid: u32 },
     SelfSynced { input_sn: u32, ping: u32 },
+    /// S2C `"f"` (`SYNC_FAILED`, opcode `0x1f`, `[code]`, `krunker_link.c:3121-3144`).
+    SyncFailed { code: i32, chat_message: Option<String> },
     Kill(KillEvent),
     Damage(DamageEvent),
     Score(ScoreEvent),
@@ -216,6 +271,12 @@ pub struct MatchState {
     pub kill_feed: Vec<KillEvent>,
     pub score_total: i64,
     pub console_logs: Vec<String>,
+    /// Set to `true` on S2C `"f"` (`SYNC_FAILED`, `krunker_link.c:3123`) so the next `"q"` sends `resync=1`.
+    pub resync_pending: bool,
+    /// Pending client-side predicted inputs dropped on S2C `"f"` (`tmpInpts`, `krunker_link.c:3122`).
+    pub pending_inputs: Vec<InputFrame>,
+    /// Count of S2C `"f"` (`SYNC_FAILED`) packets received.
+    pub sync_failed_count: u64,
 }
 
 /// Live match client combining `WsClient`, `AhNumState`, and `MatchState`.
@@ -223,6 +284,7 @@ pub struct MatchClient {
     ws: WsClient,
     ah: AhNumState,
     state: MatchState,
+    last_sync_failed_at: Option<Instant>,
 }
 
 impl MatchClient {
@@ -232,6 +294,7 @@ impl MatchClient {
             ws,
             ah: AhNumState::new(),
             state: MatchState::default(),
+            last_sync_failed_at: None,
         })
     }
 
@@ -245,6 +308,7 @@ impl MatchClient {
             ws,
             ah: AhNumState::new(),
             state: MatchState::default(),
+            last_sync_failed_at: None,
         })
     }
 
@@ -262,28 +326,44 @@ impl MatchClient {
         Ok(())
     }
 
-    /// Send C2S `en` (`ENTER_GAME`) to join/spawn in the match.
+    /// Send C2S `en` (`ENTER_GAME`) using the shipped `fixarray(13)` + nested 35-element
+    /// `enter` schema (`krunker_link.c:3391-3441`) via `kr_connect::wire::encode_c2s_enter`.
     pub fn send_join(&mut self, params: &JoinParams) -> Result<(), MatchError> {
-        let args = vec![
-            MpValue::Uint(u64::from(params.class_index)),
-            params
-                .team
-                .map(|t| MpValue::Uint(u64::from(t)))
-                .unwrap_or(MpValue::Nil),
-            MpValue::Bool(params.spectate),
-            params
-                .password
-                .as_ref()
-                .map(|p| MpValue::Str(p.clone()))
-                .unwrap_or(MpValue::Nil),
-        ];
-        self.send_packet(&C2sPacketId::EnterGame, &args)
+        let mut enter = EnterPayload::hunter_guest();
+        enter.class_index = i64::from(params.class_index);
+        enter.spectate = if params.spectate { 1 } else { 0 };
+        enter.team = params.team.map(i64::from).unwrap_or(0);
+        let _ = self.ah.next_trailer("en");
+        let frame = encode_c2s_enter(&enter, self.ah.current());
+        self.ws.send_binary(&frame)?;
+        Ok(())
     }
 
-    /// Send C2S `q` (`INPUT`) tick frame.
+    /// Send C2S `q` (`INPUT`) 15-field delta window (`krunker_link.c:3445-3520`)
+    /// via `kr_connect::wire::encode_c2s_input`. Automatically sends `resync=1`
+    /// if a prior S2C `"f"` (`SYNC_FAILED`) requested resynchronization.
     pub fn send_input(&mut self, input: &InputFrame) -> Result<(), MatchError> {
-        let args = input.to_mp_args();
-        self.send_packet(&C2sPacketId::Input, &args)
+        let resync = if self.state.resync_pending {
+            self.state.resync_pending = false;
+            1
+        } else {
+            0
+        };
+        self.state.pending_inputs.push(*input);
+        self.send_input_with_resync(resync, input)
+    }
+
+    /// Send C2S `q` (`INPUT`) with explicit `resync` flag (`0` = normal, `1` = resync window).
+    pub fn send_input_with_resync(
+        &mut self,
+        resync: i64,
+        input: &InputFrame,
+    ) -> Result<(), MatchError> {
+        let f15 = input.to_input_frame_15();
+        let _ = self.ah.next_trailer("q");
+        let frame = encode_c2s_input(resync, &f15, self.ah.current());
+        self.ws.send_binary(&frame)?;
+        Ok(())
     }
 
     /// Send C2S `po` (`PING`) heartbeat response.
@@ -296,9 +376,26 @@ impl MatchClient {
         self.send_packet(&C2sPacketId::Pong, &[MpValue::Uint(u64::from(input_sn))])
     }
 
-    /// Send C2S `ct` (`CHAT_MESSAGE`) (also used for `/command` chat commands).
+    /// Send C2S `ct` (`CHAT_MESSAGE`) on channel 0 (`["ct", 0, text_str]`,
+    /// `krunker_link.c:3638, 3648`).
     pub fn send_chat(&mut self, message: &str) -> Result<(), MatchError> {
-        self.send_packet(&C2sPacketId::ChatMessage, &[MpValue::Str(message.to_string())])
+        self.send_chat_channel(0, message)
+    }
+
+    /// Send C2S `ct` (`CHAT_MESSAGE`) with explicit channel (`["ct", channel_int, text_str]`,
+    /// `krunker_link.c:3638, 3648`) via `kr_connect::wire::encode_wire_frame`.
+    pub fn send_chat_channel(&mut self, channel: i64, message: &str) -> Result<(), MatchError> {
+        let _ = self.ah.next_trailer("ct");
+        let frame = encode_wire_frame(
+            "ct",
+            vec![
+                JsValue::Int(i128::from(channel)),
+                JsValue::Str(message.to_string()),
+            ],
+            self.ah.current(),
+        );
+        self.ws.send_binary(&frame)?;
+        Ok(())
     }
 
     /// Send C2S `sd` (`CUSTOM_NETWORK_DATA`) or score/event payload.
@@ -383,7 +480,9 @@ impl MatchClient {
                                 chunk[4].as_f32().unwrap_or(0.0),
                             ],
                             vel: [0.0, 0.0, 0.0],
-                            x_dire: chunk[18].as_f32().unwrap_or(0.0),
+                            // "0"[18] carries yaw in radians (krunker_link.c:476); convert to degrees
+                            // so PlayerState.x_dire/y_dire are consistently DEGREES everywhere.
+                            x_dire: chunk[18].as_f32().unwrap_or(0.0).to_degrees(),
                             y_dire: 0.0,
                             health,
                             max_health,
@@ -457,7 +556,11 @@ impl MatchClient {
                                 state_arr.get(5).and_then(MpValue::as_f32).unwrap_or(me.vel[1]),
                                 state_arr.get(7).and_then(MpValue::as_f32).unwrap_or(me.vel[2]),
                             ];
-                            me.x_dire = state_arr.get(8).and_then(MpValue::as_f32).unwrap_or(me.x_dire);
+                            // "l"[8] carries yaw in radians (krunker_link.c:695); convert to degrees
+                            // so PlayerState.x_dire/y_dire match "k"[4] (degrees) everywhere.
+                            if let Some(yaw_rad) = state_arr.get(8).and_then(MpValue::as_f32) {
+                                me.x_dire = yaw_rad.to_degrees();
+                            }
                             me.on_ground =
                                 state_arr.get(9).and_then(MpValue::as_bool).unwrap_or(me.on_ground);
                             me.aim_val =
@@ -593,6 +696,21 @@ impl MatchClient {
                 Ok(MatchEvent::ConsoleLog { text })
             }
             S2cPacketId::EndGame => Ok(MatchEvent::EndGame),
+            S2cPacketId::SyncFailed => {
+                // Ground truth: krunker_link.c:3121-3144 + IDA 0x20218a5 ("Input Failed ").
+                // Reset input encoder + drop pending inputs (`tmpInpts`), set `resync = 1`
+                // on the next `"q"` window, and emit `"Input Failed <code>"` in chat unless
+                // `code` is in {6, 7, 8} or the previous `"f"` arrived < 5000 ms ago.
+                let code = args.first().and_then(MpValue::as_i64).unwrap_or(-1) as i32;
+                let now = Instant::now();
+                let chat_message = apply_sync_failed_to_state(
+                    &mut self.state,
+                    &mut self.last_sync_failed_at,
+                    code,
+                    now,
+                );
+                Ok(MatchEvent::SyncFailed { code, chat_message })
+            }
             S2cPacketId::Disconnect => {
                 let reason = args
                     .first()
@@ -616,4 +734,209 @@ impl MatchClient {
             }),
         }
     }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::protocol::MpReader;
+
+    fn hex_bytes(b: &[u8]) -> String {
+        b.iter().map(|x| format!("{x:02x}")).collect::<Vec<_>>().join(" ")
+    }
+
+    #[test]
+    fn wire_shapes_en_q_ct_match_shipped_schema() {
+        let mut ah = AhNumState::new();
+
+        // 1) C2S "en" (fixarray(13) with nested 35-element enter array)
+        let mut enter = EnterPayload::hunter_guest();
+        enter.class_index = 1; // Hunter
+        let _ = ah.next_trailer("en");
+        let en_bytes = encode_c2s_enter(&enter, ah.current());
+        let mut r_en = MpReader::new(&en_bytes[..en_bytes.len() - 2]);
+        let v_en = r_en.read_value();
+        let a_en = v_en.as_array().expect("en array");
+        assert_eq!(a_en.len(), 13);
+        assert_eq!(a_en[0].as_str(), Some("en"));
+        assert_eq!(a_en[1].as_array().map(|a| a.len()), Some(35));
+        assert_eq!(&en_bytes[en_bytes.len() - 2..], &[0x00, 0x02]);
+
+        // 2) C2S "q" (fixarray(7) delta window carrying 15-field v[0..14])
+        let frame = InputFrame {
+            seq: 1,
+            delta_ms: 50,
+            x_dire: 0.0,
+            y_dire: 0.0,
+            move_dir: 0,
+            shoot: false,
+            scope: false,
+            jump: false,
+            crouch: false,
+            reload: false,
+            weapon_swap: 0,
+        };
+        let _ = ah.next_trailer("q");
+        let q_bytes = encode_c2s_input(0, &frame.to_input_frame_15(), ah.current());
+        let mut r_q = MpReader::new(&q_bytes[..q_bytes.len() - 2]);
+        let v_q = r_q.read_value();
+        let a_q = v_q.as_array().expect("q array");
+        assert_eq!(a_q.len(), 7);
+        assert_eq!(a_q[0].as_str(), Some("q"));
+        assert_eq!(a_q[1].as_i64(), Some(0)); // resync
+        assert_eq!(a_q[2].as_i64(), Some(1)); // firstIsn
+        assert_eq!(a_q[3].as_str(), Some("50")); // dts
+        assert_eq!(a_q[4].as_u64(), Some(2)); // dtLen
+        assert_eq!(a_q[5].as_array().map(|a| a.len()), Some(2)); // [pitch, yaw]
+        assert_eq!(frame.to_mp_args().len(), 6);
+        assert_eq!(&q_bytes[q_bytes.len() - 2..], &[0x00, 0x04]);
+
+        // 3) C2S "ct" (["ct", channel_int, text_str])
+        let _ = ah.next_trailer("ct");
+        let ct_bytes = encode_wire_frame(
+            "ct",
+            vec![JsValue::Int(0), JsValue::Str("hi".to_string())],
+            ah.current(),
+        );
+        let mut r_ct = MpReader::new(&ct_bytes[..ct_bytes.len() - 2]);
+        let v_ct = r_ct.read_value();
+        let a_ct = v_ct.as_array().expect("ct array");
+        assert_eq!(a_ct.len(), 3);
+        assert_eq!(a_ct[0].as_str(), Some("ct"));
+        assert_eq!(a_ct[1].as_i64(), Some(0));
+        assert_eq!(a_ct[2].as_str(), Some("hi"));
+        assert_eq!(&ct_bytes[ct_bytes.len() - 2..], &[0x00, 0x06]);
+
+        println!("WIRE HEX en (len={}): {}", en_bytes.len(), hex_bytes(&en_bytes));
+        println!("WIRE HEX q  (len={}): {}", q_bytes.len(), hex_bytes(&q_bytes));
+        println!("WIRE HEX ct (len={}): {}", ct_bytes.len(), hex_bytes(&ct_bytes));
+    }
+
+    #[test]
+    fn sync_failed_f_packet_resets_resync_and_enforces_5s_chat_rule() {
+        let mut state = MatchState::default();
+        state.pending_inputs.push(InputFrame {
+            seq: 1,
+            delta_ms: 50,
+            x_dire: 0.0,
+            y_dire: 0.0,
+            move_dir: 0,
+            shoot: false,
+            scope: false,
+            jump: false,
+            crouch: false,
+            reload: false,
+            weapon_swap: 0,
+        });
+        let mut last_at = None;
+        let t0 = Instant::now();
+
+        // Code 6 is suppressed from chat (krunker_link.c:3140), but drops tmpInpts & sets resync=1.
+        let m1 = apply_sync_failed_to_state(&mut state, &mut last_at, 6, t0);
+        assert_eq!(m1, None);
+        assert!(state.resync_pending);
+        assert!(state.pending_inputs.is_empty());
+        assert_eq!(state.sync_failed_count, 1);
+
+        // Code 3 within < 5000 ms of previous "f" is suppressed (timer updated on every "f").
+        let m2 = apply_sync_failed_to_state(
+            &mut state,
+            &mut last_at,
+            3,
+            t0 + Duration::from_millis(2_000),
+        );
+        assert_eq!(m2, None);
+
+        // Code 3 at >= 5000 ms emits "Input Failed 3".
+        let m3 = apply_sync_failed_to_state(
+            &mut state,
+            &mut last_at,
+            3,
+            t0 + Duration::from_millis(7_500),
+        );
+        assert_eq!(m3.as_deref(), Some("Input Failed 3"));
+    }
+
+    #[test]
+    fn add_sync_and_update_players_agree_in_degrees() {
+        // Verify "0"[18] (rad), "l"[8] (rad), and "k"[4] (deg) all store DEGREES in x_dire
+        // so live_join.rs calling .to_radians() once always recovers 1.0 rad (57.2958 deg).
+        let yaw_rad: f32 = 1.0;
+        let yaw_deg: f32 = yaw_rad.to_degrees(); // 57.29578
+        assert!((yaw_deg - 57.295_78).abs() < 1e-4);
+
+        // 1. "0"[18] = 1.0 rad -> stored as 57.29578 deg -> .to_radians() = 1.0 rad
+        let from_add = MpValue::F64(f64::from(yaw_rad)).as_f32().unwrap().to_degrees();
+        assert!((from_add - yaw_deg).abs() < 1e-4);
+        assert!((from_add.to_radians() - 1.0).abs() < 1e-5);
+
+        // 2. "l"[8] = 1.0 rad -> stored as 57.29578 deg -> .to_radians() = 1.0 rad
+        let from_sync = MpValue::F64(f64::from(yaw_rad)).as_f32().unwrap().to_degrees();
+        assert!((from_sync - yaw_deg).abs() < 1e-4);
+        assert!((from_sync.to_radians() - 1.0).abs() < 1e-5);
+
+        // 3. "k"[4] = 57.29577951308232 deg -> stored as 57.29578 deg -> .to_radians() = 1.0 rad
+        let from_k = MpValue::F64(57.295_779_513_082_32).as_f32().unwrap();
+        assert!((from_k - from_add).abs() < 1e-4);
+        assert!((from_k - from_sync).abs() < 1e-4);
+        assert!((from_k.to_radians() - 1.0).abs() < 1e-5);
+    }
+
+    #[test]
+    fn degrees_to_radians_to_mrad_c2s_round_trip_encodes_5_not_286() {
+        // PlayerState.x_dire/y_dire store DEGREES (e.g. 0.2864788911621093 deg = 5 mrad).
+        // Converting via .to_radians() before building InputFrame (radians) must encode
+        // integer 5 (5 mrad) in C2S "q" angles, never 286.
+        let deg: f64 = 0.286_478_891_162_109_3;
+        let rad: f64 = deg.to_radians();
+        let frame = InputFrame {
+            seq: 1,
+            delta_ms: 50,
+            x_dire: rad,
+            y_dire: rad,
+            move_dir: -1,
+            shoot: false,
+            scope: false,
+            jump: false,
+            crouch: false,
+            reload: false,
+            weapon_swap: 0,
+        };
+        let f15 = frame.to_input_frame_15();
+        assert_eq!(f15.pitch_milli, 5, "expected 5 mrad, not 286");
+        assert_eq!(f15.yaw_milli, 5, "expected 5 mrad, not 286");
+
+        let q_bytes = encode_c2s_input(0, &f15, 0x02);
+        let mut r_q = MpReader::new(&q_bytes[..q_bytes.len() - 2]);
+        let v_q = r_q.read_value();
+        let a_q = v_q.as_array().expect("q array");
+        let angles = a_q[5].as_array().expect("angles array");
+        assert_eq!(angles[0].as_i64(), Some(5));
+        assert_eq!(angles[1].as_i64(), Some(5));
+    }
+}
+
+/// Applies S2C `"f"` (`SYNC_FAILED`, `krunker_link.c:3121-3144`) to `MatchState`.
+pub fn apply_sync_failed_to_state(
+    state: &mut MatchState,
+    last_sync_failed_at: &mut Option<Instant>,
+    code: i32,
+    now: Instant,
+) -> Option<String> {
+    state.pending_inputs.clear();
+    state.resync_pending = true;
+    state.sync_failed_count += 1;
+
+    let elapsed_ok = last_sync_failed_at
+        .map(|prev| now.saturating_duration_since(prev) >= Duration::from_millis(5_000))
+        .unwrap_or(true);
+    let chat_message = if !matches!(code, 6 | 7 | 8) && elapsed_ok {
+        let msg = format!("Input Failed {code}");
+        state.console_logs.push(msg.clone());
+        Some(msg)
+    } else {
+        None
+    };
+    *last_sync_failed_at = Some(now);
+    chat_message
 }

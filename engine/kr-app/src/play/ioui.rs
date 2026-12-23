@@ -5,8 +5,7 @@
 // --- GENERATED STUBS (from _meta/FUNCTION-MANIFEST.json) ---
 
 // evidence=wasm-export | confidence=crate-only | wasm_index=14133 | export="%kA" | symbol=kr_app::play::ioui::unknown
-// detail: wasm-objdump -d i32.const xref to data-section string(s): kr_app::play::ioui
-// ADAPTER wrapping WASM-only export wasm_index=14133 ("%kA"): no x86-64 native body exists in linux-x64-krunker.
+// ADAPTER (WASM-only export, no native address) — wasm_index=14133 ("%kA")
 pub fn wasm_export_ka_14133(_a0: i32) {
     // WASM-only export (wasm_index=14133, export "%kA"); no native x86-64 counterpart.
 }

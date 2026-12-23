@@ -336,8 +336,28 @@ impl GameSession {
             WsOpcode::Ping => Ok(MatchEvent::Ping),
             WsOpcode::Pong => Ok(MatchEvent::Pong),
             WsOpcode::Binary | WsOpcode::Text | WsOpcode::Continuation => {
+                if let Ok(text) = std::str::from_utf8(&frame.payload) {
+                    if text.contains("Connection Banned 0x3") || text.contains("000009") {
+                        self.state = SessionState::Disconnected;
+                        return Err(TransportError::BannedDatacenterEgress {
+                            reason: text.to_string(),
+                            code: "000009".to_string(),
+                        });
+                    }
+                }
                 let val = decode_js_value(&frame.payload);
                 if let JsValue::Array(ref elems) = val {
+                    if elems.iter().any(|e| {
+                        e.as_str().is_some_and(|s| {
+                            s.contains("Connection Banned 0x3") || s.contains("000009")
+                        })
+                    }) {
+                        self.state = SessionState::Disconnected;
+                        return Err(TransportError::BannedDatacenterEgress {
+                            reason: "Connection Banned 0x3".to_string(),
+                            code: "000009".to_string(),
+                        });
+                    }
                     if let Some(JsValue::Str(tag)) = elems.first() {
                         match tag.as_str() {
                             "pi" => {
@@ -368,7 +388,7 @@ impl GameSession {
     }
 }
 
-fn percent_encode(s: &str) -> String {
+pub(crate) fn percent_encode(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     for b in s.bytes() {
         match b {

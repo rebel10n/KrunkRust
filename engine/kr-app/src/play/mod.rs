@@ -19667,7 +19667,7 @@ struct Locals2CBAC0 {
 
 // split-helper 1/5 | addr=0x2cbac0 | source=crates/kr-app/src/play/mod.rs:2118 | blocks=0..40
 #[inline(never)]
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
+#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code, unreachable_patterns)]
 fn sub_2cbac0_part0(l: &mut Locals2CBAC0, pc: usize) -> Option<usize> {
     #[allow(non_snake_case)] let free = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
     #[allow(non_snake_case)] let sub_1841720 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
@@ -19863,7 +19863,7 @@ fn sub_2cbac0_part0(l: &mut Locals2CBAC0, pc: usize) -> Option<usize> {
 
 // split-helper 2/5 | addr=0x2cbac0 | source=crates/kr-app/src/play/mod.rs:2118 | blocks=40..80
 #[inline(never)]
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
+#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code, unreachable_patterns)]
 fn sub_2cbac0_part1(l: &mut Locals2CBAC0, pc: usize) -> Option<usize> {
     #[allow(non_snake_case)] let malloc = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
     #[allow(non_snake_case)] let memcmp = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
@@ -20034,7 +20034,7 @@ fn sub_2cbac0_part1(l: &mut Locals2CBAC0, pc: usize) -> Option<usize> {
 
 // split-helper 3/5 | addr=0x2cbac0 | source=crates/kr-app/src/play/mod.rs:2118 | blocks=80..120
 #[inline(never)]
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
+#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code, unreachable_patterns)]
 fn sub_2cbac0_part2(l: &mut Locals2CBAC0, pc: usize) -> Option<usize> {
     #[allow(non_snake_case)] let sub_1726d0 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
     match pc {
@@ -20193,7 +20193,7 @@ fn sub_2cbac0_part2(l: &mut Locals2CBAC0, pc: usize) -> Option<usize> {
 
 // split-helper 4/5 | addr=0x2cbac0 | source=crates/kr-app/src/play/mod.rs:2118 | blocks=120..160
 #[inline(never)]
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
+#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code, unreachable_patterns)]
 fn sub_2cbac0_part3(l: &mut Locals2CBAC0, pc: usize) -> Option<usize> {
     #[allow(non_snake_case)] let __readfsbyte = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
     #[allow(non_snake_case)] let __readfsqword = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
@@ -20361,7 +20361,7 @@ fn sub_2cbac0_part3(l: &mut Locals2CBAC0, pc: usize) -> Option<usize> {
 
 // split-helper 5/5 | addr=0x2cbac0 | source=crates/kr-app/src/play/mod.rs:2118 | blocks=160..199
 #[inline(never)]
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
+#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code, unreachable_patterns)]
 fn sub_2cbac0_part4(l: &mut Locals2CBAC0, pc: usize) -> Option<usize> {
     #[allow(non_snake_case)] let __readfsbyte = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
     #[allow(non_snake_case)] let __readfsdword = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
@@ -20556,7 +20556,7 @@ fn sub_2cbac0_part4(l: &mut Locals2CBAC0, pc: usize) -> Option<usize> {
 
 // evidence=ida-playable | addr=0x2cbac0 | size=2611B | source=crates/kr-app/src/play/mod.rs:2118
 // attributed_module=kr_app::play::ioui | attr_crate=kr-app | attr_source=crates/kr-app/src/play/ioui.rs:920 | confidence=low (uncertain)
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
+#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code, unreachable_patterns)]
 pub fn sub_2cbac0(mut a1: i64, mut a2: i64, mut a3: i64, mut a4: i64, mut a5: i64, mut a6: i64) {
     let mut l = Locals2CBAC0 {
         a1,

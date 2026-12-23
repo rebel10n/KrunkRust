@@ -471,8 +471,12 @@ pub fn encode_js_value(val: &JsValue, out: &mut Vec<u8>) {
             out.extend_from_slice(&v.to_bits().to_be_bytes());
         }
         JsValue::F64(v) => {
-            out.push(0xCB);
-            out.extend_from_slice(&v.to_bits().to_be_bytes());
+            if v.is_finite() && v.trunc() == *v && v.abs() <= 9_007_199_254_740_991.0 {
+                encode_js_value(&JsValue::Int(*v as i128), out);
+            } else {
+                out.push(0xCB);
+                out.extend_from_slice(&v.to_bits().to_be_bytes());
+            }
         }
         JsValue::Str(s) => {
             let bytes = s.as_bytes();
@@ -633,6 +637,24 @@ mod tests {
         encode_js_value(&original, &mut buf);
         let decoded = decode_js_value(&buf);
         assert_eq!(decoded, original);
+    }
+
+    #[test]
+    fn f64_integral_coercion_matches_shipped_msgpack() {
+        let mut buf_int = Vec::new();
+        encode_js_value(&JsValue::F64(42.0), &mut buf_int);
+        assert_eq!(buf_int, vec![0x2a]);
+
+        let mut buf_neg = Vec::new();
+        encode_js_value(&JsValue::F64(-40.0), &mut buf_neg);
+        assert_eq!(buf_neg, vec![0xd0, 0xd8]);
+
+        let mut buf_frac = Vec::new();
+        encode_js_value(&JsValue::F64(1.5), &mut buf_frac);
+        assert_eq!(
+            buf_frac,
+            vec![0xcb, 0x3f, 0xf8, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00]
+        );
     }
 
     #[test]

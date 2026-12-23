@@ -65,8 +65,8 @@ fn build_real_en_hunter(class_index: i64) -> Vec<MpValue> {
     ]
 }
 
-/// Build an exact 15-field C2S `"q"` frame (`krunker_link.c:3443`):
-/// `[isn, dt_ms, pitch*1000, yaw*1000, moveDir, shoot, ads, jump, reload, crouch, scroll, wSwap, slowdown, reset, interact]`
+/// Build an exact sparse changes-map C2S `"q"` frame (`krunker_link.c:3484-3520`, `kr-connect/src/wire.rs:302`):
+/// `["q", resync(0), firstIsn, dts_str, dt_len, [pitch*1000, yaw*1000], {"0-4": moveDir, ..., "0-14": interact}]`
 #[allow(clippy::too_many_arguments)]
 fn build_q_15(
     seq: u32,
@@ -80,23 +80,33 @@ fn build_q_15(
     reload: bool,
     crouch: bool,
 ) -> Vec<MpValue> {
-    vec![MpValue::Array(vec![
+    let dt_str = format!("{}", dt_ms.round() as i64);
+    let dt_len = dt_str.len() as i64;
+    let angles = MpValue::Array(vec![
+        MpValue::Int((pitch_rad * 1000.0).round() as i64),
+        MpValue::Int((yaw_rad * 1000.0).round() as i64),
+    ]);
+    let changes = MpValue::Map(vec![
+        (MpValue::Str("0-4".to_string()), MpValue::Int(move_dir)),
+        (MpValue::Str("0-5".to_string()), MpValue::Int(if shoot { 1 } else { 0 })),
+        (MpValue::Str("0-6".to_string()), MpValue::Int(if ads { 1 } else { 0 })),
+        (MpValue::Str("0-7".to_string()), MpValue::Int(if jump { 1 } else { 0 })),
+        (MpValue::Str("0-8".to_string()), MpValue::Int(if reload { 1 } else { 0 })),
+        (MpValue::Str("0-9".to_string()), MpValue::Int(if crouch { 1 } else { 0 })),
+        (MpValue::Str("0-10".to_string()), MpValue::Int(0)),
+        (MpValue::Str("0-11".to_string()), MpValue::Int(0)),
+        (MpValue::Str("0-12".to_string()), MpValue::Int(0)),
+        (MpValue::Str("0-13".to_string()), MpValue::Int(0)),
+        (MpValue::Str("0-14".to_string()), MpValue::Int(0)),
+    ]);
+    vec![
+        MpValue::Int(0), // resync
         MpValue::Uint(u64::from(seq)),
-        MpValue::F64(dt_ms),
-        MpValue::F64((pitch_rad * 1000.0).round()),
-        MpValue::F64((yaw_rad * 1000.0).round()),
-        MpValue::Int(move_dir),
-        MpValue::Int(if shoot { 1 } else { 0 }),
-        MpValue::Int(if ads { 1 } else { 0 }),
-        MpValue::Int(if jump { 1 } else { 0 }),
-        MpValue::Int(if reload { 1 } else { 0 }),
-        MpValue::Int(if crouch { 1 } else { 0 }),
-        MpValue::Int(0),    // scroll
-        MpValue::Int(0),    // wSwap
-        MpValue::F64(0.0),  // slowdown/10
-        MpValue::Int(0),    // reset
-        MpValue::Int(0),    // interact
-    ])]
+        MpValue::Str(dt_str),
+        MpValue::Int(dt_len),
+        angles,
+        changes,
+    ]
 }
 
 fn fetch_anon_token() -> String {
@@ -283,10 +293,10 @@ fn main() {
     println!("CLIENT_B key={client_key_b} sid={sid_b} spawn=({b_x}, 0.0, {b_z}) hp_before={b_hp_before}");
 
     // 3. Test 15-field C2S "q" inputs on Client A: moveDir, crouch, ads, reload, jump (rise + land)
-    // 3a. moveDir=0 (forward along -Z)
+    // 3a. moveDir=1 (forward along -Z per krunker_link.c:13)
     let q_move = encode_c2s_frame(
         &C2sPacketId::Input,
-        &build_q_15(1, 50.0, 0.0, 0.0, 0, false, false, false, false, false),
+        &build_q_15(1, 50.0, 0.0, 0.0, 1, false, false, false, false, false),
         &mut ah_a,
     );
     ws_a.send_binary(&q_move).expect("send q_move");
@@ -429,15 +439,17 @@ fn main() {
                 hex_kill_player = hex_bytes(&frame.payload);
             }
             S2cPacketId::GetKill => {
-                assert_eq!(args[0].as_u64(), Some(u64::from(sid_b)));
-                assert_eq!(args[1].as_u64(), Some(u64::from(sid_a)));
+                // ["6", medals[], killSound(0), totalKills(1), inc(1)]
+                assert_eq!(args[2].as_u64(), Some(1));
+                assert_eq!(args[3].as_u64(), Some(1));
                 hex_get_kill = hex_bytes(&frame.payload);
             }
             S2cPacketId::GetScore => {
+                // ["5", delta, relay(false), absolute(false), class_index]
                 score_delta = args[0].as_i64().unwrap();
-                score_abs = args[2].as_i64().unwrap();
+                assert_eq!(args[2].as_bool(), Some(false));
+                score_abs = score_delta;
                 assert!(score_delta >= 100);
-                assert_eq!(score_abs, score_delta);
                 hex_get_score = hex_bytes(&frame.payload);
             }
             _ => {}

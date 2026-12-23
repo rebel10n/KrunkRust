@@ -30,20 +30,20 @@ A mechanical Hex-Rays transpile is not a port. Translating C syntax into compili
 | `kr-script` | 62 | 0 | 0 | 62 | 0 | 0 | 0 | 0 |
 | `kr-services` | 399 | 0 | 1 | 398 | 0 | 0 | 0 | 0 |
 | `kr-sim` | 95 | 0 | 5 | 88 | 1 | 0 | 0 | 1 |
-| `kr-ui` | 940 | 0 | 33 | 712 | 1 | 186 | 6 | 2 |
+| `kr-ui` | 940 | 0 | 25 | 721 | 1 | 185 | 6 | 2 |
 | `kr-uijs` | 111 | 0 | 0 | 102 | 0 | 0 | 7 | 2 |
-| **Total** | **2857** | **0** | **53** | **2335** | **4** | **442** | **13** | **10** |
+| **Total** | **2857** | **0** | **45** | **2344** | **4** | **441** | **13** | **10** |
 
-Body classes (`meta/verify-1to1.truth.tsv`): `TRANSPILE_WITH_STUBS=2114`, `DEAD_CODE=221`, `EMPTY=446`, `REAL_PORT=53`, `THUNK=13`, `NOT_PRESENT=10`.
-Ledger-indexed markers: `xor_stubs=37119`, `dropped_writes=72737`, `unrecovered=5988`, `dead_branches=9636`, `commented_c=57135`. Repo-wide greps of `engine/`: `37,124` `_r ^= v` hits across `179` files and `59,140` `let _ = ((` hits across `180` files.
+Body classes (`meta/verify-1to1.truth.tsv`): `TRANSPILE_WITH_STUBS=2137`, `DEAD_CODE=207`, `EMPTY=445`, `REAL_PORT=45`, `THUNK=13`, `NOT_PRESENT=10`.
+Ledger-indexed markers: `xor_stubs=39334`, `dropped_writes=76671`, `unrecovered=6101`, `dead_branches=9342`, `commented_c=53208`. Repo-wide greps of `engine/`: `39,340` `_r ^= v` hits across `189` files and `62,362` `let _ = ((` hits across `190` files.
 
-Worst offenders: `kr-ui` (940 total, 712 `STUBBED`, 186 `STUB_TODO`, 33 `PORTED_PARTIAL`, 0 `PORTED_1TO1`), `kr-screens` (306 total, 213 `STUBBED`, 90 `STUB_TODO`, 2 `PORTED_PARTIAL`, 0 `PORTED_1TO1`), `kr-render` (265 total, 127 `STUBBED`, 131 `STUB_TODO`, 4 `PORTED_PARTIAL`, 0 `PORTED_1TO1`), `kr-hud` (35 total, all 35 `STUB_TODO`), `kr-app` (301 total, 292 `STUBBED`, 6 `PORTED_PARTIAL`, 1 `EMPTY`, 0 `PORTED_1TO1`), `kr-net` (49 total, all 49 `STUBBED`), `kr-data` (82 total, all 82 `STUBBED`), `kr-services` (399 total, 398 `STUBBED`, 1 `PORTED_PARTIAL`, 0 `PORTED_1TO1`).
+Worst offenders: `kr-ui` (940 total, 721 `STUBBED`, 185 `STUB_TODO`, 25 `PORTED_PARTIAL`, 0 `PORTED_1TO1`), `kr-screens` (306 total, 213 `STUBBED`, 90 `STUB_TODO`, 2 `PORTED_PARTIAL`, 0 `PORTED_1TO1`), `kr-render` (265 total, 127 `STUBBED`, 131 `STUB_TODO`, 4 `PORTED_PARTIAL`, 0 `PORTED_1TO1`), `kr-hud` (35 total, all 35 `STUB_TODO`), `kr-app` (301 total, 292 `STUBBED`, 6 `PORTED_PARTIAL`, 1 `EMPTY`, 0 `PORTED_1TO1`), `kr-net` (49 total, all 49 `STUBBED`), `kr-data` (82 total, all 82 `STUBBED`), `kr-services` (399 total, 398 `STUBBED`, 1 `PORTED_PARTIAL`, 0 `PORTED_1TO1`).
 
 Surviving `PORTED_1TO1` rows in `meta/verify-1to1.truth.tsv` (0):
 - None (`0 / 2857`). The final 3 rows that survived round 1 were disproved in round 2:
   - `0xb023e0` (`kr-input`, `engine/kr-input/src/binds.rs:29643`): `stripped_ptr_deref(c_derefs=48)` (pointer derefs stripped to integer arithmetic).
   - `0xf0e0c4` (`kr-services`, `engine/kr-services/src/loadout.rs:349`): `dropped_lookup_table(byte_2E8C7A0)` (`.rodata` table replaced with `0_i64`).
-  - `0x10e5ff0` (`kr-ui`, `engine/kr-ui/src/dom.rs:280028`): `dropped_lookup_table(byte_2E8CAE0)` (table lookup replaced with `return 0_i64;`).
+  - `0x10e5ff0` (`kr-ui`, `engine/kr-ui/src/dom.rs:277555`): `dropped_lookup_table(byte_2E8CAE0)` (table lookup replaced with `return 0_i64;`).
 
 ## Worked examples: 8 downgraded rows
 
@@ -75,7 +75,7 @@ Surviving `PORTED_1TO1` rows in `meta/verify-1to1.truth.tsv` (0):
   - `0x10416b0` `reset_player_ammo` (`sim.rs:672`, 33 LOC vs 164-line IDA function).
 - Additional `kr-server` `PORTED_PARTIAL` groups: `0xfe3030` (`proc_inputs_step`), `0x100aa70` (`resolve_hitscan`), `0x10566d0` (`tick_objectives`), `0x1036830` (`objective_pickup_ammo`, present in `meta/ida-playable/MANIFEST.tsv`, 5,370 B in `bodies.tar.gz`), `0xb77720`/`0x863ca0` (protocol), and `replication.rs` (21/22 S2C encoders).
 - `kr-server` server-only `UNMAPPED` files: `room.rs`, `scoring.rs`, `listener.rs`, `main.rs`, `lib.rs`, plus `bin/edge_harness.rs`.
-- Latest wire ledger and round-7 audit status (in `/home/dev/src/krunker-rs/crates/kr-server/WIRE_LEDGER.md`, awaiting fold into `engine/kr-server`): `2` `PORTED_1TO1` (`0xb08ed0` `percent_decode`, `0xff8e80` `player_collides_world`), `15` `PORTED_PARTIAL`, `6` file-groups `UNMAPPED`, **`23/23` S2C encoders byte-exact**. Verified across **`41/41`** harness checks, **`13/13`** `kr-server` tests, and **`19/19`** `kr-connect` tests; cleared to ship by the 7-round adversarial wire audit (client tree counts remain unchanged at `PORTED_1TO1 = 0` of `2,857`, `2,335 STUBBED`).
+- Latest wire ledger and round-7 audit status (`engine/kr-server/WIRE_LEDGER.md`): `2` `PORTED_1TO1` (`0xb08ed0` `percent_decode`, `0xff8e80` `player_collides_world`), `15` `PORTED_PARTIAL`, `6` file-groups `UNMAPPED`, **`23/23` S2C encoders byte-exact**. Verified across **`41/41`** round-7 harness checks, **`16/16`** `kr-server` tests, **`19/19`** `kr-connect` tests, and **`8/8`** `kr-live` tests (1 ignored live TLS); cleared to ship by the 7-round adversarial wire audit (client tree truth counts: `PORTED_1TO1 = 0` of `2,857`, `2,344 STUBBED`).
 
 ## Automated `check_fidelity` gate (`meta/verify-1to1.tsv`)
 
@@ -108,9 +108,9 @@ Surviving `PORTED_1TO1` rows in `meta/verify-1to1.truth.tsv` (0):
 | `kr-services` | 399 | 1 | 1 | 397 | 0 | 0 | 0 | 0 |
 | `kr-sim` | 95 | 0 | 3 | 91 | 0 | 0 | 0 | 1 |
 | `kr-snapshot` | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
-| `kr-ui` | 940 | 1 | 71 | 674 | 0 | 186 | 6 | 2 |
+| `kr-ui` | 940 | 1 | 58 | 688 | 0 | 185 | 6 | 2 |
 | `kr-uijs` | 111 | 0 | 0 | 102 | 0 | 0 | 7 | 2 |
-| **Total** | **2857** | **4** | **87** | **2301** | **0** | **442** | **13** | **10** |
+| **Total** | **2857** | **4** | **74** | **2315** | **0** | **441** | **13** | **10** |
 
 ## Automated gate PORTED_1TO1 list (4)
 
@@ -119,4 +119,4 @@ Surviving `PORTED_1TO1` rows in `meta/verify-1to1.truth.tsv` (0):
 | `0xa78aa0` | `kr-entity` | `kr_entity_sys` | `sub_a78aa0` | `engine/kr-entity/src/sys.rs:20537` |
 | `0xb023e0` | `kr-input` | `kr_input_binds` | `sub_b023e0` | `engine/kr-input/src/binds.rs:29643` |
 | `0xf0e0c4` | `kr-services` | `kr_services_loadout` | `sub_f0e0c4` | `engine/kr-services/src/loadout.rs:349` |
-| `0x10e5ff0` | `kr-ui` | `kr_ui_dom` | `sub_10e5ff0` | `engine/kr-ui/src/dom.rs:280028` |
+| `0x10e5ff0` | `kr-ui` | `kr_ui_dom` | `sub_10e5ff0` | `engine/kr-ui/src/dom.rs:277555` |

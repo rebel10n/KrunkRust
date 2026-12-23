@@ -40,11 +40,12 @@ pub fn encode_init_load(
     tick_rate: u32,
     game_id: &str,
 ) -> Vec<u8> {
-    let config_map = MpValue::Map(vec![
+    let net_map = MpValue::Map(vec![
         (MpValue::Str("snf".to_string()), MpValue::Uint(u64::from(tick_rate))),
         (MpValue::Str("tf".to_string()), MpValue::Uint(u64::from(tick_rate))),
         (MpValue::Str("sf".to_string()), MpValue::Uint(u64::from(tick_rate))),
     ]);
+    let lobby_config = MpValue::Map(Vec::new());
     encode_s2c_with_trailer(
         &S2cPacketId::InitGame,
         &[
@@ -52,15 +53,15 @@ pub fn encode_init_load(
             MpValue::Uint(u64::from(mode_index)),    // [1] mode_index (0 = FFA)
             MpValue::Uint(0),                        // [2] eventIndex
             MpValue::Uint(0),                        // [3] reserved/version
-            config_map,                              // [4] lobby config map (snf/tf/sf)
+            MpValue::Array(Vec::new()),              // [4] teamScores: array of [team, score, flagStr] (krunker_link.c:1775; [] for FFA)
             MpValue::Nil,                            // [5] host_id (nil = official non-custom)
-            MpValue::Uint(0),                        // [6]
+            lobby_config,                            // [6] lobby config map (KRUNKER_INIT_ARG_CONFIG = 6)
             MpValue::Nil,                            // [7]
             MpValue::Nil,                            // [8]
             MpValue::Nil,                            // [9] custom map object (nil = stock map)
             MpValue::Str(String::new()),             // [10] map_hash
             MpValue::Uint(0),                        // [11]
-            MpValue::Uint(0),                        // [12]
+            net_map,                                 // [12] networking rates {snf, tf, sf} (KRUNKER_INIT_ARG_NETWORKING = 12)
             MpValue::Uint(0),                        // [13]
             MpValue::Bool(true),                     // [14] is_official
             MpValue::Bool(false),                    // [15] is_comp
@@ -84,9 +85,10 @@ pub fn encode_init_load_signal() -> Vec<u8> {
     encode_s2c_with_trailer(&S2cPacketId::InitLoad, &[])
 }
 
-/// Encode `"ready"` (`READY`, `0x11`) `[]`.
+/// Encode `"ready"` (`READY`, `0x11`) `[1]` — `arg0` MUST be truthy (`1`) or the shipped
+/// client immediately calls `ws.close(1000)` (`krunker_link_test.c:2704-2716`).
 pub fn encode_ready() -> Vec<u8> {
-    encode_s2c_with_trailer(&S2cPacketId::Ready, &[])
+    encode_s2c_with_trailer(&S2cPacketId::Ready, &[MpValue::Uint(1)])
 }
 
 /// Encode `"frs"` (`ENTER_GAME`, `0x56`) `[]` — acknowledges C2S `"en"`.
@@ -128,27 +130,65 @@ pub fn encode_update_timer(seconds_left: i64, state: u64) -> Vec<u8> {
     )
 }
 
-/// Encode `"0"` (`ADD_PLAYERS`) flat list with exact stride `53` (`KRUNKER_ADD_STRIDE`).
-/// Offsets: `0=id(socket_id), 1=sid, 2..=4=x/y/z, 5=name, 6=classIndex, 7=health, 8=maxHealth,
-/// 9=team, 10=level, 11=clan, 18=xDire, 44=isBot`.
+/// Encode `"0"` (`ADD_PLAYERS`) flat list with exact stride `53` (`KRUNKER_ADD_STRIDE`),
+/// populating all 53 fields per `krunker_build.h:113-162` and `krunker_link.c:473-560`.
 pub fn encode_add_players(players: &[(&str, &PlayerSim)]) -> Vec<u8> {
     let mut flat = Vec::with_capacity(players.len() * ADD_PLAYERS_STRIDE);
     for (socket_id, p) in players {
         let mut slot = vec![MpValue::Nil; ADD_PLAYERS_STRIDE];
-        slot[0] = MpValue::Str((*socket_id).to_string());
-        slot[1] = MpValue::Uint(u64::from(p.id));
-        slot[2] = MpValue::F64(p.x);
-        slot[3] = MpValue::F64(p.y);
-        slot[4] = MpValue::F64(p.z);
-        slot[5] = MpValue::Str(p.name.clone());
-        slot[6] = MpValue::Int(p.class_index);
-        slot[7] = MpValue::Int(i64::from(p.health));
-        slot[8] = MpValue::Int(i64::from(p.max_health));
-        slot[9] = MpValue::Uint(u64::from(p.team));
-        slot[10] = MpValue::Uint(1); // level
-        slot[11] = MpValue::Str(String::new()); // clan
-        slot[18] = MpValue::F64(p.pitch); // xDire
-        slot[44] = MpValue::Bool(false); // isBot
+        slot[0] = MpValue::Str((*socket_id).to_string()); // KRUNKER_ADD_ID
+        slot[1] = MpValue::Uint(u64::from(p.id));         // KRUNKER_ADD_SID
+        slot[2] = MpValue::F64(p.x);                      // KRUNKER_ADD_X
+        slot[3] = MpValue::F64(p.y);                      // KRUNKER_ADD_Y
+        slot[4] = MpValue::F64(p.z);                      // KRUNKER_ADD_Z
+        slot[5] = MpValue::Str(p.name.clone());           // KRUNKER_ADD_NAME
+        slot[6] = MpValue::Int(p.class_index);            // KRUNKER_ADD_CLASS_INDEX
+        slot[7] = MpValue::Int(i64::from(p.health));      // KRUNKER_ADD_HEALTH
+        slot[8] = MpValue::Int(i64::from(p.max_health));  // KRUNKER_ADD_MAX_HEALTH
+        slot[9] = MpValue::Uint(u64::from(p.team));       // KRUNKER_ADD_TEAM
+        slot[10] = MpValue::Uint(1);                      // KRUNKER_ADD_LEVEL
+        slot[11] = MpValue::Str(String::new());           // KRUNKER_ADD_CLAN
+        slot[12] = MpValue::Array(vec![MpValue::Int(-1), MpValue::Int(-1)]); // KRUNKER_ADD_SKINS
+        slot[13] = MpValue::Int(-1);                      // KRUNKER_ADD_HAT_INDEX
+        slot[14] = MpValue::Int(-1);                      // KRUNKER_ADD_BODY_INDEX
+        slot[15] = MpValue::Int(2);                       // KRUNKER_ADD_SEC_INDEX (Pistol)
+        slot[16] = MpValue::Bool(false);                  // KRUNKER_ADD_IS_HACKER
+        slot[17] = MpValue::Nil;                          // customLoadout (nil = class default)
+        slot[18] = MpValue::F64(p.yaw);                   // KRUNKER_ADD_X_DIRE (yaw rad)
+        slot[19] = MpValue::Int(-1);                      // KRUNKER_ADD_MELEE_INDEX
+        slot[20] = MpValue::Uint(0);                      // KRUNKER_ADD_SKIN_COL_INDEX
+        slot[21] = MpValue::Nil;                          // propID (nil = not Prop Hunt)
+        slot[22] = MpValue::Uint(0);                      // KRUNKER_ADD_ATTACH_INDEX
+        slot[23] = MpValue::Int(-1);                      // KRUNKER_ADD_PC_STAT_INDEX
+        slot[24] = MpValue::Int(-1);                      // KRUNKER_ADD_DYE_INDEX
+        slot[25] = MpValue::Bool(false);                  // KRUNKER_ADD_FEATURED
+        slot[26] = MpValue::Int(-1);                      // KRUNKER_ADD_FLAG_INDEX
+        slot[27] = MpValue::Uint(0);                      // KRUNKER_ADD_PREMIUM_T
+        slot[28] = MpValue::Str(p.name.clone());          // KRUNKER_ADD_ALIAS
+        slot[29] = MpValue::Int(-1);                      // KRUNKER_ADD_SHOE_INDEX
+        slot[30] = MpValue::Int(-1);                      // KRUNKER_ADD_WAIST_INDEX
+        slot[31] = MpValue::Uint(0);                      // KRUNKER_ADD_ACCID
+        slot[32] = MpValue::Uint(0);                      // KRUNKER_ADD_HAIR_COL
+        slot[33] = MpValue::Int(-1);                      // KRUNKER_ADD_FACE_INDEX
+        slot[34] = MpValue::Int(-1);                      // KRUNKER_ADD_PET_INDEX
+        slot[35] = MpValue::Int(-1);                      // KRUNKER_ADD_BADGE_INDEX
+        slot[36] = MpValue::Int(-1);                      // KRUNKER_ADD_WRIST_INDEX
+        slot[37] = MpValue::Bool(false);                  // KRUNKER_ADD_IS_JUGGERNAUT
+        slot[38] = MpValue::F64(if p.head_mlt > 0.0 { p.head_mlt } else { 1.0 }); // KRUNKER_ADD_HEAD_MLT
+        slot[39] = MpValue::Array(vec![MpValue::Int(-1), MpValue::Int(-1)]); // KRUNKER_ADD_CHARMS
+        slot[40] = MpValue::Array(Vec::new());            // KRUNKER_ADD_UPGRADES
+        slot[41] = MpValue::Int(-1);                      // KRUNKER_ADD_BACK_INDEX
+        slot[42] = MpValue::Int(-1);                      // KRUNKER_ADD_HEAD_INDEX
+        slot[43] = MpValue::Int(-1);                      // KRUNKER_ADD_PLAYER_CARD_INDEX
+        slot[44] = MpValue::Bool(false);                  // KRUNKER_ADD_IS_BOT
+        slot[45] = MpValue::Bool(false);                  // KRUNKER_ADD_BUSY
+        slot[46] = MpValue::Uint(0);                      // KRUNKER_ADD_RANKED_RANK
+        slot[47] = MpValue::Uint(0);                      // KRUNKER_ADD_CLAN_ID
+        slot[48] = MpValue::Uint(0);                      // KRUNKER_ADD_CLAN_LOGO
+        slot[49] = MpValue::Nil;                          // reserved in 10.0.3
+        slot[50] = MpValue::Uint(0);                      // KRUNKER_ADD_CLAN_BANNER_COLOR
+        slot[51] = MpValue::Bool(false);                  // KRUNKER_ADD_CREATOR_BADGE
+        slot[52] = MpValue::Int(-1);                      // KRUNKER_ADD_TITLE_INDEX
         flat.extend(slot);
     }
     encode_s2c_with_trailer(&S2cPacketId::AddPlayers, &[MpValue::Array(flat)])
@@ -200,25 +240,68 @@ pub fn encode_sync_player(p: &PlayerSim, ping_ms: u32) -> Vec<u8> {
     state[5] = MpValue::F64(p.vel_y); // velY
     state[6] = MpValue::F64(p.vel_x); // velX
     state[7] = MpValue::F64(p.vel_z); // velZ
-    state[8] = MpValue::F64(p.pitch); // xDire
+    state[8] = MpValue::F64(p.yaw); // KRUNKER_SYNC_X_DIRE (yaw rad, krunker_link.c:695)
     state[9] = MpValue::Bool(p.on_ground); // onGround
-    state[10] = MpValue::Bool(false); // didJump
-    state[11] = MpValue::Bool(false); // didJumpW
-    state[12] = MpValue::Uint(0); // wallJumpC
-    state[13] = MpValue::Bool(false); // onWall
+    state[10] = MpValue::Bool(p.did_jump); // didJump
+    state[11] = MpValue::Bool(p.wall_dir_index > 0 && !p.on_ground); // didJumpW
+    state[12] = MpValue::Uint(u64::from(p.wall_jump_count)); // wallJumpC
+    state[13] = MpValue::Uint(u64::from(p.wall_dir_index)); // onWall (0=none, 1..4=side)
     state[14] = MpValue::Bool(false); // onLadder
-    state[15] = MpValue::F64(p.aim_val); // aimVal
+    state[15] = MpValue::F64(p.aim_val); // aimVal (1.0=hip, 0.0=ADS)
     state[16] = MpValue::F64(if p.crouching { 1.0 } else { 0.0 }); // crouchVal
     state[17] = MpValue::Uint(u64::from(p.weapon_slot)); // weapon
-    state[18] = MpValue::F64(p.slide_timer); // slideTimer
+    state[18] = MpValue::F64(p.slide_timer * 1000.0); // slideTimer (ms, krunker_link.c:702)
     state[19] = MpValue::Bool(p.on_ground); // canSlide
     state[20] = MpValue::Bool(false); // onTerrain
     state[21] = MpValue::F64(0.0); // xVelC
     state[22] = MpValue::F64(0.0); // zVelC
     state[23] = MpValue::Nil; // grapple
     state[24] = MpValue::F64(0.0); // canSlideT
-    state[25] = MpValue::Array(Vec::new()); // _protected
+    state[25] = MpValue::Uint(0); // _protected (numeric 0, krunker_link.c:648)
     encode_s2c_with_trailer(&S2cPacketId::SyncPlayer, &[MpValue::Array(state)])
+}
+
+/// Encode `"l"` (`SYNC_PLAYER`) full 27-element state array (`26` base fields + `[26]` controlled-entity tail `0`,
+/// `krunker_link.c:648`).
+pub fn encode_sync_player_v27(p: &PlayerSim, ping_ms: u32) -> Vec<u8> {
+    let mut state = vec![MpValue::Nil; SYNC_PLAYER_MIN_FIELDS + 1];
+    state[0] = MpValue::Uint(u64::from(p.last_input_seq));
+    state[1] = MpValue::Uint(u64::from(ping_ms));
+    state[2] = MpValue::F64(p.x);
+    state[3] = MpValue::F64(p.y);
+    state[4] = MpValue::F64(p.z);
+    state[5] = MpValue::F64(p.vel_y);
+    state[6] = MpValue::F64(p.vel_x);
+    state[7] = MpValue::F64(p.vel_z);
+    state[8] = MpValue::F64(p.yaw);
+    state[9] = MpValue::Bool(p.on_ground);
+    state[10] = MpValue::Bool(p.did_jump);
+    state[11] = MpValue::Bool(p.wall_dir_index > 0 && !p.on_ground);
+    state[12] = MpValue::Uint(u64::from(p.wall_jump_count));
+    state[13] = MpValue::Uint(u64::from(p.wall_dir_index));
+    state[14] = MpValue::Bool(false);
+    state[15] = MpValue::F64(p.aim_val);
+    state[16] = MpValue::F64(if p.crouching { 1.0 } else { 0.0 });
+    state[17] = MpValue::Uint(u64::from(p.weapon_slot));
+    state[18] = MpValue::F64(p.slide_timer * 1000.0);
+    state[19] = MpValue::Bool(p.on_ground);
+    state[20] = MpValue::Bool(false);
+    state[21] = MpValue::F64(0.0);
+    state[22] = MpValue::F64(0.0);
+    state[23] = MpValue::Nil;
+    state[24] = MpValue::F64(0.0);
+    state[25] = MpValue::Uint(0);
+    state[26] = MpValue::Uint(0); // controlled-entity tail
+    encode_s2c_with_trailer(&S2cPacketId::SyncPlayer, &[MpValue::Array(state)])
+}
+
+/// Encode `"f"` (`SYNC_FAILED`, `0x1F`) `[code]` (`krunker_link.c:3121-3144`).
+/// Triggers client `input_encoder_forget()` and sets `resync=1` on the next `"q"` window.
+pub fn encode_sync_failed(code: u32) -> Vec<u8> {
+    encode_s2c_with_trailer(
+        &S2cPacketId::Unknown("f".to_string()),
+        &[MpValue::Uint(u64::from(code))],
+    )
 }
 
 /// Encode `"2"` (`REMOVE_PLAYER`) `[sid]`.
@@ -292,45 +375,65 @@ pub fn encode_kill_player(rec: &KillRecord, victim_deaths: u32) -> Vec<u8> {
     )
 }
 
-/// Encode `"5"` (`GET_SCORE`) `[delta, relay, absolute, class_index]` (`argc = 4`).
-pub fn encode_get_score(delta: i32, relay: bool, absolute: i32, class_index: i64) -> Vec<u8> {
+/// Encode `"5"` (`GET_SCORE`, `0x3A`) `[delta, relay, absolute_bool, class_index]` (`argc = 4`,
+/// `krunker_link.c:1203`, `krunker_link_test.c:260`: `arg[2]` is a BOOL; `false` = incremental `+= delta`).
+pub fn encode_get_score(delta: i32, relay: bool, _absolute_score: i32, class_index: i64) -> Vec<u8> {
     encode_s2c_with_trailer(
         &S2cPacketId::GetScore,
         &[
             MpValue::Int(i64::from(delta)),
             MpValue::Bool(relay),
-            MpValue::Int(i64::from(absolute)),
+            MpValue::Bool(false),
             MpValue::Int(class_index),
         ],
     )
 }
 
-/// Encode `"6"` (`GET_KILL`) `[victim_sid, killer_sid]`.
-pub fn encode_get_kill(victim_sid: u32, killer_sid: u32) -> Vec<u8> {
+/// Encode `"6"` (`GET_KILL`, `0x31`) `[medals_array, killSound, totalKills, inc]`
+/// (`krunker_link.c:1218`, `krunker_link_test.c:282`).
+pub fn encode_get_kill(_victim_sid: u32, total_kills: u32) -> Vec<u8> {
     encode_s2c_with_trailer(
         &S2cPacketId::GetKill,
         &[
-            MpValue::Uint(u64::from(victim_sid)),
-            MpValue::Uint(u64::from(killer_sid)),
+            MpValue::Array(Vec::new()),
+            MpValue::Uint(0),
+            MpValue::Uint(u64::from(total_kills)),
+            MpValue::Uint(1),
         ],
     )
 }
 
-/// Encode `"ch"` (`ADD_CHAT`) `[sender_name, message, color]`.
+/// Encode `"ch"` (`ADD_CHAT`, `0x2A`) `[team(0), sender_name, message, kind(0), color(nil)]`
+/// (`krunker_link.c:878`, `krunker_link_test.c:619`).
 pub fn encode_chat(sender_name: &str, message: &str) -> Vec<u8> {
     encode_s2c_with_trailer(
         &S2cPacketId::AddChat,
         &[
+            MpValue::Uint(0),
             MpValue::Str(sender_name.to_string()),
             MpValue::Str(message.to_string()),
-            MpValue::Str("#ffffff".to_string()),
+            MpValue::Uint(0),
+            MpValue::Nil,
         ],
     )
 }
 
-/// Encode `"end"` (`END_GAME`, `0x13`) matching `krunker_link.c:1636` `on_end_game`:
+/// Encode `"sb"` (`SHOW_SPEECH_BUBBLE`, `0x97`) `[html, ms, sigh]` (`krunker_link_test.c:2719`).
+pub fn encode_speech_bubble(html: &str, ms: u64, sigh: bool) -> Vec<u8> {
+    encode_s2c_with_trailer(
+        &S2cPacketId::Unknown("sb".to_string()),
+        &[
+            MpValue::Str(html.to_string()),
+            MpValue::Uint(ms),
+            MpValue::Bool(sigh),
+        ],
+    )
+}
+
+/// Encode `"end"` (`END_GAME`, `0x78`) matching `krunker_link.c:1636` `on_end_game`:
 /// `[type(0), didWin(1), endData{ed, mts, vo, modeIndex}, winTeam(0)]`.
-/// `ed` is a flat array of `[sid, [name, ""], score, kills, deaths, reward]` rows.
+/// `ed` is a flat array of `[sid, [name, ""], score, kills, deaths, reward]` rows;
+/// `mts` contains mode-map strings like `"0-0"`.
 pub fn encode_end_game(summary: &MatchEndSummary) -> Vec<u8> {
     let mut ed = Vec::with_capacity(summary.scoreboard.len() * 6);
     for e in &summary.scoreboard {
@@ -346,7 +449,10 @@ pub fn encode_end_game(summary: &MatchEndSummary) -> Vec<u8> {
     }
     let end_data = MpValue::Map(vec![
         (MpValue::Str("ed".to_string()), MpValue::Array(ed)),
-        (MpValue::Str("mts".to_string()), MpValue::Array(vec![MpValue::Uint(0)])),
+        (
+            MpValue::Str("mts".to_string()),
+            MpValue::Array(vec![MpValue::Str("0-0".to_string())]),
+        ),
         (MpValue::Str("vo".to_string()), MpValue::Array(vec![MpValue::Uint(0)])),
         (MpValue::Str("modeIndex".to_string()), MpValue::Uint(0)),
     ]);
@@ -357,6 +463,45 @@ pub fn encode_end_game(summary: &MatchEndSummary) -> Vec<u8> {
             MpValue::Int(if summary.winner_id > 0 { 1 } else { -1 }), // didWin
             end_data,
             MpValue::Uint(0), // winTeam
+        ],
+    )
+}
+
+/// Encode `"end"` (`END_GAME`, `0x78`) full 8-arg shipped shape (`krunker_link.c:1636`):
+/// `[type(0), didWin, endData, winTeam(0), endIndex(0), reward(0), bpData(nil), items([])]`.
+pub fn encode_end_game_full(summary: &MatchEndSummary) -> Vec<u8> {
+    let mut ed = Vec::with_capacity(summary.scoreboard.len() * 6);
+    for e in &summary.scoreboard {
+        ed.push(MpValue::Uint(u64::from(e.player_id)));
+        ed.push(MpValue::Array(vec![
+            MpValue::Str(e.name.clone()),
+            MpValue::Str(String::new()),
+        ]));
+        ed.push(MpValue::Int(i64::from(e.score)));
+        ed.push(MpValue::Uint(u64::from(e.kills)));
+        ed.push(MpValue::Uint(u64::from(e.deaths)));
+        ed.push(MpValue::Uint(0));
+    }
+    let end_data = MpValue::Map(vec![
+        (MpValue::Str("ed".to_string()), MpValue::Array(ed)),
+        (
+            MpValue::Str("mts".to_string()),
+            MpValue::Array(vec![MpValue::Str("0-0".to_string())]),
+        ),
+        (MpValue::Str("vo".to_string()), MpValue::Array(vec![MpValue::Uint(0)])),
+        (MpValue::Str("modeIndex".to_string()), MpValue::Uint(0)),
+    ]);
+    encode_s2c_with_trailer(
+        &S2cPacketId::EndGame,
+        &[
+            MpValue::Uint(0),                                         // [0] type
+            MpValue::Int(if summary.winner_id > 0 { 1 } else { -1 }), // [1] didWin (-1 = draw)
+            end_data,                                                 // [2] endData
+            MpValue::Uint(0),                                         // [3] winTeam
+            MpValue::Uint(0),                                         // [4] endIndex
+            MpValue::Uint(0),                                         // [5] reward
+            MpValue::Nil,                                             // [6] bpData
+            MpValue::Array(Vec::new()),                               // [7] items
         ],
     )
 }

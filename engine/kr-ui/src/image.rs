@@ -20051,93 +20051,95 @@ pub fn sub_11368a0() {
     todo!()
 }
 
-// evidence=retdec-exact | addr=0x1304840 | size=231B | source=crates/kr-ui/src/image.rs:1518
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens)]
-pub fn sub_1304840(a1: i64) -> i64 {
-    let mut v1: i64 = 0_i64;
+// evidence=ida-playable | addr=0x1304840 | size=231B | source=crates/kr-ui/src/image.rs:1518
+#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code, unreachable_patterns)]
+pub fn sub_1304840(mut a1: i64) -> i64 {
+    let mut si128: i128 = 0_i128;
+    let mut v1: u64 = 0_u64;
     let mut v10: i64 = 0_i64;
-    let mut v11: i64 = 0_i64;
-    let mut v12: i64 = 0_i64;
-    let mut v13: i64 = 0_i64;
-    let mut v14: i64 = 0_i64;
-    let mut v15: i64 = 0_i64;
-    let mut v16: i64 = 0_i64;
-    let mut v17: i64 = 0_i64;
-    let mut v18: i64 = 0_i64;
-    let mut v19: i64 = 0_i64;
-    let mut v2: u64 = 0_u64;
-    let mut v20: i64 = 0_i64;
-    let mut v21: i64 = 0_i64;
-    let mut v22: i32 = 0_i32;
-    let mut v23: u16 = 0_u16;
-    let mut v24: i64 = 0_i64;
-    let mut v25: i64 = 0_i64;
-    let mut v26: i64 = 0_i64;
-    let mut v27: i32 = 0_i32;
-    let mut v28: u32 = 0_u32;
+    let mut v2: i64 = 0_i64;
     let mut v3: i64 = 0_i64;
     let mut v4: i64 = 0_i64;
     let mut v5: i64 = 0_i64;
     let mut v6: i64 = 0_i64;
     let mut v7: i64 = 0_i64;
-    let mut v8: i128 = 0_i128;
-    let mut v9: i64 = 0_i64;
-    v1 = (a1.wrapping_add(280_i64));
-    v2 = (0_i64 as u64);
-    if ((v2 as i64) >= 9223372036854775807_i64) {
-        return 0_i64;
-    }
-    v4 = 0_i64;
-    v5 = 0_i64;
-    v6 = 0_i64;
-    // *v1 = v2 + 1;
-    v7 = 0_i64;
-    v8 = (0_i64 as i128);
-    v9 = (v7.wrapping_add(16_i64));
-    v10 = 0_i64;
-    v11 = v7;
-    v12 = 0_i64;
-    v13 = 0_i64;
-    loop {
-        v15 = v12;
-        v16 = v11;
-        v14 = v10;
-        v17 = v9;
-        v9 = v17;
-        v18 = v16;
-        v19 = v13;
-        if (v13 == 0_i64) {
-            if (v15 == 0_i64) {
-                break;
+    let mut v8: i64 = 0_i64;
+    #[allow(non_snake_case)] let _mm_load_si128 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
+    #[allow(non_snake_case)] let _mm_movemask_epi8 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
+    #[allow(non_snake_case)] let sub_172700 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
+    let mut _pc: usize = 0;
+    let mut _steps: u32 = 0;
+    'cfg: loop {
+        _steps = _steps.wrapping_add(1);
+        if _steps > 100_000 { break 'cfg; }
+        match _pc {
+            0 => {
+                v1 = ((a1.wrapping_add(35_i64)) as u64);
+                _pc = if ((v1 as i64) >= 9223372036854775807_i64) { 1 } else { 2 };
             }
-            v20 = (v16.wrapping_sub(512_i64));
-            v21 = (v17.wrapping_add(16_i64));
-            v22 = (0_i64 as i32);
-            v23 = (0_i64 as u16);
-            v24 = v21;
-            v25 = v20;
-            while ((v23 as i64) == 0_i64) {
-                v20 = (v25.wrapping_sub(512_i64));
-                v21 = (v24.wrapping_add(16_i64));
-                v22 = (0_i64 as i32);
-                v23 = (0_i64 as u16);
-                v24 = v21;
-                v25 = v20;
+            1 => {
+                let _ = sub_172700(&[0_i64]);
+                _pc = 2;
             }
-            v9 = v21;
-            v18 = v20;
-            v19 = 0_i64;
+            2 => {
+                v2 = (a1.wrapping_add(22_i64));
+                v3 = (a1.wrapping_add(6_i64));
+                v4 = (a1.wrapping_add(9_i64));
+                v5 = (a1.wrapping_add(50_i64));
+                let _ = ((a1.wrapping_add(35_i64)), ((v1 as i64).wrapping_add(1_i64)));
+                v6 = (a1.wrapping_add(36_i64));
+                v7 = (a1.wrapping_add(39_i64));
+                v8 = (v6.wrapping_add(1_i64));
+                let _ = (0_i64, (!_mm_movemask_epi8(&[_mm_load_si128(&[v6])])));
+                v10 = 0_i64;
+                _pc = 3;
+            }
+            3 => {
+                _pc = if true { 4 } else { 12 };
+            }
+            4 => {
+                _pc = if (0_i64 == 0_i64) { 5 } else { 11 };
+            }
+            5 => {
+                _pc = if (v7 == 0_i64) { 6 } else { 8 };
+            }
+            6 => {
+                _pc = 12;
+            }
+            7 => {
+                _pc = 8;
+            }
+            8 => {
+                _pc = 9;
+            }
+            9 => {
+                si128 = (_mm_load_si128(&[v8]) as i128);
+                v6 = (v6 as i64).wrapping_sub(32_i64);
+                v8 = (v8 as i64).wrapping_add(1_i64) as i64;
+                let _ = (0_i64, _mm_movemask_epi8(&[(si128 as i64)]));
+                let _ = (((0_i64 as u16) as i64), (!0_i64));
+                _pc = if (0_i64 == 0_i64) { 9 } else { 10 };
+            }
+            10 => {
+                _pc = 11;
+            }
+            11 => {
+                let _ = ({ let _ = 0_i64; 0_i64 });
+                v10 = (v10 as i64).wrapping_add((if (((v6.wrapping_add(-1_i64)).wrapping_sub((32_i64.wrapping_mul(0_i64)))) < 6_i64) { 1_i64 } else { 0_i64 }));
+                v7 = (v7 as i64).wrapping_sub(1_i64) as i64;
+                let _ = (0_i64, (0_i64.wrapping_sub(1_i64)));
+                _pc = 3;
+            }
+            12 => {
+                let _ = ((a1.wrapping_add(35_i64)), (v1 as i64));
+                return (v10.wrapping_add((v4.wrapping_add((v5.wrapping_add((v2.wrapping_add(v3))))))));
+            }
+            13 => {
+                break 'cfg;
+            }
+            _ => break 'cfg,
         }
-        v26 = v19;
-        v11 = v18;
-        v27 = (0_i64 as i32);
-        v28 = (0_i64 as u32);
-        v10 = 0_i64;
-        v12 = (v15.wrapping_sub(1_i64));
-        v13 = 0_i64;
     }
-    // *v1 = v2;
-    return 0_i64;
     0_i64
 }
 

@@ -584,4 +584,104 @@ mod tests {
         let scoped = build_hud_draw_list_ex(&sim, 1280.0, 720.0, 144.0, false, true);
         assert!(scoped.quads.len() > normal.quads.len());
     }
+
+    #[test]
+    fn renders_dev_console_dom_subtree_to_png_when_env_set() {
+        let mut ui_doc = base_document().clone();
+        // Mount the exact kr-console DOM subtree inside real #uiBase (from crates/kr-console/src/console.rs)
+        let base_id = ui_doc.doc.by_id("uiBase").expect("real #uiBase in body.html");
+        let root = ui_doc.doc.create_element(
+            base_id,
+            "div",
+            vec![
+                ("id".to_string(), "krDevConsole".to_string()),
+                (
+                    "class".to_string(),
+                    "frvr-dev-tools-ui__commands-list debugInfo".to_string(),
+                ),
+            ],
+        );
+        ui_doc.doc.set_style(root, "position", "fixed");
+        ui_doc.doc.set_style(root, "left", "12px");
+        ui_doc.doc.set_style(root, "top", "12px");
+        ui_doc.doc.set_style(root, "width", "560px");
+        ui_doc.doc.set_style(root, "height", "260px");
+        ui_doc.doc.set_style(root, "background", "rgba(20, 20, 24, 0.90)");
+        ui_doc.doc.set_style(root, "border", "2px solid #00b1ff");
+        ui_doc.doc.set_style(root, "color", "#ffffff");
+        ui_doc.doc.set_style(root, "padding", "10px");
+        ui_doc.doc.set_style(root, "z-index", "100");
+        ui_doc.doc.set_style(root, "font-family", "ChakraPetch");
+        ui_doc.doc.set_style(root, "font-size", "13px");
+
+        let log_div = ui_doc.doc.create_element(
+            root,
+            "div",
+            vec![
+                ("id".to_string(), "krDevConsoleLog".to_string()),
+                (
+                    "class".to_string(),
+                    "frvr-dev-tools-ui__server-response".to_string(),
+                ),
+            ],
+        );
+        ui_doc.doc.set_inner_html(
+            log_div,
+            "<div style='color:#00b1ff;margin-bottom:6px;'>[KRUNKER DEV CONSOLE] mounted on #uiBase</div>\
+             <div style='color:#9eeb56;margin-bottom:4px;'>&gt; status: 404/404 body.html IDs resolved | KRS1 decoded</div>\
+             <div style='color:#ffffff;margin-bottom:4px;'>&gt; map sandstorm | class Hunter | fps 60</div>\
+             <div style='color:#f5c542;margin-bottom:8px;'>&gt; help: map, class, bots, fps, ping, kick, ban, clear</div>",
+        );
+
+        let input_div = ui_doc.doc.create_element(
+            root,
+            "div",
+            vec![
+                ("id".to_string(), "krDevConsoleInput".to_string()),
+                (
+                    "class".to_string(),
+                    "frvr-dev-tools-ui__average-fps".to_string(),
+                ),
+            ],
+        );
+        ui_doc.doc.set_style(input_div, "padding", "6px 8px");
+        ui_doc.doc.set_style(input_div, "background-color", "rgba(0,0,0,0.65)");
+        ui_doc.doc.set_style(input_div, "border", "1px solid rgba(255,255,255,0.25)");
+        ui_doc.doc.set_text_content(input_div, "> /status_");
+
+        // Hide unrelated body.html sections and keep #uiBase visible
+        for id in [
+            "loadingBg1", "loadingBg", "errorNotification", "aHider", "consentBlock",
+            "infoHider", "purchaseHolder", "purchaseResponse", "menuHolder", "menuPopHider",
+            "menuWindowHider", "endUI", "aimRecticle", "aimDot", "chatUIHolder",
+            "blockerDiv", "jumpSIMG", "jumpSVIDHolder", "spectateUI", "gameUI",
+            "chargeModal", "mobileUI",
+        ] {
+            ui_doc.set_id_style(id, "display", "none");
+        }
+        ui_doc.set_id_style("uiBase", "display", "block");
+
+        let cmds = ui_doc.layout_and_paint(1280.0, 720.0);
+        let console_ui = paint_cmds_to_draw_list(&cmds);
+        assert!(console_ui.quads.len() >= 2);
+        assert!(console_ui.texts.iter().any(|t| t.text.contains("KRUNKER DEV CONSOLE")));
+
+        if let Ok(out_path) = std::env::var("KR_CONSOLE_PNG_PATH") {
+            let data = Arc::new(GameData::load_default().expect("load game data"));
+            let map = load_map_by_name("sandstorm");
+            let mut sim = SimEngine::new(data, map, GameMode::Ffa, 4, 1);
+            for _ in 0..10 {
+                sim.step(1.0 / 60.0, &SimInput::default());
+            }
+            let mut combined = build_hud_draw_list(&sim, 1280.0, 720.0, 60.0, false);
+            combined.extend(console_ui);
+            let mut renderer =
+                kr_render::KrRenderer::new_headless(1280, 720).expect("headless KrRenderer");
+            let rgba = renderer
+                .render_frame_to_rgba8(&sim, &combined, false, 0.0)
+                .expect("render 05_console");
+            kr_render::KrRenderer::save_png(std::path::Path::new(&out_path), 1280, 720, &rgba)
+                .expect("save 05_console.png");
+        }
+    }
 }

@@ -93,7 +93,8 @@ fn build_synthetic_macho64(payload: &[u8]) -> Vec<u8> {
 
 #[test]
 fn roundtrip_elf_pe_macho_server_and_frontend_patch() {
-    let payload = b"https://beta.krunker.io/\0https://matchmaker.krunker.io\0";
+    let payload =
+        b"https://beta.krunker.io/\0https://gamefrontend.beta.krunker.io\0https://matchmaker.krunker.io\0";
 
     for (mut bin, expected_fmt) in [
         (build_synthetic_elf64(payload), BinaryFormat::Elf64),
@@ -103,11 +104,11 @@ fn roundtrip_elf_pe_macho_server_and_frontend_patch() {
         assert_eq!(detect_format(&bin).unwrap(), expected_fmt);
         let before_hash = sha256_hex(&bin);
 
-        // 1. Repoint frontend base URL
+        // 1. Repoint gamefrontend (36B) -> https://beta.krunk.io/ (22B, fits in-place)
         let mut fe_opts = PatchOptions::new(
             PatchMode::FrontendBase,
-            "https://beta.krunker.io/",
-            "https://play.eli.gift/",
+            "https://gamefrontend.beta.krunker.io",
+            "https://beta.krunk.io/",
         );
         fe_opts.expected_sha256 = Some(before_hash.clone());
         let fe_report = patch_binary(&mut bin, &fe_opts).expect("frontend patch");
@@ -117,11 +118,20 @@ fn roundtrip_elf_pe_macho_server_and_frontend_patch() {
         assert_ne!(fe_report.sha256_before, fe_report.sha256_after);
         assert!(fe_report.to_json().contains("\"mode\":\"frontend\""));
 
+        // 1b. Repoint default base URL 0x7b0a90 (24B) -> https://beta.krunk.io/ (22B, fits in-place)
+        let base_opts = PatchOptions::new(
+            PatchMode::FrontendBase,
+            "https://beta.krunker.io/",
+            "https://beta.krunk.io/",
+        );
+        let base_report = patch_binary(&mut bin, &base_opts).expect("base url patch");
+        assert_eq!(base_report.sites.len(), 1);
+
         // 2. Repoint matchmaker server URL
         let srv_opts = PatchOptions::new(
             PatchMode::ServerEndpoint,
             "https://matchmaker.krunker.io",
-            "https://mm.eli.gift",
+            "https://mm.krunk.io",
         );
         let srv_report = patch_binary(&mut bin, &srv_opts).expect("server patch");
         assert_eq!(srv_report.sites.len(), 1);

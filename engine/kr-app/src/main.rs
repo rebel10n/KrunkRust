@@ -11,9 +11,13 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use winit::application::ApplicationHandler;
-use winit::event::WindowEvent;
+use winit::event::{ElementState, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, EventLoop};
+use winit::keyboard::{KeyCode, PhysicalKey};
 use winit::window::{Fullscreen, Window, WindowId};
+
+use kr_console::DevConsole;
+use kr_ui::kr_document::KrUiDocument;
 
 // IDA 0x2c20e0 | C: byte_328B3A8 (winit single-creation guard)
 static EVENT_LOOP_CREATED: AtomicBool = AtomicBool::new(false);
@@ -51,8 +55,20 @@ struct NativeLaunchConfig {
 }
 
 // IDA 0x7b0a90 | C: sub_7B0A90(_QWORD *a1)
-// Resolves default base URL: "https://beta.krunker.io/" -> "https://krunker.io/" -> "http://localhost/"
+// Resolves default base URL: env KRUNKER_FRONTEND_URL -> "https://beta.krunk.io/" (canonical rehost, 22B, ELF 0x24bc6e3)
+// -> "https://beta.krunker.io/" -> "https://krunker.io/" -> "http://localhost/"
 fn sub_7b0a90() -> String {
+    if let Ok(env_url) = std::env::var("KRUNKER_FRONTEND_URL") {
+        let trimmed = env_url.trim();
+        if !trimmed.is_empty() {
+            return trimmed.to_string();
+        }
+    }
+    // Canonical rehost default (fits in place at ELF 0x24bc6e3)
+    let rehost = "https://beta.krunk.io/";
+    if !rehost.is_empty() {
+        return rehost.to_string();
+    }
     // C: sub_B08530(ptr, aHttpsBetaKrunk, 24);
     let primary = "https://beta.krunker.io/";
     if !primary.is_empty() {
@@ -173,38 +189,14 @@ fn sub_7aff20(allow_multi: bool) -> bool {
     true
 }
 
-// ADAPTER wrapping IDA 0x2c20e0 (lines 3382-3600) | log rotation (<log_dir>/krunker.log >= 0x100001 -> krunker.log.1)
+// ADAPTER wrapping IDA 0x2c20e0 (lines 3382-3600) + 0xb56780 (off_31BC9D0 panic hook)
+// Log rotation (<log_dir>/krunker.log >= 0x100001 -> krunker.log.1) and exact 0x2022091 panic format.
 fn init_logging_and_panic_hook() {
     // C: sub_B55F40(ptr);
     if let Some(log_dir) = sub_b55f40() {
-        // C: sub_1836750(ptr, v1, v13);
-        let _ = fs::create_dir_all(&log_dir);
-        // C: sub_1835770(v470, v1, v13, aKrunkerLog, 11);
         let log_path = log_dir.join("krunker.log");
-        // C: sub_18168C0(ptr); if ( size >= 0x100001 ) sub_1842A70(krunker.log, krunker.log.1);
-        if let Ok(meta) = fs::metadata(&log_path) {
-            if meta.len() >= 0x10_0001 {
-                let rotated = log_dir.join("krunker.log.1");
-                let _ = fs::rename(&log_path, &rotated);
-            }
-        }
-        // C: sub_18406F0(&v516, &v500, v347, v0);
-        if let Ok(mut f) = OpenOptions::new().create(true).append(true).open(&log_path) {
-            let _ = writeln!(f, "krunker native startup (IDA 0x2c20e0)");
-        }
-        // C: std::panic::take_hook / std::panic::set_hook (dword_328B2A0, off_31BC9D0)
-        let prev = std::panic::take_hook();
-        let panic_log_path = log_path;
-        std::panic::set_hook(Box::new(move |info| {
-            if let Ok(mut f) = OpenOptions::new()
-                .create(true)
-                .append(true)
-                .open(&panic_log_path)
-            {
-                let _ = writeln!(f, "panic: {info}");
-            }
-            prev(info);
-        }));
+        let _ = kr_app::crash_recovery::rotate_and_open_crash_log(&log_path);
+        kr_app::crash_recovery::install_shipped_panic_hook(log_path);
     }
 }
 
@@ -226,13 +218,23 @@ struct KrunkerNativeApp {
     config: NativeLaunchConfig,
     window: Option<Window>,
     gpu_initialized: bool,
+    ui_doc: Option<KrUiDocument>,
+    dev_console: DevConsole,
 }
 
 impl ApplicationHandler for KrunkerNativeApp {
     // IDA 0x2b43c0 (kr-app/src/native.rs:836) -> resumed
+    // Also mounts kr-console onto real #uiBase (IDA 0x2c20e0 / 0x649b60 boot path)
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
         if self.window.is_some() {
             return;
+        }
+        // Mount kr-console onto real shipped body.html #uiBase DOM surface
+        if self.ui_doc.is_none() {
+            if let Ok(mut doc) = KrUiDocument::load_default() {
+                let _ = self.dev_console.mount(&mut doc);
+                self.ui_doc = Some(doc);
+            }
         }
         // C (0x2c20e0 line 2162): qmemcpy(v214, "Krunker Beta", 12);
         let mut attrs = Window::default_attributes().with_title(self.config.title.clone());
@@ -267,6 +269,18 @@ impl ApplicationHandler for KrunkerNativeApp {
         match event {
             WindowEvent::CloseRequested => {
                 event_loop.exit();
+            }
+            WindowEvent::KeyboardInput { event: key_ev, .. }
+                if key_ev.state == ElementState::Pressed =>
+            {
+                if matches!(
+                    key_ev.physical_key,
+                    PhysicalKey::Code(KeyCode::Backquote) | PhysicalKey::Code(KeyCode::F10)
+                ) {
+                    if let Some(doc) = self.ui_doc.as_mut() {
+                        self.dev_console.toggle(doc);
+                    }
+                }
             }
             WindowEvent::RedrawRequested => {
                 // IDA 0x2e0440 (kr-app/src/native.rs:1632) -> native frame tick:
@@ -457,10 +471,17 @@ fn main() {
     };
 
     // IDA 0x2c20e0 line 4200 | C: v11 = sub_27C2A0(ptr, v480); (EventLoop::run_app)
+    let mut ui_doc = KrUiDocument::load_default().ok();
+    let mut dev_console = DevConsole::new();
+    if let Some(doc) = ui_doc.as_mut() {
+        let _ = dev_console.mount(doc);
+    }
     let mut app = KrunkerNativeApp {
         config,
         window: None,
         gpu_initialized: false,
+        ui_doc,
+        dev_console,
     };
     if let Err(err) = event_loop.run_app(&mut app) {
         eprintln!("krunker: event loop error: {err}");
@@ -1037,7 +1058,7 @@ struct Locals2C20E0 {
 
 // split-helper 1/48 | addr=0x2c20e0 | source=crates/kr-app/src/main.rs:9 | blocks=0..40
 #[inline(never)]
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
+#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code, unreachable_patterns)]
 fn sub_2c20e0_part0(l: &mut Locals2C20E0, pc: usize) -> Option<usize> {
     #[allow(non_snake_case)] let _mm_cmpeq_epi8 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
     #[allow(non_snake_case)] let _mm_load_si128 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
@@ -1214,7 +1235,7 @@ fn sub_2c20e0_part0(l: &mut Locals2C20E0, pc: usize) -> Option<usize> {
 
 // split-helper 2/48 | addr=0x2c20e0 | source=crates/kr-app/src/main.rs:9 | blocks=40..80
 #[inline(never)]
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
+#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code, unreachable_patterns)]
 fn sub_2c20e0_part1(l: &mut Locals2C20E0, pc: usize) -> Option<usize> {
     #[allow(non_snake_case)] let _mm_loadu_si128 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
     #[allow(non_snake_case)] let bcmp = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
@@ -1399,7 +1420,7 @@ fn sub_2c20e0_part1(l: &mut Locals2C20E0, pc: usize) -> Option<usize> {
 
 // split-helper 3/48 | addr=0x2c20e0 | source=crates/kr-app/src/main.rs:9 | blocks=80..120
 #[inline(never)]
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
+#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code, unreachable_patterns)]
 fn sub_2c20e0_part2(l: &mut Locals2C20E0, pc: usize) -> Option<usize> {
     #[allow(non_snake_case)] let bcmp = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
     #[allow(non_snake_case)] let malloc = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
@@ -1555,7 +1576,7 @@ fn sub_2c20e0_part2(l: &mut Locals2C20E0, pc: usize) -> Option<usize> {
 
 // split-helper 4/48 | addr=0x2c20e0 | source=crates/kr-app/src/main.rs:9 | blocks=120..160
 #[inline(never)]
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
+#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code, unreachable_patterns)]
 fn sub_2c20e0_part3(l: &mut Locals2C20E0, pc: usize) -> Option<usize> {
     #[allow(non_snake_case)] let sub_35b2c0 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
     match pc {
@@ -1700,7 +1721,7 @@ fn sub_2c20e0_part3(l: &mut Locals2C20E0, pc: usize) -> Option<usize> {
 
 // split-helper 5/48 | addr=0x2c20e0 | source=crates/kr-app/src/main.rs:9 | blocks=160..200
 #[inline(never)]
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
+#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code, unreachable_patterns)]
 fn sub_2c20e0_part4(l: &mut Locals2C20E0, pc: usize) -> Option<usize> {
     #[allow(non_snake_case)] let sub_352c50 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
     #[allow(non_snake_case)] let sub_35b2c0 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
@@ -1849,7 +1870,7 @@ fn sub_2c20e0_part4(l: &mut Locals2C20E0, pc: usize) -> Option<usize> {
 
 // split-helper 6/48 | addr=0x2c20e0 | source=crates/kr-app/src/main.rs:9 | blocks=200..240
 #[inline(never)]
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
+#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code, unreachable_patterns)]
 fn sub_2c20e0_part5(l: &mut Locals2C20E0, pc: usize) -> Option<usize> {
     #[allow(non_snake_case)] let _mm_andnot_si128 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
     #[allow(non_snake_case)] let _mm_cmpeq_epi8 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
@@ -2036,7 +2057,7 @@ fn sub_2c20e0_part5(l: &mut Locals2C20E0, pc: usize) -> Option<usize> {
 
 // split-helper 7/48 | addr=0x2c20e0 | source=crates/kr-app/src/main.rs:9 | blocks=240..280
 #[inline(never)]
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
+#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code, unreachable_patterns)]
 fn sub_2c20e0_part6(l: &mut Locals2C20E0, pc: usize) -> Option<usize> {
     #[allow(non_snake_case)] let _mm_andnot_si128 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
     #[allow(non_snake_case)] let _mm_cmpeq_epi8 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
@@ -2212,7 +2233,7 @@ fn sub_2c20e0_part6(l: &mut Locals2C20E0, pc: usize) -> Option<usize> {
 
 // split-helper 8/48 | addr=0x2c20e0 | source=crates/kr-app/src/main.rs:9 | blocks=280..320
 #[inline(never)]
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
+#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code, unreachable_patterns)]
 fn sub_2c20e0_part7(l: &mut Locals2C20E0, pc: usize) -> Option<usize> {
     #[allow(non_snake_case)] let free = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
     #[allow(non_snake_case)] let sub_18468f0 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
@@ -2371,7 +2392,7 @@ fn sub_2c20e0_part7(l: &mut Locals2C20E0, pc: usize) -> Option<usize> {
 
 // split-helper 9/48 | addr=0x2c20e0 | source=crates/kr-app/src/main.rs:9 | blocks=320..360
 #[inline(never)]
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
+#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code, unreachable_patterns)]
 fn sub_2c20e0_part8(l: &mut Locals2C20E0, pc: usize) -> Option<usize> {
     #[allow(non_snake_case)] let is_mul_ok = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
     match pc {
@@ -2523,7 +2544,7 @@ fn sub_2c20e0_part8(l: &mut Locals2C20E0, pc: usize) -> Option<usize> {
 
 // split-helper 10/48 | addr=0x2c20e0 | source=crates/kr-app/src/main.rs:9 | blocks=360..400
 #[inline(never)]
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
+#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code, unreachable_patterns)]
 fn sub_2c20e0_part9(l: &mut Locals2C20E0, pc: usize) -> Option<usize> {
     #[allow(non_snake_case)] let bcmp = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
     #[allow(non_snake_case)] let free = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
@@ -2672,7 +2693,7 @@ fn sub_2c20e0_part9(l: &mut Locals2C20E0, pc: usize) -> Option<usize> {
 
 // split-helper 11/48 | addr=0x2c20e0 | source=crates/kr-app/src/main.rs:9 | blocks=400..440
 #[inline(never)]
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
+#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code, unreachable_patterns)]
 fn sub_2c20e0_part10(l: &mut Locals2C20E0, pc: usize) -> Option<usize> {
     #[allow(non_snake_case)] let sub_5f7c80 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
     match pc {
@@ -2822,7 +2843,7 @@ fn sub_2c20e0_part10(l: &mut Locals2C20E0, pc: usize) -> Option<usize> {
 
 // split-helper 12/48 | addr=0x2c20e0 | source=crates/kr-app/src/main.rs:9 | blocks=440..480
 #[inline(never)]
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
+#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code, unreachable_patterns)]
 fn sub_2c20e0_part11(l: &mut Locals2C20E0, pc: usize) -> Option<usize> {
     match pc {
         440 => {
@@ -2969,7 +2990,7 @@ fn sub_2c20e0_part11(l: &mut Locals2C20E0, pc: usize) -> Option<usize> {
 
 // split-helper 13/48 | addr=0x2c20e0 | source=crates/kr-app/src/main.rs:9 | blocks=480..520
 #[inline(never)]
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
+#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code, unreachable_patterns)]
 fn sub_2c20e0_part12(l: &mut Locals2C20E0, pc: usize) -> Option<usize> {
     #[allow(non_snake_case)] let is_mul_ok = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
     match pc {
@@ -3118,7 +3139,7 @@ fn sub_2c20e0_part12(l: &mut Locals2C20E0, pc: usize) -> Option<usize> {
 
 // split-helper 14/48 | addr=0x2c20e0 | source=crates/kr-app/src/main.rs:9 | blocks=520..560
 #[inline(never)]
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
+#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code, unreachable_patterns)]
 fn sub_2c20e0_part13(l: &mut Locals2C20E0, pc: usize) -> Option<usize> {
     match pc {
         520 => {
@@ -3262,7 +3283,7 @@ fn sub_2c20e0_part13(l: &mut Locals2C20E0, pc: usize) -> Option<usize> {
 
 // split-helper 15/48 | addr=0x2c20e0 | source=crates/kr-app/src/main.rs:9 | blocks=560..600
 #[inline(never)]
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
+#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code, unreachable_patterns)]
 fn sub_2c20e0_part14(l: &mut Locals2C20E0, pc: usize) -> Option<usize> {
     match pc {
         560 => {
@@ -3404,7 +3425,7 @@ fn sub_2c20e0_part14(l: &mut Locals2C20E0, pc: usize) -> Option<usize> {
 
 // split-helper 16/48 | addr=0x2c20e0 | source=crates/kr-app/src/main.rs:9 | blocks=600..640
 #[inline(never)]
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
+#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code, unreachable_patterns)]
 fn sub_2c20e0_part15(l: &mut Locals2C20E0, pc: usize) -> Option<usize> {
     #[allow(non_snake_case)] let is_mul_ok = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
     match pc {
@@ -3558,7 +3579,7 @@ fn sub_2c20e0_part15(l: &mut Locals2C20E0, pc: usize) -> Option<usize> {
 
 // split-helper 17/48 | addr=0x2c20e0 | source=crates/kr-app/src/main.rs:9 | blocks=640..680
 #[inline(never)]
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
+#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code, unreachable_patterns)]
 fn sub_2c20e0_part16(l: &mut Locals2C20E0, pc: usize) -> Option<usize> {
     #[allow(non_snake_case)] let free = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
     #[allow(non_snake_case)] let memcmp = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
@@ -3748,7 +3769,7 @@ fn sub_2c20e0_part16(l: &mut Locals2C20E0, pc: usize) -> Option<usize> {
 
 // split-helper 18/48 | addr=0x2c20e0 | source=crates/kr-app/src/main.rs:9 | blocks=680..720
 #[inline(never)]
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
+#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code, unreachable_patterns)]
 fn sub_2c20e0_part17(l: &mut Locals2C20E0, pc: usize) -> Option<usize> {
     #[allow(non_snake_case)] let _mm_sub_pd = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
     #[allow(non_snake_case)] let _mm_unpackhi_pd = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
@@ -3927,7 +3948,7 @@ fn sub_2c20e0_part17(l: &mut Locals2C20E0, pc: usize) -> Option<usize> {
 
 // split-helper 19/48 | addr=0x2c20e0 | source=crates/kr-app/src/main.rs:9 | blocks=720..760
 #[inline(never)]
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
+#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code, unreachable_patterns)]
 fn sub_2c20e0_part18(l: &mut Locals2C20E0, pc: usize) -> Option<usize> {
     #[allow(non_snake_case)] let _mm_sub_pd = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
     #[allow(non_snake_case)] let _mm_unpackhi_pd = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
@@ -4132,7 +4153,7 @@ fn sub_2c20e0_part18(l: &mut Locals2C20E0, pc: usize) -> Option<usize> {
 
 // split-helper 20/48 | addr=0x2c20e0 | source=crates/kr-app/src/main.rs:9 | blocks=760..800
 #[inline(never)]
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
+#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code, unreachable_patterns)]
 fn sub_2c20e0_part19(l: &mut Locals2C20E0, pc: usize) -> Option<usize> {
     #[allow(non_snake_case)] let free = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
     #[allow(non_snake_case)] let sub_5946b0 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
@@ -4303,7 +4324,7 @@ fn sub_2c20e0_part19(l: &mut Locals2C20E0, pc: usize) -> Option<usize> {
 
 // split-helper 21/48 | addr=0x2c20e0 | source=crates/kr-app/src/main.rs:9 | blocks=800..840
 #[inline(never)]
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
+#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code, unreachable_patterns)]
 fn sub_2c20e0_part20(l: &mut Locals2C20E0, pc: usize) -> Option<usize> {
     #[allow(non_snake_case)] let free = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
     #[allow(non_snake_case)] let malloc = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
@@ -4485,7 +4506,7 @@ fn sub_2c20e0_part20(l: &mut Locals2C20E0, pc: usize) -> Option<usize> {
 
 // split-helper 22/48 | addr=0x2c20e0 | source=crates/kr-app/src/main.rs:9 | blocks=840..880
 #[inline(never)]
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
+#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code, unreachable_patterns)]
 fn sub_2c20e0_part21(l: &mut Locals2C20E0, pc: usize) -> Option<usize> {
     #[allow(non_snake_case)] let bcmp = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
     #[allow(non_snake_case)] let free = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
@@ -4666,7 +4687,7 @@ fn sub_2c20e0_part21(l: &mut Locals2C20E0, pc: usize) -> Option<usize> {
 
 // split-helper 23/48 | addr=0x2c20e0 | source=crates/kr-app/src/main.rs:9 | blocks=880..920
 #[inline(never)]
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
+#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code, unreachable_patterns)]
 fn sub_2c20e0_part22(l: &mut Locals2C20E0, pc: usize) -> Option<usize> {
     #[allow(non_snake_case)] let bcmp = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
     #[allow(non_snake_case)] let sub_35b2c0 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
@@ -4825,7 +4846,7 @@ fn sub_2c20e0_part22(l: &mut Locals2C20E0, pc: usize) -> Option<usize> {
 
 // split-helper 24/48 | addr=0x2c20e0 | source=crates/kr-app/src/main.rs:9 | blocks=920..960
 #[inline(never)]
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
+#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code, unreachable_patterns)]
 fn sub_2c20e0_part23(l: &mut Locals2C20E0, pc: usize) -> Option<usize> {
     #[allow(non_snake_case)] let _mm_load_si128 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
     #[allow(non_snake_case)] let free = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
@@ -5055,7 +5076,7 @@ fn sub_2c20e0_part23(l: &mut Locals2C20E0, pc: usize) -> Option<usize> {
 
 // split-helper 25/48 | addr=0x2c20e0 | source=crates/kr-app/src/main.rs:9 | blocks=960..1000
 #[inline(never)]
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
+#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code, unreachable_patterns)]
 fn sub_2c20e0_part24(l: &mut Locals2C20E0, pc: usize) -> Option<usize> {
     #[allow(non_snake_case)] let sub_3b67ac = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
     match pc {
@@ -5217,7 +5238,7 @@ fn sub_2c20e0_part24(l: &mut Locals2C20E0, pc: usize) -> Option<usize> {
 
 // split-helper 26/48 | addr=0x2c20e0 | source=crates/kr-app/src/main.rs:9 | blocks=1000..1040
 #[inline(never)]
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
+#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code, unreachable_patterns)]
 fn sub_2c20e0_part25(l: &mut Locals2C20E0, pc: usize) -> Option<usize> {
     match pc {
         1000 => {
@@ -5365,7 +5386,7 @@ fn sub_2c20e0_part25(l: &mut Locals2C20E0, pc: usize) -> Option<usize> {
 
 // split-helper 27/48 | addr=0x2c20e0 | source=crates/kr-app/src/main.rs:9 | blocks=1040..1080
 #[inline(never)]
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
+#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code, unreachable_patterns)]
 fn sub_2c20e0_part26(l: &mut Locals2C20E0, pc: usize) -> Option<usize> {
     #[allow(non_snake_case)] let sub_13a6f30 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
     match pc {
@@ -5513,7 +5534,7 @@ fn sub_2c20e0_part26(l: &mut Locals2C20E0, pc: usize) -> Option<usize> {
 
 // split-helper 28/48 | addr=0x2c20e0 | source=crates/kr-app/src/main.rs:9 | blocks=1080..1120
 #[inline(never)]
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
+#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code, unreachable_patterns)]
 fn sub_2c20e0_part27(l: &mut Locals2C20E0, pc: usize) -> Option<usize> {
     #[allow(non_snake_case)] let sub_13a6f30 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
     #[allow(non_snake_case)] let sub_3b67ac = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
@@ -5670,7 +5691,7 @@ fn sub_2c20e0_part27(l: &mut Locals2C20E0, pc: usize) -> Option<usize> {
 
 // split-helper 29/48 | addr=0x2c20e0 | source=crates/kr-app/src/main.rs:9 | blocks=1120..1160
 #[inline(never)]
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
+#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code, unreachable_patterns)]
 fn sub_2c20e0_part28(l: &mut Locals2C20E0, pc: usize) -> Option<usize> {
     #[allow(non_snake_case)] let malloc = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
     #[allow(non_snake_case)] let memcpy = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
@@ -5850,7 +5871,7 @@ fn sub_2c20e0_part28(l: &mut Locals2C20E0, pc: usize) -> Option<usize> {
 
 // split-helper 30/48 | addr=0x2c20e0 | source=crates/kr-app/src/main.rs:9 | blocks=1160..1200
 #[inline(never)]
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
+#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code, unreachable_patterns)]
 fn sub_2c20e0_part29(l: &mut Locals2C20E0, pc: usize) -> Option<usize> {
     #[allow(non_snake_case)] let _mm_loadu_si128 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
     #[allow(non_snake_case)] let sub_224400 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
@@ -6020,7 +6041,7 @@ fn sub_2c20e0_part29(l: &mut Locals2C20E0, pc: usize) -> Option<usize> {
 
 // split-helper 31/48 | addr=0x2c20e0 | source=crates/kr-app/src/main.rs:9 | blocks=1200..1240
 #[inline(never)]
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
+#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code, unreachable_patterns)]
 fn sub_2c20e0_part30(l: &mut Locals2C20E0, pc: usize) -> Option<usize> {
     #[allow(non_snake_case)] let free = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
     #[allow(non_snake_case)] let malloc = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
@@ -6177,7 +6198,7 @@ fn sub_2c20e0_part30(l: &mut Locals2C20E0, pc: usize) -> Option<usize> {
 
 // split-helper 32/48 | addr=0x2c20e0 | source=crates/kr-app/src/main.rs:9 | blocks=1240..1280
 #[inline(never)]
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
+#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code, unreachable_patterns)]
 fn sub_2c20e0_part31(l: &mut Locals2C20E0, pc: usize) -> Option<usize> {
     match pc {
         1240 => {
@@ -6322,7 +6343,7 @@ fn sub_2c20e0_part31(l: &mut Locals2C20E0, pc: usize) -> Option<usize> {
 
 // split-helper 33/48 | addr=0x2c20e0 | source=crates/kr-app/src/main.rs:9 | blocks=1280..1320
 #[inline(never)]
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
+#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code, unreachable_patterns)]
 fn sub_2c20e0_part32(l: &mut Locals2C20E0, pc: usize) -> Option<usize> {
     match pc {
         1280 => {
@@ -6471,7 +6492,7 @@ fn sub_2c20e0_part32(l: &mut Locals2C20E0, pc: usize) -> Option<usize> {
 
 // split-helper 34/48 | addr=0x2c20e0 | source=crates/kr-app/src/main.rs:9 | blocks=1320..1360
 #[inline(never)]
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
+#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code, unreachable_patterns)]
 fn sub_2c20e0_part33(l: &mut Locals2C20E0, pc: usize) -> Option<usize> {
     match pc {
         1320 => {
@@ -6626,7 +6647,7 @@ fn sub_2c20e0_part33(l: &mut Locals2C20E0, pc: usize) -> Option<usize> {
 
 // split-helper 35/48 | addr=0x2c20e0 | source=crates/kr-app/src/main.rs:9 | blocks=1360..1400
 #[inline(never)]
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
+#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code, unreachable_patterns)]
 fn sub_2c20e0_part34(l: &mut Locals2C20E0, pc: usize) -> Option<usize> {
     match pc {
         1360 => {
@@ -6777,7 +6798,7 @@ fn sub_2c20e0_part34(l: &mut Locals2C20E0, pc: usize) -> Option<usize> {
 
 // split-helper 36/48 | addr=0x2c20e0 | source=crates/kr-app/src/main.rs:9 | blocks=1400..1440
 #[inline(never)]
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
+#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code, unreachable_patterns)]
 fn sub_2c20e0_part35(l: &mut Locals2C20E0, pc: usize) -> Option<usize> {
     #[allow(non_snake_case)] let _mm_loadu_si128 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
     #[allow(non_snake_case)] let qmemcpy = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
@@ -6943,7 +6964,7 @@ fn sub_2c20e0_part35(l: &mut Locals2C20E0, pc: usize) -> Option<usize> {
 
 // split-helper 37/48 | addr=0x2c20e0 | source=crates/kr-app/src/main.rs:9 | blocks=1440..1480
 #[inline(never)]
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
+#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code, unreachable_patterns)]
 fn sub_2c20e0_part36(l: &mut Locals2C20E0, pc: usize) -> Option<usize> {
     #[allow(non_snake_case)] let _mm_load_si128 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
     #[allow(non_snake_case)] let _mm_loadu_si128 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
@@ -7124,7 +7145,7 @@ fn sub_2c20e0_part36(l: &mut Locals2C20E0, pc: usize) -> Option<usize> {
 
 // split-helper 38/48 | addr=0x2c20e0 | source=crates/kr-app/src/main.rs:9 | blocks=1480..1520
 #[inline(never)]
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
+#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code, unreachable_patterns)]
 fn sub_2c20e0_part37(l: &mut Locals2C20E0, pc: usize) -> Option<usize> {
     #[allow(non_snake_case)] let bcmp = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
     #[allow(non_snake_case)] let free = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
@@ -7280,7 +7301,7 @@ fn sub_2c20e0_part37(l: &mut Locals2C20E0, pc: usize) -> Option<usize> {
 
 // split-helper 39/48 | addr=0x2c20e0 | source=crates/kr-app/src/main.rs:9 | blocks=1520..1560
 #[inline(never)]
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
+#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code, unreachable_patterns)]
 fn sub_2c20e0_part38(l: &mut Locals2C20E0, pc: usize) -> Option<usize> {
     #[allow(non_snake_case)] let _InterlockedCompareExchange = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
     #[allow(non_snake_case)] let _InterlockedExchangeAdd = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
@@ -7474,7 +7495,7 @@ fn sub_2c20e0_part38(l: &mut Locals2C20E0, pc: usize) -> Option<usize> {
 
 // split-helper 40/48 | addr=0x2c20e0 | source=crates/kr-app/src/main.rs:9 | blocks=1560..1600
 #[inline(never)]
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
+#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code, unreachable_patterns)]
 fn sub_2c20e0_part39(l: &mut Locals2C20E0, pc: usize) -> Option<usize> {
     #[allow(non_snake_case)] let _InterlockedCompareExchange = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
     #[allow(non_snake_case)] let _InterlockedExchangeAdd = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
@@ -7647,7 +7668,7 @@ fn sub_2c20e0_part39(l: &mut Locals2C20E0, pc: usize) -> Option<usize> {
 
 // split-helper 41/48 | addr=0x2c20e0 | source=crates/kr-app/src/main.rs:9 | blocks=1600..1640
 #[inline(never)]
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
+#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code, unreachable_patterns)]
 fn sub_2c20e0_part40(l: &mut Locals2C20E0, pc: usize) -> Option<usize> {
     #[allow(non_snake_case)] let _mm_load_si128 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
     #[allow(non_snake_case)] let _mm_loadu_si128 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
@@ -7831,7 +7852,7 @@ fn sub_2c20e0_part40(l: &mut Locals2C20E0, pc: usize) -> Option<usize> {
 
 // split-helper 42/48 | addr=0x2c20e0 | source=crates/kr-app/src/main.rs:9 | blocks=1640..1680
 #[inline(never)]
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
+#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code, unreachable_patterns)]
 fn sub_2c20e0_part41(l: &mut Locals2C20E0, pc: usize) -> Option<usize> {
     #[allow(non_snake_case)] let _mm_load_si128 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
     #[allow(non_snake_case)] let _mm_loadu_si128 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
@@ -8014,7 +8035,7 @@ fn sub_2c20e0_part41(l: &mut Locals2C20E0, pc: usize) -> Option<usize> {
 
 // split-helper 43/48 | addr=0x2c20e0 | source=crates/kr-app/src/main.rs:9 | blocks=1680..1720
 #[inline(never)]
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
+#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code, unreachable_patterns)]
 fn sub_2c20e0_part42(l: &mut Locals2C20E0, pc: usize) -> Option<usize> {
     #[allow(non_snake_case)] let _InterlockedCompareExchange64 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
     #[allow(non_snake_case)] let _mm_load_si128 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
@@ -8190,7 +8211,7 @@ fn sub_2c20e0_part42(l: &mut Locals2C20E0, pc: usize) -> Option<usize> {
 
 // split-helper 44/48 | addr=0x2c20e0 | source=crates/kr-app/src/main.rs:9 | blocks=1720..1760
 #[inline(never)]
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
+#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code, unreachable_patterns)]
 fn sub_2c20e0_part43(l: &mut Locals2C20E0, pc: usize) -> Option<usize> {
     #[allow(non_snake_case)] let _mm_cvtsi128_si32 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
     #[allow(non_snake_case)] let _mm_cvtsi32_si128 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
@@ -8361,7 +8382,7 @@ fn sub_2c20e0_part43(l: &mut Locals2C20E0, pc: usize) -> Option<usize> {
 
 // split-helper 45/48 | addr=0x2c20e0 | source=crates/kr-app/src/main.rs:9 | blocks=1760..1800
 #[inline(never)]
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
+#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code, unreachable_patterns)]
 fn sub_2c20e0_part44(l: &mut Locals2C20E0, pc: usize) -> Option<usize> {
     #[allow(non_snake_case)] let _mm_loadu_si128 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
     #[allow(non_snake_case)] let free = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
@@ -8568,7 +8589,7 @@ fn sub_2c20e0_part44(l: &mut Locals2C20E0, pc: usize) -> Option<usize> {
 
 // split-helper 46/48 | addr=0x2c20e0 | source=crates/kr-app/src/main.rs:9 | blocks=1800..1840
 #[inline(never)]
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
+#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code, unreachable_patterns)]
 fn sub_2c20e0_part45(l: &mut Locals2C20E0, pc: usize) -> Option<usize> {
     #[allow(non_snake_case)] let close = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
     #[allow(non_snake_case)] let free = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
@@ -8743,7 +8764,7 @@ fn sub_2c20e0_part45(l: &mut Locals2C20E0, pc: usize) -> Option<usize> {
 
 // split-helper 47/48 | addr=0x2c20e0 | source=crates/kr-app/src/main.rs:9 | blocks=1840..1880
 #[inline(never)]
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
+#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code, unreachable_patterns)]
 fn sub_2c20e0_part46(l: &mut Locals2C20E0, pc: usize) -> Option<usize> {
     #[allow(non_snake_case)] let __PAIR64__ = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
     #[allow(non_snake_case)] let _mm_loadu_si128 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
@@ -8967,7 +8988,7 @@ fn sub_2c20e0_part46(l: &mut Locals2C20E0, pc: usize) -> Option<usize> {
 
 // split-helper 48/48 | addr=0x2c20e0 | source=crates/kr-app/src/main.rs:9 | blocks=1880..1891
 #[inline(never)]
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
+#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code, unreachable_patterns)]
 fn sub_2c20e0_part47(l: &mut Locals2C20E0, pc: usize) -> Option<usize> {
     #[allow(non_snake_case)] let _mm_load_si128 = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
     #[allow(non_snake_case)] let free = |_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r };
@@ -9020,7 +9041,7 @@ fn sub_2c20e0_part47(l: &mut Locals2C20E0, pc: usize) -> Option<usize> {
 }
 
 // evidence=ida-playable | addr=0x2c20e0 | size=22767B | source=crates/kr-app/src/main.rs:9
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code)]
+#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens, dead_code, unreachable_patterns)]
 pub fn sub_2c20e0() {
     let mut l = Locals2C20E0 {
         dest: 0_i64,

@@ -19,6 +19,9 @@ fn main() {
         strict_ah_num: env::var("KR_STRICT_AHNUM")
             .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
             .unwrap_or(false),
+        state_file: Some(
+            env::var("KR_STATE_FILE").unwrap_or_else(|_| "/tmp/kr-server-state.txt".to_string()),
+        ),
         ..ServerConfig::default()
     };
 
@@ -75,6 +78,11 @@ fn main() {
             std::process::exit(1);
         }
     };
+    kr_server::listener::install_crash_and_signal_handlers(
+        std::sync::Arc::clone(&server.rooms),
+        server.shutdown_flag(),
+        cfg.state_file.clone(),
+    );
     println!(
         "kr-server listening on http://{} (public {}:{}, region {}, tick {}Hz)",
         server.local_addr, cfg.public_host, cfg.public_port, cfg.region, cfg.tick_rate
