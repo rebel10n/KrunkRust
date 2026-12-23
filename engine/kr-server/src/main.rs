@@ -1,0 +1,83 @@
+//! Binary entrypoint for `kr-server`: in-house Krunker game + matchmaker server.
+
+use kr_server::{KrServer, ServerConfig};
+use std::env;
+
+fn main() {
+    let mut cfg = ServerConfig {
+        bind_addr: env::var("KR_BIND").unwrap_or_else(|_| "127.0.0.1:3000".to_string()),
+        public_host: env::var("KR_PUBLIC_HOST").unwrap_or_else(|_| "127.0.0.1".to_string()),
+        public_port: env::var("KR_PUBLIC_PORT")
+            .ok()
+            .and_then(|s| s.parse().ok())
+            .unwrap_or(3000),
+        region: env::var("KR_REGION").unwrap_or_else(|_| "sss".to_string()),
+        tick_rate: env::var("KR_TICK_RATE")
+            .ok()
+            .and_then(|s| s.parse().ok())
+            .unwrap_or(20),
+        strict_ah_num: env::var("KR_STRICT_AHNUM")
+            .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
+            .unwrap_or(false),
+        ..ServerConfig::default()
+    };
+
+    let mut args = env::args().skip(1);
+    while let Some(arg) = args.next() {
+        match arg.as_str() {
+            "--bind" => {
+                if let Some(v) = args.next() {
+                    cfg.bind_addr = v;
+                }
+            }
+            "--public-host" => {
+                if let Some(v) = args.next() {
+                    cfg.public_host = v;
+                }
+            }
+            "--public-port" => {
+                if let Some(v) = args.next() {
+                    if let Ok(p) = v.parse() {
+                        cfg.public_port = p;
+                    }
+                }
+            }
+            "--region" => {
+                if let Some(v) = args.next() {
+                    cfg.region = v;
+                }
+            }
+            "--tick-rate" => {
+                if let Some(v) = args.next() {
+                    if let Ok(t) = v.parse() {
+                        cfg.tick_rate = t;
+                    }
+                }
+            }
+            "--strict-ahnum" => {
+                cfg.strict_ah_num = true;
+            }
+            "--help" | "-h" => {
+                println!(
+                    "kr-server [--bind HOST:PORT] [--public-host HOST] [--public-port PORT] \
+                     [--region REGION] [--tick-rate HZ] [--strict-ahnum]"
+                );
+                return;
+            }
+            _ => {}
+        }
+    }
+
+    let server = match KrServer::spawn(cfg.clone()) {
+        Ok(s) => s,
+        Err(e) => {
+            eprintln!("kr-server failed to bind {}: {e}", cfg.bind_addr);
+            std::process::exit(1);
+        }
+    };
+    println!(
+        "kr-server listening on http://{} (public {}:{}, region {}, tick {}Hz)",
+        server.local_addr, cfg.public_host, cfg.public_port, cfg.region, cfg.tick_rate
+    );
+    server.wait();
+}

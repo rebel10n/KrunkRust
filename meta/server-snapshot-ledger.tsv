@@ -1,0 +1,137 @@
+crate	file	line	routine	ida_addr	in_ida_manifest	tar_member	tar_c_bytes	client_verify_status	status	reason
+kr-server	engine/kr-server/src/sim.rs	57	default_weapon_table	0x1036050,0x10416b0	yes	./0x1036050_kr_sim_game_player_sub_1036050.c;./0x10416b0_kr_sim_game_player_reset_ammo_sub_10416b0.c	6930;4222	PORTED_PARTIAL;PORTED_1TO1	PORTED_PARTIAL	weapon table stride 2696 B cited; awaiting harness proof on kr-server
+kr-server	engine/kr-server/src/sim.rs	146	PlayerSim::new	0x1035430	yes	./0x1035430_kr_sim_game_client_upsert_player_sub_1035430.c	1572	PORTED_1TO1	PORTED_PARTIAL	Player struct size 4616 B cited; awaiting harness proof on kr-server
+kr-server	engine/kr-server/src/sim.rs	194	PlayerSim::eye_pos	0xff8e80	yes	./0xff8e80_kr_sim_procinputs_collision_sub_ff8e80.c	3092	PORTED_PARTIAL	PORTED_PARTIAL	player height offset +3576 cited; awaiting harness proof on kr-server
+kr-server	engine/kr-server/src/sim.rs	203	PlayerSim::active_weapon_id	0x1036050	yes	./0x1036050_kr_sim_game_player_sub_1036050.c	6930	PORTED_PARTIAL	PORTED_PARTIAL	loadout weapons Vec offset +680 cited; awaiting harness proof on kr-server
+kr-server	engine/kr-server/src/sim.rs	251	SpatialWorld::default_burg	none	no	-	0	-	UNMAPPED	in-house server default map geometry (no shipped-server IDA body)
+kr-server	engine/kr-server/src/sim.rs	346	SpatialWorld::spawn_for_index	none	no	-	0	-	UNMAPPED	in-house server spawn selection (no shipped-server IDA body)
+kr-server	engine/kr-server/src/sim.rs	357	spatial_hash_cell_bounds	0xfd60f0	yes	./0xfd60f0_kr_sim_game_world_sub_fd60f0.c	11545	PORTED_PARTIAL	PORTED_PARTIAL	cited IDA 0xfd60f0 (underlying kr-sim row is PORTED_PARTIAL 0.9935)
+kr-server	engine/kr-server/src/sim.rs	379	player_collides_world	0xff8e80	yes	./0xff8e80_kr_sim_procinputs_collision_sub_ff8e80.c	3092	PORTED_PARTIAL	PORTED_PARTIAL	cited IDA 0xff8e80 (underlying kr-sim row is PORTED_PARTIAL 0.4340)
+kr-server	engine/kr-server/src/sim.rs	426	jump_heading	0xff6c60	yes	./0xff6c60_kr_sim_procinputs_jump_sub_ff6c60.c	22850	PORTED_PARTIAL	PORTED_PARTIAL	cited IDA 0xff6c60 (underlying kr-sim row is PORTED_PARTIAL 0.3201)
+kr-server	engine/kr-server/src/sim.rs	433	slide_step	0xff7ef0	yes	./0xff7ef0_kr_sim_procinputs_slide_sub_ff7ef0.c	20531	PORTED_PARTIAL	PORTED_PARTIAL	cited IDA 0xff7ef0 (underlying kr-sim row is PORTED_PARTIAL 0.3180)
+kr-server	engine/kr-server/src/sim.rs	455	srm_walljump_reflect	0x1010e10	yes	./0x1010e10_kr_sim_game_srm_sub_1010e10.c	6037	PORTED_PARTIAL	PORTED_PARTIAL	cited IDA 0x1010e10 (underlying kr-sim row is PORTED_PARTIAL 0.9741)
+kr-server	engine/kr-server/src/sim.rs	507	weapon_fire_direction	0x1002680	yes	./0x1002680_kr_sim_game_actions_sub_1002680.c	103104	PORTED_PARTIAL	PORTED_PARTIAL	cited IDA 0x1002680 (underlying kr-sim row is PORTED_PARTIAL 0.9797)
+kr-server	engine/kr-server/src/sim.rs	517	ray_aabb_hitscan	0x100aa70	yes	./0x100aa70_kr_sim_game_actions_sub_100aa70.c	39986	PORTED_PARTIAL	PORTED_PARTIAL	cited IDA 0x100aa70 (underlying kr-sim row is PORTED_PARTIAL 0.9803)
+kr-server	engine/kr-server/src/sim.rs	561	resolve_hitscan	0x1002680,0x100aa70	yes	./0x1002680_kr_sim_game_actions_sub_1002680.c;./0x100aa70_kr_sim_game_actions_sub_100aa70.c	103104;39986	PORTED_PARTIAL;PORTED_PARTIAL	PORTED_PARTIAL	cited IDA 0x1002680+0x100aa70 (both PORTED_PARTIAL in kr-sim)
+kr-server	engine/kr-server/src/sim.rs	636	set_player_loadout	0x1036050	yes	./0x1036050_kr_sim_game_player_sub_1036050.c	6930	PORTED_PARTIAL	PORTED_PARTIAL	cited IDA 0x1036050 (underlying kr-sim row is PORTED_PARTIAL 0.9822)
+kr-server	engine/kr-server/src/sim.rs	672	reset_player_ammo	0x10416b0	yes	./0x10416b0_kr_sim_game_player_reset_ammo_sub_10416b0.c	4222	PORTED_1TO1	PORTED_PARTIAL	cited IDA 0x10416b0 (kr-sim is PORTED_1TO1; kr-server copy not harness-verified)
+kr-server	engine/kr-server/src/sim.rs	706	objective_pickup_ammo	0x1036830	yes	./0x1036830_kr_sim_game_objectives_sub_1036830.c	5370	PORTED_PARTIAL	PORTED_PARTIAL	cited IDA 0x1036830 (underlying kr-sim row is PORTED_PARTIAL 0.9020)
+kr-server	engine/kr-server/src/sim.rs	743	proc_inputs_step	0xfe3030	yes	./0xfe3030_kr_sim_game_procinputs_sub_fe3030.c	161661	PORTED_PARTIAL	PORTED_PARTIAL	cited IDA 0xfe3030 (disasm_fallback, kr-sim coverage 0.6798)
+kr-server	engine/kr-server/src/sim.rs	851	tick_objectives	0x10566d0	yes	./0x10566d0_kr_sim_game_objectives_sub_10566d0.c	147656	PORTED_PARTIAL	PORTED_PARTIAL	cited IDA 0x10566d0 (underlying kr-sim row is PORTED_PARTIAL 0.3031)
+kr-server	engine/kr-server/src/protocol.rs	197	s2c_opcode_to_wire	0xb807d0	no	-	0	-	PORTED_PARTIAL	cites sub_B807D0; 0xb807d0 absent from meta/ida-playable/MANIFEST.tsv and bodies.tar.gz
+kr-server	engine/kr-server/src/protocol.rs	209	encode_s2c_with_trailer	0xb7ff40	no	-	0	-	PORTED_PARTIAL	cites sub_B7FF40; 0xb7ff40 absent from meta/ida-playable/MANIFEST.tsv and bodies.tar.gz
+kr-server	engine/kr-server/src/protocol.rs	226	JoinQuery::from_request_target	0xf31f8e,0xb08ed0	yes	./0xf31f8e_kr_net_match_service_sub_f31f8e.c;./0xb08ed0_kr_net_config_sub_b08ed0.c	4839;4808	PORTED_PARTIAL;PORTED_1TO1	PORTED_PARTIAL	cites IDA 0xf31f8e+0xb08ed0; awaiting harness proof on kr-server
+kr-server	engine/kr-server/src/protocol.rs	274	percent_decode	0xb08ed0	yes	./0xb08ed0_kr_net_config_sub_b08ed0.c	4808	PORTED_1TO1	PORTED_PARTIAL	cites IDA 0xb08ed0 (kr-net is PORTED_1TO1; kr-server copy not harness-verified)
+kr-server	engine/kr-server/src/protocol.rs	302	hex_val	0xb08ed0	yes	./0xb08ed0_kr_net_config_sub_b08ed0.c	4808	PORTED_1TO1	PORTED_PARTIAL	helper for percent_decode (0xb08ed0); awaiting harness proof on kr-server
+kr-server	engine/kr-server/src/protocol.rs	364	parse_client_packet	0xb77720,0xb77c00	yes	./0xb77720_kr_protocol_read_sub_b77720.c;./0xb77c00_kr_protocol_read_sub_b77c00.c	8598;8368	PORTED_PARTIAL;PORTED_1TO1	PORTED_PARTIAL	server-side C2S decoder mirroring client MessagePack contract
+kr-server	engine/kr-server/src/protocol.rs	496	axes_from_move_dir	none	no	-	0	-	UNMAPPED	in-house server helper (no shipped-server IDA body)
+kr-server	engine/kr-server/src/replication.rs	23	encode_io_init	0x863ca0	yes	./0x863ca0_kr_services_ingame_sub_863ca0.c	415301	PORTED_PARTIAL	PORTED_PARTIAL	S2C encoder matching client dispatcher 0x863ca0 (PORTED_PARTIAL 0.9642)
+kr-server	engine/kr-server/src/replication.rs	36	encode_init_load	0x863ca0	yes	./0x863ca0_kr_services_ingame_sub_863ca0.c	415301	PORTED_PARTIAL	PORTED_PARTIAL	S2C encoder matching client dispatcher 0x863ca0; 0xb8b8b0 absent from manifest
+kr-server	engine/kr-server/src/replication.rs	78	encode_socket_ping	0x863ca0	yes	./0x863ca0_kr_services_ingame_sub_863ca0.c	415301	PORTED_PARTIAL	PORTED_PARTIAL	S2C encoder matching client dispatcher 0x863ca0
+kr-server	engine/kr-server/src/replication.rs	83	encode_init_load_signal	0x863ca0	yes	./0x863ca0_kr_services_ingame_sub_863ca0.c	415301	PORTED_PARTIAL	PORTED_PARTIAL	S2C encoder matching client dispatcher 0x863ca0
+kr-server	engine/kr-server/src/replication.rs	88	encode_ready	0x863ca0	yes	./0x863ca0_kr_services_ingame_sub_863ca0.c	415301	PORTED_PARTIAL	PORTED_PARTIAL	S2C encoder matching client dispatcher 0x863ca0
+kr-server	engine/kr-server/src/replication.rs	93	encode_enter_ack	0x863ca0	yes	./0x863ca0_kr_services_ingame_sub_863ca0.c	415301	PORTED_PARTIAL	PORTED_PARTIAL	S2C encoder matching client dispatcher 0x863ca0
+kr-server	engine/kr-server/src/replication.rs	98	encode_start_game	0x863ca0	yes	./0x863ca0_kr_services_ingame_sub_863ca0.c	415301	PORTED_PARTIAL	PORTED_PARTIAL	S2C encoder matching client dispatcher 0x863ca0
+kr-server	engine/kr-server/src/replication.rs	110	format_timer_mmss	none	no	-	0	-	UNMAPPED	in-house server timer formatting helper
+kr-server	engine/kr-server/src/replication.rs	119	encode_update_timer	0x863ca0	yes	./0x863ca0_kr_services_ingame_sub_863ca0.c	415301	PORTED_PARTIAL	PORTED_PARTIAL	S2C encoder matching client dispatcher 0x863ca0
+kr-server	engine/kr-server/src/replication.rs	134	encode_add_players	0x863ca0	yes	./0x863ca0_kr_services_ingame_sub_863ca0.c	415301	PORTED_PARTIAL	PORTED_PARTIAL	S2C encoder matching client dispatcher 0x863ca0
+kr-server	engine/kr-server/src/replication.rs	161	encode_update_players	0x863ca0	yes	./0x863ca0_kr_services_ingame_sub_863ca0.c	415301	PORTED_PARTIAL	PORTED_PARTIAL	S2C encoder matching client dispatcher 0x863ca0
+kr-server	engine/kr-server/src/replication.rs	193	encode_sync_player	0x863ca0	yes	./0x863ca0_kr_services_ingame_sub_863ca0.c	415301	PORTED_PARTIAL	PORTED_PARTIAL	S2C encoder matching client dispatcher 0x863ca0
+kr-server	engine/kr-server/src/replication.rs	225	encode_remove_player	0x863ca0	yes	./0x863ca0_kr_services_ingame_sub_863ca0.c	415301	PORTED_PARTIAL	PORTED_PARTIAL	S2C encoder matching client dispatcher 0x863ca0
+kr-server	engine/kr-server/src/replication.rs	230	encode_do_damage	0x863ca0	yes	./0x863ca0_kr_services_ingame_sub_863ca0.c	415301	PORTED_PARTIAL	PORTED_PARTIAL	S2C encoder matching client dispatcher 0x863ca0
+kr-server	engine/kr-server/src/replication.rs	252	encode_change_health	0x863ca0	yes	./0x863ca0_kr_services_ingame_sub_863ca0.c	415301	PORTED_PARTIAL	PORTED_PARTIAL	S2C encoder matching client dispatcher 0x863ca0
+kr-server	engine/kr-server/src/replication.rs	277	encode_kill_player	0x863ca0	yes	./0x863ca0_kr_services_ingame_sub_863ca0.c	415301	PORTED_PARTIAL	PORTED_PARTIAL	S2C encoder matching client dispatcher 0x863ca0
+kr-server	engine/kr-server/src/replication.rs	296	encode_get_score	0x863ca0	yes	./0x863ca0_kr_services_ingame_sub_863ca0.c	415301	PORTED_PARTIAL	PORTED_PARTIAL	S2C encoder matching client dispatcher 0x863ca0
+kr-server	engine/kr-server/src/replication.rs	309	encode_get_kill	0x863ca0	yes	./0x863ca0_kr_services_ingame_sub_863ca0.c	415301	PORTED_PARTIAL	PORTED_PARTIAL	S2C encoder matching client dispatcher 0x863ca0
+kr-server	engine/kr-server/src/replication.rs	320	encode_chat	0x863ca0	yes	./0x863ca0_kr_services_ingame_sub_863ca0.c	415301	PORTED_PARTIAL	PORTED_PARTIAL	S2C encoder matching client dispatcher 0x863ca0
+kr-server	engine/kr-server/src/replication.rs	334	encode_end_game	0x863ca0	yes	./0x863ca0_kr_services_ingame_sub_863ca0.c	415301	PORTED_PARTIAL	PORTED_PARTIAL	S2C encoder matching client dispatcher 0x863ca0
+kr-server	engine/kr-server/src/replication.rs	367	encode_error	0x863ca0	yes	./0x863ca0_kr_services_ingame_sub_863ca0.c	415301	PORTED_PARTIAL	PORTED_PARTIAL	S2C encoder matching client dispatcher 0x863ca0 (case 18LL); loopback frame-checked
+kr-server	engine/kr-server/src/replication.rs	378	encode_disconnect	0x863ca0	yes	./0x863ca0_kr_services_ingame_sub_863ca0.c	415301	PORTED_PARTIAL	PORTED_PARTIAL	S2C encoder matching client dispatcher 0x863ca0
+kr-server	engine/kr-server/src/replication.rs	393	DeltaTracker::select_delta	none	no	-	0	-	UNMAPPED	in-house server replication delta tracker (no shipped-server IDA body)
+kr-server	engine/kr-server/src/replication.rs	411	DeltaTracker::remove_player	none	no	-	0	-	UNMAPPED	in-house server replication delta tracker (no shipped-server IDA body)
+kr-server	engine/kr-server/src/room.rs	55	Room::new	none	no	-	0	-	UNMAPPED	in-house room coordinator (no shipped-server IDA body)
+kr-server	engine/kr-server/src/room.rs	73	Room::player_count	none	no	-	0	-	UNMAPPED	in-house room coordinator
+kr-server	engine/kr-server/src/room.rs	81	Room::add_client	none	no	-	0	-	UNMAPPED	in-house room coordinator
+kr-server	engine/kr-server/src/room.rs	113	Room::remove_client	none	no	-	0	-	UNMAPPED	in-house room coordinator
+kr-server	engine/kr-server/src/room.rs	124	Room::drain_outbound	none	no	-	0	-	UNMAPPED	in-house room coordinator
+kr-server	engine/kr-server/src/room.rs	132	Room::send_to	none	no	-	0	-	UNMAPPED	in-house room coordinator
+kr-server	engine/kr-server/src/room.rs	138	Room::broadcast	none	no	-	0	-	UNMAPPED	in-house room coordinator
+kr-server	engine/kr-server/src/room.rs	147	Room::handle_packet	none	no	-	0	-	UNMAPPED	in-house room packet router (no shipped-server IDA body)
+kr-server	engine/kr-server/src/room.rs	358	Room::resolve_shot	0x1002680,0x100aa70	yes	./0x1002680_kr_sim_game_actions_sub_1002680.c;./0x100aa70_kr_sim_game_actions_sub_100aa70.c	103104;39986	PORTED_PARTIAL;PORTED_PARTIAL	PORTED_PARTIAL	dispatches resolve_hitscan (0x1002680+0x100aa70) and emits S2C packets
+kr-server	engine/kr-server/src/room.rs	423	Room::tick	0x10566d0	yes	./0x10566d0_kr_sim_game_objectives_sub_10566d0.c	147656	PORTED_PARTIAL	PORTED_PARTIAL	room tick calling proc_inputs_step and tick_objectives (0x10566d0)
+kr-server	engine/kr-server/src/room.rs	555	Room::to_game_list_json	none	no	-	0	-	UNMAPPED	in-house matchmaker JSON serializer
+kr-server	engine/kr-server/src/room.rs	576	RoomManager::new	none	no	-	0	-	UNMAPPED	in-house room manager
+kr-server	engine/kr-server/src/room.rs	590	RoomManager::get_or_create	none	no	-	0	-	UNMAPPED	in-house room manager
+kr-server	engine/kr-server/src/room.rs	600	RoomManager::tick_all	none	no	-	0	-	UNMAPPED	in-house room manager
+kr-server	engine/kr-server/src/room.rs	606	RoomManager::total_players	none	no	-	0	-	UNMAPPED	in-house room manager
+kr-server	engine/kr-server/src/room.rs	610	RoomManager::game_list_json	none	no	-	0	-	UNMAPPED	in-house room manager
+kr-server	engine/kr-server/src/room.rs	625	RoomManager::default	none	no	-	0	-	UNMAPPED	in-house room manager
+kr-server	engine/kr-server/src/room.rs	630	now_ms	none	no	-	0	-	UNMAPPED	std SystemTime helper
+kr-server	engine/kr-server/src/scoring.rs	52	PlayerScoreRow::to_mp_value	none	no	-	0	-	UNMAPPED	in-house scoring table serializer
+kr-server	engine/kr-server/src/scoring.rs	75	RoundState::default	none	no	-	0	-	UNMAPPED	in-house round state machine
+kr-server	engine/kr-server/src/scoring.rs	89	RoundState::apply_damage	none	no	-	0	-	UNMAPPED	in-house damage/kill accounting
+kr-server	engine/kr-server/src/scoring.rs	138	RoundState::award_objective	none	no	-	0	-	UNMAPPED	in-house objective scoring
+kr-server	engine/kr-server/src/scoring.rs	145	RoundState::try_respawn	none	no	-	0	-	UNMAPPED	in-house respawn scheduler
+kr-server	engine/kr-server/src/scoring.rs	176	RoundState::tick	none	no	-	0	-	UNMAPPED	in-house round-end/countdown timer
+kr-server	engine/kr-server/src/scoring.rs	232	build_match_end_summary	none	no	-	0	-	UNMAPPED	in-house match end summary builder
+kr-server	engine/kr-server/src/listener.rs	48	TlsAcceptor::accept_tls	none	no	-	0	-	UNMAPPED	in-house HTTP/WS server listener trait
+kr-server	engine/kr-server/src/listener.rs	56	NoTlsAcceptor::accept_tls	none	no	-	0	-	UNMAPPED	in-house HTTP/WS server listener stub
+kr-server	engine/kr-server/src/listener.rs	74	ServerConfig::default	none	no	-	0	-	UNMAPPED	in-house server CLI/runtime config
+kr-server	engine/kr-server/src/listener.rs	100	ServerHandle::spawn	none	no	-	0	-	UNMAPPED	in-house TCP listener spawn
+kr-server	engine/kr-server/src/listener.rs	170	ServerHandle::wait	none	no	-	0	-	UNMAPPED	in-house TCP listener join
+kr-server	engine/kr-server/src/listener.rs	179	ServerHandle::stop	none	no	-	0	-	UNMAPPED	in-house TCP listener shutdown
+kr-server	engine/kr-server/src/listener.rs	191	ServerHandle::drop	none	no	-	0	-	UNMAPPED	in-house TCP listener drop
+kr-server	engine/kr-server/src/listener.rs	203	HttpRequest::header	none	no	-	0	-	UNMAPPED	in-house HTTP parser helper
+kr-server	engine/kr-server/src/listener.rs	211	read_http_request	none	no	-	0	-	UNMAPPED	in-house HTTP/1.1 request reader
+kr-server	engine/kr-server/src/listener.rs	273	handle_connection	none	no	-	0	-	UNMAPPED	in-house HTTP/REST/WS router (/health, /ping-list, /ping, /seek-game, /game-list, /ws)
+kr-server	engine/kr-server/src/listener.rs	545	write_http_response	none	no	-	0	-	UNMAPPED	in-house HTTP/1.1 response writer
+kr-server	engine/kr-server/src/listener.rs	566	run_ws_session	none	no	-	0	-	UNMAPPED	in-house WebSocket session loop
+kr-server	engine/kr-server/src/listener.rs	652	cleanup_client	none	no	-	0	-	UNMAPPED	in-house disconnect cleanup
+kr-server	engine/kr-server/src/listener.rs	661	read_ws_frame	none	no	-	0	-	UNMAPPED	RFC 6455 server frame reader
+kr-server	engine/kr-server/src/listener.rs	711	write_ws_frame	none	no	-	0	-	UNMAPPED	RFC 6455 server frame writer
+kr-server	engine/kr-server/src/listener.rs	733	generate_validation_token	none	no	-	0	-	UNMAPPED	in-house validation token generator
+kr-server	engine/kr-server/src/listener.rs	747	next_uuid_v4	none	no	-	0	-	UNMAPPED	in-house UUID v4 helper
+kr-server	engine/kr-server/src/listener.rs	762	query_param	none	no	-	0	-	UNMAPPED	HTTP query helper
+kr-server	engine/kr-server/src/listener.rs	773	find_subslice	none	no	-	0	-	UNMAPPED	byte slice search helper
+kr-server	engine/kr-server/src/listener.rs	777	compute_ws_accept	none	no	-	0	-	UNMAPPED	RFC 6455 Sec-WebSocket-Accept
+kr-server	engine/kr-server/src/listener.rs	784	base64_encode	none	no	-	0	-	UNMAPPED	RFC 4648 base64 encoder
+kr-server	engine/kr-server/src/listener.rs	819	sha1	none	no	-	0	-	UNMAPPED	FIPS 180-4 SHA-1 implementation
+kr-server	engine/kr-server/src/listener.rs	884	sha256	none	no	-	0	-	UNMAPPED	FIPS 180-4 SHA-256 implementation
+kr-server	engine/kr-server/src/main.rs	6	main	none	no	-	0	-	UNMAPPED	in-house kr-server CLI entrypoint
+kr-server	engine/kr-server/src/bin/edge_harness.rs	23	hex_bytes	none	no	-	0	-	UNMAPPED	test harness binary helper
+kr-server	engine/kr-server/src/bin/edge_harness.rs	30	build_real_en_hunter	none	no	-	0	-	UNMAPPED	test harness binary helper
+kr-server	engine/kr-server/src/bin/edge_harness.rs	71	build_q_15	none	no	-	0	-	UNMAPPED	test harness binary helper
+kr-server	engine/kr-server/src/bin/edge_harness.rs	102	fetch_anon_token	none	no	-	0	-	UNMAPPED	test harness binary helper
+kr-server	engine/kr-server/src/bin/edge_harness.rs	121	read_until_s2c	none	no	-	0	-	UNMAPPED	test harness binary helper
+kr-server	engine/kr-server/src/bin/edge_harness.rs	147	main	none	no	-	0	-	UNMAPPED	test harness binary entrypoint
+kr-snapshot	engine/kr-snapshot/src/lib.rs	34	SnapshotError::fmt	none	no	-	0	-	UNMAPPED	new KRSNAP01 container format (not in shipped binary)
+kr-snapshot	engine/kr-snapshot/src/lib.rs	52	From<io::Error>::from	none	no	-	0	-	UNMAPPED	new KRSNAP01 container format (not in shipped binary)
+kr-snapshot	engine/kr-snapshot/src/lib.rs	81	SnapshotEntry::sha256_hex	none	no	-	0	-	UNMAPPED	new KRSNAP01 container format (not in shipped binary)
+kr-snapshot	engine/kr-snapshot/src/lib.rs	96	Snapshot::parse	none	no	-	0	-	UNMAPPED	new KRSNAP01 container format (not in shipped binary)
+kr-snapshot	engine/kr-snapshot/src/lib.rs	210	Snapshot::header	none	no	-	0	-	UNMAPPED	new KRSNAP01 container format (not in shipped binary)
+kr-snapshot	engine/kr-snapshot/src/lib.rs	214	Snapshot::entries	none	no	-	0	-	UNMAPPED	new KRSNAP01 container format (not in shipped binary)
+kr-snapshot	engine/kr-snapshot/src/lib.rs	219	Snapshot::get	none	no	-	0	-	UNMAPPED	new KRSNAP01 container format (not in shipped binary)
+kr-snapshot	engine/kr-snapshot/src/lib.rs	230	Snapshot::payload	none	no	-	0	-	UNMAPPED	new KRSNAP01 container format (not in shipped binary)
+kr-snapshot	engine/kr-snapshot/src/lib.rs	237	Snapshot::verify_entry	none	no	-	0	-	UNMAPPED	new KRSNAP01 container format (not in shipped binary)
+kr-snapshot	engine/kr-snapshot/src/lib.rs	242	Snapshot::verify_all	none	no	-	0	-	UNMAPPED	new KRSNAP01 container format (not in shipped binary)
+kr-snapshot	engine/kr-snapshot/src/lib.rs	277	SnapshotBuilder::new	none	no	-	0	-	UNMAPPED	new KRSNAP01 container format (not in shipped binary)
+kr-snapshot	engine/kr-snapshot/src/lib.rs	285	SnapshotBuilder::with_timestamp	none	no	-	0	-	UNMAPPED	new KRSNAP01 container format (not in shipped binary)
+kr-snapshot	engine/kr-snapshot/src/lib.rs	291	SnapshotBuilder::add_bytes	none	no	-	0	-	UNMAPPED	new KRSNAP01 container format (not in shipped binary)
+kr-snapshot	engine/kr-snapshot/src/lib.rs	307	SnapshotBuilder::add_directory	none	no	-	0	-	UNMAPPED	new KRSNAP01 container format (not in shipped binary)
+kr-snapshot	engine/kr-snapshot/src/lib.rs	325	SnapshotBuilder::build_vec	none	no	-	0	-	UNMAPPED	new KRSNAP01 container format (not in shipped binary)
+kr-snapshot	engine/kr-snapshot/src/lib.rs	414	SnapshotBuilder::write_to_file	none	no	-	0	-	UNMAPPED	new KRSNAP01 container format (not in shipped binary)
+kr-snapshot	engine/kr-snapshot/src/lib.rs	432	collect_files_recursive	none	no	-	0	-	UNMAPPED	new KRSNAP01 container format (not in shipped binary)
+kr-snapshot	engine/kr-snapshot/src/lib.rs	463	content_type_for_path	none	no	-	0	-	UNMAPPED	new KRSNAP01 container format (not in shipped binary)
+kr-snapshot	engine/kr-snapshot/src/lib.rs	499	read_u16_le	none	no	-	0	-	UNMAPPED	new KRSNAP01 container format (not in shipped binary)
+kr-snapshot	engine/kr-snapshot/src/lib.rs	508	read_u32_le	none	no	-	0	-	UNMAPPED	new KRSNAP01 container format (not in shipped binary)
+kr-snapshot	engine/kr-snapshot/src/lib.rs	517	read_u64_le	none	no	-	0	-	UNMAPPED	new KRSNAP01 container format (not in shipped binary)
+kr-snapshot	engine/kr-snapshot/src/lib.rs	527	hex_lower	none	no	-	0	-	UNMAPPED	new KRSNAP01 container format (not in shipped binary)
+kr-snapshot	engine/kr-snapshot/src/lib.rs	538	sha256_hex	none	no	-	0	-	UNMAPPED	new KRSNAP01 container format (not in shipped binary)
+kr-snapshot	engine/kr-snapshot/src/lib.rs	543	sha256_bytes	none	no	-	0	-	UNMAPPED	new KRSNAP01 container format (not in shipped binary)
+kr-snapshot	engine/kr-snapshot/src/lib.rs	587	compress_block	none	no	-	0	-	UNMAPPED	new KRSNAP01 container format (not in shipped binary)
+kr-snapshot	engine/kr-snapshot/src/lib.rs	644	tests::sha256_matches_nist_vectors	none	no	-	0	-	UNMAPPED	unit test for KRSNAP01 sha256
+kr-snapshot	engine/kr-snapshot/src/lib.rs	656	tests::round_trip_encode_decode_and_verify	none	no	-	0	-	UNMAPPED	unit test for KRSNAP01 round-trip
+kr-snapshot	engine/kr-snapshot/src/lib.rs	691	tests::detects_corrupted_payload	none	no	-	0	-	UNMAPPED	unit test for KRSNAP01 corruption detection
+kr-snapshot	engine/kr-snapshot/src/main.rs	10	main	none	no	-	0	-	UNMAPPED	new KRSNAP01 CLI builder (kr-snapshot-build)
+kr-snapshot	engine/kr-snapshot/src/main.rs	145	generate_sidecars	none	no	-	0	-	UNMAPPED	new KRSNAP01 CLI sidecar helper
+kr-snapshot	engine/kr-snapshot/src/main.rs	209	print_usage	none	no	-	0	-	UNMAPPED	new KRSNAP01 CLI usage helper

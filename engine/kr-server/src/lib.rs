@@ -1,0 +1,27 @@
+//! In-house authoritative Krunker game + matchmaker server (`kr-server`).
+//!
+//! Speaks the real Krunker MessagePack-over-WebSocket wire protocol (`kr_live::protocol`),
+//! implements the full `matchmaker.beta.krunker.io` REST contract (`/generate-token`,
+//! `/ping-list`, `/ping`, `/seek-game`, `/game-list`), and runs IDA-ported authoritative
+//! simulation (`0xfe3030`, `0xff6c60`, `0xff7ef0`, `0xff8e80`, `0xfd60f0`, `0x1002680`,
+//! `0x100aa70`, `0x1010e10`, `0x1036050`, `0x10416b0`, `0x10566d0`).
+
+pub mod listener;
+pub mod protocol;
+pub mod replication;
+pub mod room;
+pub mod scoring;
+pub mod sim;
+
+pub use listener::{
+    generate_validation_token, KrServer, NoTlsAcceptor, ServerConfig, ServerStream, TlsAcceptor,
+    DEFAULT_DATA_QUERY_VERSION,
+};
+pub use protocol::{
+    axes_from_move_dir, encode_s2c_with_trailer, parse_client_packet, s2c_opcode_to_wire,
+    ClientPacket, WsHandshakeParams, DEFAULT_LUAU_VERSION, DEFAULT_TICK_RATE_HZ,
+    HEARTBEAT_INTERVAL_MS, HEARTBEAT_STALE_MS, HEARTBEAT_TIMEOUT_MS, S2C_OPCODE_TABLE,
+};
+pub use room::{Room, RoomManager};
+pub use scoring::{KillRecord, MatchEndSummary, MatchPhase, ScoringState};
+pub use sim::{PlayerInputStep, PlayerSim, SpatialWorld, WeaponDef, WorldCollider};

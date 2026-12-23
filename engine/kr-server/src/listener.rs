@@ -1,0 +1,958 @@
+//! Pure-`std` HTTP/1.1 + RFC 6455 WebSocket listener and Matchmaker REST server.
+//!
+//! Serves both:
+//! 1. **Matchmaker REST contract** matching `/home/dev/src/krunker-frontend/traffic/CONTRACT.json`:
+//!    - `GET /generate-token` -> `200 text/plain` `<unix_ts>:<16-char-nonce>:<44-char-base64-sig>`
+//!    - `GET /ping-list?hostname=...` -> `200 application/json` `{"<region>":"<host>:<port>"}`
+//!    - `GET /ping` -> `200 text/plain` `ok`
+//!    - `GET /seek-game?...` -> `200 application/json` `{"changeReason":null,"gameId":"...","host":"...","port":...,"clientId":"...","data":{"t":"e"}}`
+//!    - `GET /game-list?hostname=...` -> `200 application/json` `{"games":[...],"totalPlayerCount":N}`
+//!    - `POST /v1/auth/login` -> `201 application/json` `{"accessToken":"...","refreshToken":"...","frvrId":"..."}`
+//!    - `GET /health` -> `200 application/json` `{"ok":true,...}`
+//! 2. **Game WebSocket** at `GET /ws?gameId=<id>&clientKey=<uuid>&at=<jwt>&luau=2`:
+//!    - RFC 6455 `101 Switching Protocols` with SHA-1 `Sec-WebSocket-Accept`, no custom subprotocol
+//!    - `TCP_NODELAY = 1` (`IDA 0xb228e0`)
+//!    - Binary frames (`opcode 0x02`) carrying MessagePack `[wire_name, ...args]` + 2-byte trailer.
+//!
+//! TLS termination is abstracted behind [`TlsAcceptor`] (default [`NoTlsAcceptor`] for plaintext
+//! loopback or reverse-proxy behind holyWisp edge TLS).
+
+use crate::protocol::{
+    parse_client_packet, percent_decode, AhNumState, WsHandshakeParams, DEFAULT_TICK_RATE_HZ,
+};
+use crate::room::{now_ms, RoomManager};
+use std::io::{self, Read, Write};
+use std::net::{SocketAddr, TcpListener, TcpStream};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
+use std::thread::{self, JoinHandle};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+const WS_GUID: &str = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
+pub const DEFAULT_DATA_QUERY_VERSION: &str = "0QqL4WfzFekBNWPZM9Pkjy5yhF6y0ZOP";
+const MAX_WS_FRAME_BYTES: usize = 4 * 1024 * 1024;
+
+/// Pluggable bidirectional stream (plain TCP or TLS-wrapped TCP).
+pub trait ServerStream: Read + Write + Send {
+    fn set_read_timeout_opt(&self, dur: Option<Duration>) -> io::Result<()>;
+}
+
+impl ServerStream for TcpStream {
+    fn set_read_timeout_opt(&self, dur: Option<Duration>) -> io::Result<()> {
+        self.set_read_timeout(dur)
+    }
+}
+
+/// Trait for accepting TLS connections natively when not behind a TLS-terminating proxy.
+pub trait TlsAcceptor: Send + Sync {
+    fn accept_tls(&self, stream: TcpStream) -> io::Result<Box<dyn ServerStream>>;
+}
+
+/// Default plaintext acceptor (used for loopback or behind holyWisp edge TLS).
+#[derive(Debug, Default, Clone, Copy)]
+pub struct NoTlsAcceptor;
+
+impl TlsAcceptor for NoTlsAcceptor {
+    fn accept_tls(&self, stream: TcpStream) -> io::Result<Box<dyn ServerStream>> {
+        Ok(Box::new(stream))
+    }
+}
+
+/// Server runtime configuration.
+#[derive(Debug, Clone)]
+pub struct ServerConfig {
+    pub bind_addr: String,
+    pub public_host: String,
+    pub public_port: u16,
+    pub region: String,
+    pub tick_rate: u32,
+    pub data_query_v: String,
+    pub strict_ah_num: bool,
+}
+
+impl Default for ServerConfig {
+    fn default() -> Self {
+        Self {
+            bind_addr: "127.0.0.1:0".to_string(),
+            public_host: "127.0.0.1".to_string(),
+            public_port: 3000,
+            region: "sss".to_string(),
+            tick_rate: DEFAULT_TICK_RATE_HZ,
+            data_query_v: DEFAULT_DATA_QUERY_VERSION.to_string(),
+            strict_ah_num: false,
+        }
+    }
+}
+
+/// Running game + matchmaker server handle.
+pub struct KrServer {
+    pub local_addr: SocketAddr,
+    pub rooms: Arc<Mutex<RoomManager>>,
+    shutdown: Arc<AtomicBool>,
+    accept_thread: Option<JoinHandle<()>>,
+    tick_thread: Option<JoinHandle<()>>,
+}
+
+static CLIENT_ID_SEQ: AtomicU64 = AtomicU64::new(1);
+
+impl KrServer {
+    /// Bind and spawn the HTTP/WS listener + authoritative simulation tick thread.
+    pub fn spawn(mut config: ServerConfig) -> io::Result<Self> {
+        let listener = TcpListener::bind(&config.bind_addr)?;
+        let local_addr = listener.local_addr()?;
+        if config.public_port == 0 || config.bind_addr.ends_with(":0") {
+            config.public_port = local_addr.port();
+        }
+        listener.set_nonblocking(true)?;
+
+        let rooms = Arc::new(Mutex::new(RoomManager::new(
+            config.region.clone(),
+            config.tick_rate,
+        )));
+        let shutdown = Arc::new(AtomicBool::new(false));
+        let cfg = Arc::new(config);
+        let acceptor: Arc<dyn TlsAcceptor> = Arc::new(NoTlsAcceptor);
+
+        // Background simulation tick thread
+        let tick_rooms = Arc::clone(&rooms);
+        let tick_shutdown = Arc::clone(&shutdown);
+        let tick_rate = cfg.tick_rate.max(1);
+        let tick_thread = thread::spawn(move || {
+            let dt = 1.0 / f64::from(tick_rate);
+            let sleep_dur = Duration::from_secs_f64(dt);
+            while !tick_shutdown.load(Ordering::Relaxed) {
+                thread::sleep(sleep_dur);
+                if let Ok(mut mgr) = tick_rooms.lock() {
+                    mgr.tick_all(dt);
+                }
+            }
+        });
+
+        // Background TCP accept loop
+        let accept_rooms = Arc::clone(&rooms);
+        let accept_shutdown = Arc::clone(&shutdown);
+        let accept_cfg = Arc::clone(&cfg);
+        let accept_thread = thread::spawn(move || {
+            while !accept_shutdown.load(Ordering::Relaxed) {
+                match listener.accept() {
+                    Ok((tcp, _peer)) => {
+                        let _ = tcp.set_nodelay(true);
+                        let rooms_c = Arc::clone(&accept_rooms);
+                        let cfg_c = Arc::clone(&accept_cfg);
+                        let shutdown_c = Arc::clone(&accept_shutdown);
+                        let acc_c = Arc::clone(&acceptor);
+                        thread::spawn(move || {
+                            if let Ok(stream) = acc_c.accept_tls(tcp) {
+                                let _ = handle_connection(stream, rooms_c, cfg_c, shutdown_c);
+                            }
+                        });
+                    }
+                    Err(ref e) if e.kind() == io::ErrorKind::WouldBlock => {
+                        thread::sleep(Duration::from_millis(5));
+                    }
+                    Err(_) => {
+                        thread::sleep(Duration::from_millis(10));
+                    }
+                }
+            }
+        });
+
+        Ok(Self {
+            local_addr,
+            rooms,
+            shutdown,
+            accept_thread: Some(accept_thread),
+            tick_thread: Some(tick_thread),
+        })
+    }
+
+    /// Block until shutdown (used by `main.rs`).
+    pub fn wait(mut self) {
+        if let Some(h) = self.accept_thread.take() {
+            let _ = h.join();
+        }
+        if let Some(h) = self.tick_thread.take() {
+            let _ = h.join();
+        }
+    }
+
+    pub fn stop(&mut self) {
+        self.shutdown.store(true, Ordering::Relaxed);
+        if let Some(h) = self.accept_thread.take() {
+            let _ = h.join();
+        }
+        if let Some(h) = self.tick_thread.take() {
+            let _ = h.join();
+        }
+    }
+}
+
+impl Drop for KrServer {
+    fn drop(&mut self) {
+        self.stop();
+    }
+}
+
+struct HttpRequest {
+    method: String,
+    target: String,
+    headers: Vec<(String, String)>,
+}
+
+impl HttpRequest {
+    fn header(&self, name: &str) -> Option<&str> {
+        self.headers
+            .iter()
+            .find(|(k, _)| k.eq_ignore_ascii_case(name))
+            .map(|(_, v)| v.as_str())
+    }
+}
+
+fn read_http_request(stream: &mut dyn ServerStream) -> io::Result<Option<HttpRequest>> {
+    stream.set_read_timeout_opt(Some(Duration::from_secs(5)))?;
+    let mut buf = Vec::with_capacity(1024);
+    let mut tmp = [0u8; 1024];
+    let header_end = loop {
+        let n = match stream.read(&mut tmp) {
+            Ok(0) => return Ok(None),
+            Ok(n) => n,
+            Err(e) => return Err(e),
+        };
+        buf.extend_from_slice(&tmp[..n]);
+        if let Some(pos) = find_subslice(&buf, b"\r\n\r\n") {
+            break pos;
+        }
+        if buf.len() > 16384 {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "HTTP headers too large",
+            ));
+        }
+    };
+
+    let head = String::from_utf8_lossy(&buf[..header_end]);
+    let mut lines = head.split("\r\n");
+    let req_line = lines.next().unwrap_or("");
+    let mut parts = req_line.split_whitespace();
+    let method = parts.next().unwrap_or("").to_string();
+    let target = parts.next().unwrap_or("/").to_string();
+
+    let mut headers = Vec::new();
+    for line in lines {
+        if let Some((k, v)) = line.split_once(':') {
+            headers.push((k.trim().to_ascii_lowercase(), v.trim().to_string()));
+        }
+    }
+
+    // Drain any Content-Length request body (e.g. POST /v1/auth/login JSON) so the peer
+    // never sees TCP RST on close.
+    let content_len: usize = headers
+        .iter()
+        .find(|(k, _)| k == "content-length")
+        .and_then(|(_, v)| v.parse::<usize>().ok())
+        .unwrap_or(0)
+        .min(65_536);
+    let body_already = buf.len().saturating_sub(header_end + 4);
+    let mut remaining = content_len.saturating_sub(body_already);
+    while remaining > 0 {
+        let to_read = remaining.min(tmp.len());
+        match stream.read(&mut tmp[..to_read]) {
+            Ok(0) => break,
+            Ok(n) => remaining -= n,
+            Err(_) => break,
+        }
+    }
+
+    Ok(Some(HttpRequest {
+        method,
+        target,
+        headers,
+    }))
+}
+
+fn handle_connection(
+    mut stream: Box<dyn ServerStream>,
+    rooms: Arc<Mutex<RoomManager>>,
+    cfg: Arc<ServerConfig>,
+    shutdown: Arc<AtomicBool>,
+) -> io::Result<()> {
+    let Some(req) = read_http_request(stream.as_mut())? else {
+        return Ok(());
+    };
+
+    let origin = req.header("origin").unwrap_or("*").to_string();
+
+    // CORS preflight
+    if req.method.eq_ignore_ascii_case("OPTIONS") {
+        let resp = format!(
+            "HTTP/1.1 204 No Content\r\n\
+             Access-Control-Allow-Origin: {origin}\r\n\
+             Access-Control-Allow-Methods: GET, POST, PUT, DELETE, OPTIONS\r\n\
+             Access-Control-Allow-Headers: Content-Type, Authorization, X-Channel, X-Idempotency-Key\r\n\
+             Content-Length: 0\r\n\
+             Connection: close\r\n\r\n"
+        );
+        stream.write_all(resp.as_bytes())?;
+        return Ok(());
+    }
+
+    // RFC 6455 WebSocket upgrade on /ws
+    let path = req.target.split_once('?').map(|(p, _)| p).unwrap_or(&req.target);
+    let is_ws = req
+        .header("upgrade")
+        .is_some_and(|u| u.eq_ignore_ascii_case("websocket"));
+
+    if is_ws && (path == "/ws" || path == "/" || path == "/knet" || path == "/knet/") {
+        let Some(ws_key) = req.header("sec-websocket-key") else {
+            write_http_response(
+                stream.as_mut(),
+                400,
+                "Bad Request",
+                "text/plain; charset=utf-8",
+                &origin,
+                "missing Sec-WebSocket-Key",
+            )?;
+            return Ok(());
+        };
+        let accept = compute_ws_accept(ws_key);
+        let handshake = format!(
+            "HTTP/1.1 101 Switching Protocols\r\n\
+             Upgrade: websocket\r\n\
+             Connection: Upgrade\r\n\
+             Sec-WebSocket-Accept: {accept}\r\n\r\n"
+        );
+        stream.write_all(handshake.as_bytes())?;
+        stream.flush()?;
+
+        let params = WsHandshakeParams::from_request_target(&req.target);
+        return run_ws_session(stream, params, rooms, cfg, shutdown);
+    }
+
+    // Matchmaker + Health + Auth REST contract
+    match (req.method.as_str(), path) {
+        ("GET", "/ping") => {
+            write_http_response(
+                stream.as_mut(),
+                200,
+                "OK",
+                "text/plain; charset=utf-8",
+                "*",
+                "ok",
+            )?;
+        }
+        ("GET", "/health") => {
+            let (room_count, player_count) = rooms
+                .lock()
+                .map(|m| (m.rooms.len(), m.total_players()))
+                .unwrap_or((0, 0));
+            let body = format!(
+                r#"{{"ok":true,"service":"kr-server","rooms":{room_count},"players":{player_count}}}"#
+            );
+            write_http_response(
+                stream.as_mut(),
+                200,
+                "OK",
+                "application/json",
+                &origin,
+                &body,
+            )?;
+        }
+        ("GET", "/generate-token") => {
+            // Exact CONTRACT.json format: `<unix_ts>:<16-char-nonce>:<44-char-base64-sig>`
+            let token = generate_validation_token();
+            write_http_response(
+                stream.as_mut(),
+                200,
+                "OK",
+                "text/plain; charset=utf-8",
+                &origin,
+                &token,
+            )?;
+        }
+        ("GET", "/ping-list") => {
+            let body = format!(
+                r#"{{"{}":"{}:{}"}}"#,
+                cfg.region, cfg.public_host, cfg.public_port
+            );
+            write_http_response(
+                stream.as_mut(),
+                200,
+                "OK",
+                "application/json",
+                &origin,
+                &body,
+            )?;
+        }
+        ("GET", "/seek-game") => {
+            let query = req.target.split_once('?').map(|(_, q)| q).unwrap_or("");
+            let requested_game = query_param(query, "gameId");
+            let game_id = requested_game.unwrap_or_else(|| "SSS:fyz64".to_string());
+            if let Ok(mut mgr) = rooms.lock() {
+                mgr.get_or_create(&game_id);
+            }
+            let client_id = next_uuid_v4();
+            let body = format!(
+                r#"{{"changeReason":null,"gameId":"{}","host":"{}","port":{},"clientId":"{}","data":{{"t":"e"}}}}"#,
+                game_id, cfg.public_host, cfg.public_port, client_id
+            );
+            write_http_response(
+                stream.as_mut(),
+                200,
+                "OK",
+                "application/json",
+                &origin,
+                &body,
+            )?;
+        }
+        ("GET", "/game-list") => {
+            let body = rooms
+                .lock()
+                .map(|m| m.game_list_json(&cfg.data_query_v))
+                .unwrap_or_else(|_| r#"{"games":[],"totalPlayerCount":0}"#.to_string());
+            write_http_response(
+                stream.as_mut(),
+                200,
+                "OK",
+                "application/json",
+                &origin,
+                &body,
+            )?;
+        }
+        ("POST", "/v1/auth") | ("POST", "/v1/auth/login") => {
+            let frvr_id = next_uuid_v4();
+            let token = format!("eyJhbGciOiJSUzI1NiJ9.{}.sig", base64_encode(frvr_id.as_bytes()));
+            let body = format!(
+                r#"{{"accessToken":"{token}","refreshToken":"{token}","frvrId":"{frvr_id}"}}"#
+            );
+            write_http_response(
+                stream.as_mut(),
+                201,
+                "Created",
+                "application/json",
+                "*",
+                &body,
+            )?;
+        }
+        ("GET", "/v1/auth") | ("GET", "/v1/auth/me") => {
+            let frvr_id = next_uuid_v4();
+            let body = format!(
+                r#"{{"frvrId":"{frvr_id}","platform":"anonymous","verified":true}}"#
+            );
+            write_http_response(
+                stream.as_mut(),
+                200,
+                "OK",
+                "application/json; charset=utf-8",
+                "*",
+                &body,
+            )?;
+        }
+        ("GET", p) if p.starts_with("/v1/iap/providers") => {
+            write_http_response(
+                stream.as_mut(),
+                200,
+                "OK",
+                "application/json; charset=utf-8",
+                "*",
+                r#"{"providers":[]}"#,
+            )?;
+        }
+        ("GET", p) if p.starts_with("/v1/iap/products") => {
+            write_http_response(
+                stream.as_mut(),
+                200,
+                "OK",
+                "application/json; charset=utf-8",
+                "*",
+                "[]",
+            )?;
+        }
+        ("GET", p) if p.starts_with("/v1/iap") => {
+            write_http_response(
+                stream.as_mut(),
+                200,
+                "OK",
+                "application/json; charset=utf-8",
+                "*",
+                r#"{"providers":[],"products":[]}"#,
+            )?;
+        }
+        ("GET", p) if p.starts_with("/v1/storage") => {
+            write_http_response(
+                stream.as_mut(),
+                200,
+                "OK",
+                "application/json; charset=utf-8",
+                "*",
+                r#"{"data":{}}"#,
+            )?;
+        }
+        ("PUT", p) | ("POST", p) if p.starts_with("/v1/storage") => {
+            write_http_response(
+                stream.as_mut(),
+                200,
+                "OK",
+                "application/json; charset=utf-8",
+                "*",
+                r#"{"ok":true}"#,
+            )?;
+        }
+        ("GET", p) if p.starts_with("/v1/economy") => {
+            write_http_response(
+                stream.as_mut(),
+                200,
+                "OK",
+                "application/json; charset=utf-8",
+                "*",
+                r#"{"balances":{},"currencies":[]}"#,
+            )?;
+        }
+        ("GET", p) if p.starts_with("/v1/scheduler") => {
+            write_http_response(
+                stream.as_mut(),
+                200,
+                "OK",
+                "application/json; charset=utf-8",
+                "*",
+                r#"{"events":[]}"#,
+            )?;
+        }
+        ("GET", p) if p.starts_with("/social/") => {
+            write_http_response(
+                stream.as_mut(),
+                200,
+                "OK",
+                "application/json; charset=utf-8",
+                "*",
+                r#"{"data":[],"posts":[],"news":[]}"#,
+            )?;
+        }
+        _ => {
+            write_http_response(
+                stream.as_mut(),
+                404,
+                "Not Found",
+                "application/json",
+                &origin,
+                r#"{"error":"not_found"}"#,
+            )?;
+        }
+    }
+
+    Ok(())
+}
+
+fn write_http_response(
+    stream: &mut dyn ServerStream,
+    status: u16,
+    reason: &str,
+    content_type: &str,
+    cors_origin: &str,
+    body: &str,
+) -> io::Result<()> {
+    let resp = format!(
+        "HTTP/1.1 {status} {reason}\r\n\
+         Content-Type: {content_type}\r\n\
+         Access-Control-Allow-Origin: {cors_origin}\r\n\
+         Content-Length: {}\r\n\
+         Connection: close\r\n\r\n{}",
+        body.len(),
+        body
+    );
+    stream.write_all(resp.as_bytes())?;
+    stream.flush()
+}
+
+fn run_ws_session(
+    mut stream: Box<dyn ServerStream>,
+    params: WsHandshakeParams,
+    rooms: Arc<Mutex<RoomManager>>,
+    cfg: Arc<ServerConfig>,
+    shutdown: Arc<AtomicBool>,
+) -> io::Result<()> {
+    let game_id = params.game_id.clone();
+    let sid = {
+        let mut mgr = rooms
+            .lock()
+            .map_err(|_| io::Error::other("room lock poisoned"))?;
+        let room = mgr.get_or_create(&game_id);
+        room.add_client(params.client_key.as_deref())
+    };
+
+    stream.set_read_timeout_opt(Some(Duration::from_millis(15)))?;
+    let mut ah = AhNumState::new();
+
+    loop {
+        if shutdown.load(Ordering::Relaxed) {
+            let _ = write_ws_frame(stream.as_mut(), 0x08, &1001u16.to_be_bytes());
+            break;
+        }
+
+        // Flush all queued outbound S2C frames for this client
+        let pending = {
+            if let Ok(mut mgr) = rooms.lock() {
+                mgr.rooms
+                    .get_mut(&game_id)
+                    .map(|r| r.drain_outbound(sid))
+                    .unwrap_or_default()
+            } else {
+                Vec::new()
+            }
+        };
+        for payload in pending {
+            if write_ws_frame(stream.as_mut(), 0x02, &payload).is_err() {
+                cleanup_client(&rooms, &game_id, sid);
+                return Ok(());
+            }
+        }
+
+        // Poll incoming RFC 6455 frame
+        match read_ws_frame(stream.as_mut()) {
+            Ok(Some((opcode, payload))) => match opcode {
+                0x02 | 0x01 => {
+                    if let Ok(pkt) = parse_client_packet(&payload, &mut ah, cfg.strict_ah_num) {
+                        if let Ok(mut mgr) = rooms.lock() {
+                            if let Some(room) = mgr.rooms.get_mut(&game_id) {
+                                room.handle_packet(sid, pkt);
+                            }
+                        }
+                    }
+                }
+                0x08 => {
+                    // Echo close frame and exit
+                    let code = if payload.len() >= 2 {
+                        &payload[..2]
+                    } else {
+                        &1000u16.to_be_bytes()[..]
+                    };
+                    let _ = write_ws_frame(stream.as_mut(), 0x08, code);
+                    break;
+                }
+                0x09 => {
+                    // RFC 6455 Ping -> Pong
+                    let _ = write_ws_frame(stream.as_mut(), 0x0A, &payload);
+                }
+                0x0A => {}
+                _ => {}
+            },
+            Ok(None) => break,
+            Err(ref e)
+                if e.kind() == io::ErrorKind::WouldBlock || e.kind() == io::ErrorKind::TimedOut =>
+            {
+                continue;
+            }
+            Err(_) => break,
+        }
+    }
+
+    cleanup_client(&rooms, &game_id, sid);
+    Ok(())
+}
+
+fn cleanup_client(rooms: &Arc<Mutex<RoomManager>>, game_id: &str, sid: u32) {
+    if let Ok(mut mgr) = rooms.lock() {
+        if let Some(room) = mgr.rooms.get_mut(game_id) {
+            room.remove_client(sid);
+        }
+    }
+}
+
+/// Read one RFC 6455 WebSocket frame from a client (handles masked client frames).
+fn read_ws_frame(stream: &mut dyn ServerStream) -> io::Result<Option<(u8, Vec<u8>)>> {
+    let mut hdr = [0u8; 2];
+    match stream.read(&mut hdr[..1]) {
+        Ok(0) => return Ok(None),
+        Ok(1) => {}
+        Ok(_) => unreachable!(),
+        Err(e) => return Err(e),
+    }
+    stream.read_exact(&mut hdr[1..2])?;
+
+    let opcode = hdr[0] & 0x0F;
+    let masked = (hdr[1] & 0x80) != 0;
+    let len_byte = hdr[1] & 0x7F;
+    let payload_len: usize = if len_byte < 126 {
+        len_byte as usize
+    } else if len_byte == 126 {
+        let mut ext = [0u8; 2];
+        stream.read_exact(&mut ext)?;
+        u16::from_be_bytes(ext) as usize
+    } else {
+        let mut ext = [0u8; 8];
+        stream.read_exact(&mut ext)?;
+        u64::from_be_bytes(ext) as usize
+    };
+
+    if payload_len > MAX_WS_FRAME_BYTES {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "websocket frame exceeds 4 MiB limit",
+        ));
+    }
+
+    let mut mask = [0u8; 4];
+    if masked {
+        stream.read_exact(&mut mask)?;
+    }
+
+    let mut payload = vec![0u8; payload_len];
+    if payload_len > 0 {
+        stream.read_exact(&mut payload)?;
+    }
+    if masked {
+        for (i, b) in payload.iter_mut().enumerate() {
+            *b ^= mask[i & 3];
+        }
+    }
+    Ok(Some((opcode, payload)))
+}
+
+/// Write an unmasked RFC 6455 server frame.
+fn write_ws_frame(stream: &mut dyn ServerStream, opcode: u8, payload: &[u8]) -> io::Result<()> {
+    let mut hdr = Vec::with_capacity(10);
+    hdr.push(0x80 | (opcode & 0x0F));
+    let len = payload.len();
+    if len < 126 {
+        hdr.push(len as u8);
+    } else if len <= u16::MAX as usize {
+        hdr.push(126);
+        hdr.extend_from_slice(&(len as u16).to_be_bytes());
+    } else {
+        hdr.push(127);
+        hdr.extend_from_slice(&(len as u64).to_be_bytes());
+    }
+    stream.write_all(&hdr)?;
+    if !payload.is_empty() {
+        stream.write_all(payload)?;
+    }
+    stream.flush()
+}
+
+/// Generate a matchmaker validation token matching `CONTRACT.json` exactly:
+/// `<unix_ts>:<16-char-nonce>:<44-char-base64-sig>`
+pub fn generate_validation_token() -> String {
+    let ts = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let seq = CLIENT_ID_SEQ.fetch_add(1, Ordering::Relaxed);
+    let nonce_num = ts.wrapping_mul(6364136223846793005).wrapping_add(seq ^ now_ms());
+    let nonce = format!("{nonce_num:016x}");
+    let msg = format!("{ts}:{nonce}:kr-server-inhouse");
+    let digest = sha256(msg.as_bytes());
+    let sig_b64 = base64_encode(&digest); // 32 bytes -> exact 44 base64 chars
+    format!("{ts}:{nonce}:{sig_b64}")
+}
+
+fn next_uuid_v4() -> String {
+    let n1 = CLIENT_ID_SEQ.fetch_add(1, Ordering::Relaxed);
+    let t = now_ms();
+    let hi = t.wrapping_mul(0x9E37_79B9_7F4A_7C15).wrapping_add(n1);
+    let lo = hi.rotate_left(27) ^ 0xA076_1D64_78BD_642F;
+    format!(
+        "{:08x}-{:04x}-4{:03x}-8{:03x}-{:012x}",
+        (hi >> 32) as u32,
+        ((hi >> 16) & 0xFFFF) as u16,
+        (hi & 0x0FFF) as u16,
+        ((lo >> 48) & 0x0FFF) as u16,
+        lo & 0xFFFF_FFFF_FFFF
+    )
+}
+
+fn query_param(query: &str, key: &str) -> Option<String> {
+    for pair in query.split('&') {
+        if let Some((k, v)) = pair.split_once('=') {
+            if k == key && !v.is_empty() {
+                return Some(percent_decode(v));
+            }
+        }
+    }
+    None
+}
+
+fn find_subslice(haystack: &[u8], needle: &[u8]) -> Option<usize> {
+    haystack.windows(needle.len()).position(|w| w == needle)
+}
+
+fn compute_ws_accept(client_key: &str) -> String {
+    let mut input = Vec::with_capacity(client_key.len() + WS_GUID.len());
+    input.extend_from_slice(client_key.trim().as_bytes());
+    input.extend_from_slice(WS_GUID.as_bytes());
+    base64_encode(&sha1(&input))
+}
+
+fn base64_encode(input: &[u8]) -> String {
+    const LUT: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(input.len().div_ceil(3) * 4);
+    let mut i = 0;
+    while i < input.len() {
+        let b0 = input[i] as u32;
+        let b1 = if i + 1 < input.len() {
+            input[i + 1] as u32
+        } else {
+            0
+        };
+        let b2 = if i + 2 < input.len() {
+            input[i + 2] as u32
+        } else {
+            0
+        };
+        let triple = (b0 << 16) | (b1 << 8) | b2;
+        out.push(LUT[((triple >> 18) & 0x3F) as usize] as char);
+        out.push(LUT[((triple >> 12) & 0x3F) as usize] as char);
+        if i + 1 < input.len() {
+            out.push(LUT[((triple >> 6) & 0x3F) as usize] as char);
+        } else {
+            out.push('=');
+        }
+        if i + 2 < input.len() {
+            out.push(LUT[(triple & 0x3F) as usize] as char);
+        } else {
+            out.push('=');
+        }
+        i += 3;
+    }
+    out
+}
+
+/// Pure-std SHA-1 for RFC 6455 `Sec-WebSocket-Accept`.
+fn sha1(data: &[u8]) -> [u8; 20] {
+    let mut h0: u32 = 0x67452301;
+    let mut h1: u32 = 0xEFCDAB89;
+    let mut h2: u32 = 0x98BADCFE;
+    let mut h3: u32 = 0x10325476;
+    let mut h4: u32 = 0xC3D2E1F0;
+
+    let bit_len = (data.len() as u64) * 8;
+    let mut msg = data.to_vec();
+    msg.push(0x80);
+    while (msg.len() % 64) != 56 {
+        msg.push(0);
+    }
+    msg.extend_from_slice(&bit_len.to_be_bytes());
+
+    for chunk in msg.chunks_exact(64) {
+        let mut w = [0u32; 80];
+        for i in 0..16 {
+            w[i] = u32::from_be_bytes([
+                chunk[4 * i],
+                chunk[4 * i + 1],
+                chunk[4 * i + 2],
+                chunk[4 * i + 3],
+            ]);
+        }
+        for i in 16..80 {
+            w[i] = (w[i - 3] ^ w[i - 8] ^ w[i - 14] ^ w[i - 16]).rotate_left(1);
+        }
+        let (mut a, mut b, mut c, mut d, mut e) = (h0, h1, h2, h3, h4);
+        for (i, &wi) in w.iter().enumerate() {
+            let (f, k) = match i {
+                0..=19 => ((b & c) | ((!b) & d), 0x5A827999u32),
+                20..=39 => (b ^ c ^ d, 0x6ED9EBA1u32),
+                40..=59 => ((b & c) | (b & d) | (c & d), 0x8F1BBCDCu32),
+                _ => (b ^ c ^ d, 0xCA62C1D6u32),
+            };
+            let temp = a
+                .rotate_left(5)
+                .wrapping_add(f)
+                .wrapping_add(e)
+                .wrapping_add(k)
+                .wrapping_add(wi);
+            e = d;
+            d = c;
+            c = b.rotate_left(30);
+            b = a;
+            a = temp;
+        }
+        h0 = h0.wrapping_add(a);
+        h1 = h1.wrapping_add(b);
+        h2 = h2.wrapping_add(c);
+        h3 = h3.wrapping_add(d);
+        h4 = h4.wrapping_add(e);
+    }
+
+    let mut out = [0u8; 20];
+    out[0..4].copy_from_slice(&h0.to_be_bytes());
+    out[4..8].copy_from_slice(&h1.to_be_bytes());
+    out[8..12].copy_from_slice(&h2.to_be_bytes());
+    out[12..16].copy_from_slice(&h3.to_be_bytes());
+    out[16..20].copy_from_slice(&h4.to_be_bytes());
+    out
+}
+
+/// Pure-std SHA-256 for 32-byte (44-char base64) `/generate-token` signatures.
+fn sha256(data: &[u8]) -> [u8; 32] {
+    const K: [u32; 64] = [
+        0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4,
+        0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe,
+        0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f,
+        0x4a7484aa, 0x5cb0a9dc, 0x76f988da, 0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7,
+        0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc,
+        0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b,
+        0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070, 0x19a4c116,
+        0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+        0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7,
+        0xc67178f2,
+    ];
+    let mut h: [u32; 8] = [
+        0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab,
+        0x5be0cd19,
+    ];
+    let bit_len = (data.len() as u64) * 8;
+    let mut msg = data.to_vec();
+    msg.push(0x80);
+    while (msg.len() % 64) != 56 {
+        msg.push(0);
+    }
+    msg.extend_from_slice(&bit_len.to_be_bytes());
+
+    for chunk in msg.chunks_exact(64) {
+        let mut w = [0u32; 64];
+        for i in 0..16 {
+            w[i] = u32::from_be_bytes([
+                chunk[4 * i],
+                chunk[4 * i + 1],
+                chunk[4 * i + 2],
+                chunk[4 * i + 3],
+            ]);
+        }
+        for i in 16..64 {
+            let s0 = w[i - 15].rotate_right(7) ^ w[i - 15].rotate_right(18) ^ (w[i - 15] >> 3);
+            let s1 = w[i - 2].rotate_right(17) ^ w[i - 2].rotate_right(19) ^ (w[i - 2] >> 10);
+            w[i] = w[i - 16]
+                .wrapping_add(s0)
+                .wrapping_add(w[i - 7])
+                .wrapping_add(s1);
+        }
+        let [mut a, mut b, mut c, mut d, mut e, mut f, mut g, mut hh] = h;
+        for i in 0..64 {
+            let s1 = e.rotate_right(6) ^ e.rotate_right(11) ^ e.rotate_right(25);
+            let ch = (e & f) ^ ((!e) & g);
+            let t1 = hh
+                .wrapping_add(s1)
+                .wrapping_add(ch)
+                .wrapping_add(K[i])
+                .wrapping_add(w[i]);
+            let s0 = a.rotate_right(2) ^ a.rotate_right(13) ^ a.rotate_right(22);
+            let maj = (a & b) ^ (a & c) ^ (b & c);
+            let t2 = s0.wrapping_add(maj);
+            hh = g;
+            g = f;
+            f = e;
+            e = d.wrapping_add(t1);
+            d = c;
+            c = b;
+            b = a;
+            a = t1.wrapping_add(t2);
+        }
+        let vals = [a, b, c, d, e, f, g, hh];
+        for i in 0..8 {
+            h[i] = h[i].wrapping_add(vals[i]);
+        }
+    }
+    let mut out = [0u8; 32];
+    for (i, word) in h.iter().enumerate() {
+        out[4 * i..4 * i + 4].copy_from_slice(&word.to_be_bytes());
+    }
+    out
+}

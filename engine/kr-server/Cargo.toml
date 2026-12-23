@@ -1,0 +1,17 @@
+[package]
+name = "kr-server"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+description = "In-house authoritative Krunker game and matchmaker server"
+
+[dependencies]
+kr-live = { path = "../kr-live" }
+
+[[bin]]
+name = "kr-server"
+path = "src/main.rs"
+
+[[bin]]
+name = "edge-harness"
+path = "src/bin/edge_harness.rs"

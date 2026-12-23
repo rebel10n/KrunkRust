@@ -33,7 +33,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        crate: [kr-connect, kr-console, kr-patch, kr-live]
+        crate: [kr-connect, kr-console, kr-patch, kr-live, kr-server, kr-snapshot]
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4

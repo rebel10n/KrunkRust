@@ -23,8 +23,10 @@ members = [
     "engine/kr-render",
     "engine/kr-screens",
     "engine/kr-script",
+    "engine/kr-server",
     "engine/kr-services",
     "engine/kr-sim",
+    "engine/kr-snapshot",
     "engine/kr-ui",
     "engine/kr-uijs",
 ]

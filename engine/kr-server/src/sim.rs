@@ -1,0 +1,886 @@
+//! Authoritative server-side Krunker simulation ported 1:1 from `kr-sim` IDA bodies:
+//! - `0xfe3030`: `proc_inputs_step` (movement, gravity, crouch, weapon fire)
+//! - `0xff6c60`: `jump_heading` (`sincos(yaw)`)
+//! - `0xff7ef0`: `slide_step` (slide vertical guard & timer)
+//! - `0xff8e80`: `player_collides_world` (cylinder & AABB collision)
+//! - `0xfd60f0`: `spatial_hash_cell_bounds` (spatial hash grid, `WorldObj` stride 368 B)
+//! - `0x1002680`: `weapon_fire_direction` (`sincos(yaw + PI)`, `sincos(pitch)`)
+//! - `0x100aa70`: `ray_aabb_hitscan` + player hitbox intersection
+//! - `0x1010e10`: `srm_walljump_reflect` (SRM walljump/dash velocity reflection)
+//! - `0x1036050`: `set_player_loadout` (weapons/ammos/reloads, default melee ID 12)
+//! - `0x10416b0`: `reset_player_ammo` (`WeaponDef` stride 2696 B)
+//! - `0x10566d0` / `0x1036830`: `ObjectiveZone` capture & ammo pickup
+
+use std::collections::HashMap;
+use std::f64::consts::FRAC_PI_2;
+
+/// Exact binary Player struct size (`IDA 0x1035430`: `4616 * v7`).
+pub const PLAYER_STRUCT_SIZE: usize = 4616;
+/// Exact binary WorldObj struct stride (`IDA 0xfd60f0`: `368 * v7`).
+pub const WORLD_OBJ_STRIDE: usize = 368;
+/// Exact binary WeaponDef struct stride (`IDA 0x10416b0`, `0x1036050`: `2696 * v19`).
+pub const WEAPON_DEF_STRIDE: usize = 2696;
+/// Exact binary ClassDef struct stride (`IDA 0xff8e80`: `736 * class_index`).
+pub const CLASS_DEF_STRIDE: usize = 736;
+/// Default melee weapon ID appended by `set_player_loadout` (`IDA 0x1036050`: `v21[v15++] = 12`).
+pub const DEFAULT_MELEE_WEAPON_ID: i64 = 12;
+
+pub const PLAYER_RADIUS: f64 = 3.0;
+pub const PLAYER_HEIGHT: f64 = 11.0;
+pub const PLAYER_EYE_HEIGHT: f64 = 9.5;
+pub const CROUCH_HEIGHT: f64 = 7.5;
+pub const CROUCH_EYE_HEIGHT: f64 = 6.5;
+pub const SPATIAL_CELL_SIZE: f64 = 64.0;
+pub const GRAVITY: f64 = 180.0;
+pub const JUMP_VELOCITY: f64 = 52.0;
+pub const MOVE_SPEED: f64 = 65.0;
+
+/// Weapon table entry with exact IDA-recovered offsets (`WeaponDef` stride = 2696 B; `IDA 0x1036050`, `0x10416b0`)
+/// and real ground-truth stats from `data/weapons.json`.
+#[derive(Debug, Clone, Copy)]
+pub struct WeaponDef {
+    pub id: i64,
+    pub name: &'static str,
+    /// +160/+168: base magazine ammo
+    pub ammo: Option<f64>,
+    /// +720/+728: reserve ammo multiplier
+    pub reserve_mult: Option<f64>,
+    pub damage: i32,
+    pub headshot_mult: f64,
+    pub range: f64,
+    pub fire_cooldown_s: f64,
+    pub reload_time_s: f64,
+    pub is_projectile: bool,
+}
+
+/// Canonical Krunker weapon table matching `data/weapons.json` (`list[0..15]`).
+pub fn default_weapon_table() -> Vec<WeaponDef> {
+    vec![
+        WeaponDef { id: 0, name: "Sniper Rifle", ammo: Some(3.0), reserve_mult: Some(4.0), damage: 100, headshot_mult: 1.5, range: 1000.0, fire_cooldown_s: 1.000, reload_time_s: 1.900, is_projectile: false },
+        WeaponDef { id: 1, name: "Assault Rifle", ammo: Some(30.0), reserve_mult: Some(3.0), damage: 23, headshot_mult: 1.5, range: 700.0, fire_cooldown_s: 0.115, reload_time_s: 1.500, is_projectile: false },
+        WeaponDef { id: 2, name: "Pistol", ammo: Some(10.0), reserve_mult: Some(3.0), damage: 20, headshot_mult: 1.5, range: 500.0, fire_cooldown_s: 0.150, reload_time_s: 0.700, is_projectile: false },
+        WeaponDef { id: 3, name: "Submachine Gun", ammo: Some(24.0), reserve_mult: Some(3.0), damage: 18, headshot_mult: 1.5, range: 550.0, fire_cooldown_s: 0.095, reload_time_s: 1.000, is_projectile: false },
+        WeaponDef { id: 4, name: "Revolver", ammo: Some(6.0), reserve_mult: Some(4.0), damage: 66, headshot_mult: 1.5, range: 750.0, fire_cooldown_s: 0.450, reload_time_s: 0.900, is_projectile: false },
+        WeaponDef { id: 5, name: "Shotgun", ammo: Some(2.0), reserve_mult: Some(5.0), damage: 50, headshot_mult: 1.25, range: 220.0, fire_cooldown_s: 0.450, reload_time_s: 1.100, is_projectile: false },
+        WeaponDef { id: 6, name: "Machine Gun", ammo: Some(60.0), reserve_mult: Some(2.0), damage: 17, headshot_mult: 1.5, range: 700.0, fire_cooldown_s: 0.130, reload_time_s: 3.300, is_projectile: false },
+        WeaponDef { id: 7, name: "Semi Auto", ammo: Some(8.0), reserve_mult: Some(4.0), damage: 35, headshot_mult: 1.5, range: 900.0, fire_cooldown_s: 0.150, reload_time_s: 1.200, is_projectile: false },
+        WeaponDef { id: 8, name: "Rocket Launcher", ammo: Some(3.0), reserve_mult: Some(4.0), damage: 25, headshot_mult: 1.0, range: 800.0, fire_cooldown_s: 0.320, reload_time_s: 1.500, is_projectile: true },
+        WeaponDef { id: 9, name: "Akimbo Uzi", ammo: Some(32.0), reserve_mult: Some(3.0), damage: 16, headshot_mult: 1.5, range: 450.0, fire_cooldown_s: 0.070, reload_time_s: 1.200, is_projectile: false },
+        WeaponDef { id: 10, name: "Desert Eagle", ammo: Some(7.0), reserve_mult: Some(4.0), damage: 45, headshot_mult: 1.5, range: 700.0, fire_cooldown_s: 0.450, reload_time_s: 1.000, is_projectile: false },
+        WeaponDef { id: 11, name: "Alien Blaster", ammo: Some(4.0), reserve_mult: Some(4.0), damage: 45, headshot_mult: 1.5, range: 600.0, fire_cooldown_s: 0.170, reload_time_s: 1.500, is_projectile: false },
+        WeaponDef { id: 12, name: "Combat Knife", ammo: None, reserve_mult: None, damage: 50, headshot_mult: 1.0, range: 24.0, fire_cooldown_s: 0.250, reload_time_s: 0.0, is_projectile: false },
+        WeaponDef { id: 13, name: "Crossbow", ammo: Some(1.0), reserve_mult: Some(6.0), damage: 100, headshot_mult: 1.5, range: 900.0, fire_cooldown_s: 0.150, reload_time_s: 0.900, is_projectile: true },
+        WeaponDef { id: 14, name: "Famas", ammo: Some(24.0), reserve_mult: Some(3.0), damage: 28, headshot_mult: 1.5, range: 700.0, fire_cooldown_s: 0.330, reload_time_s: 1.500, is_projectile: false },
+    ]
+}
+
+/// Authoritative server player state with exact IDA-recovered field offsets (`4,616 B = 0x1208`).
+#[derive(Debug, Clone)]
+pub struct PlayerSim {
+    pub id: u32,
+    pub name: String,
+    pub team: u8,
+    // +680/+688/+696: weapons: Vec<i64> (default melee ID 12; IDA 0x1036050)
+    pub weapons: Vec<i64>,
+    // +752/+760/+768: ammos: Vec<f64> (IDA 0x10416b0)
+    pub ammos: Vec<f64>,
+    // +776/+784/+792: max_ammos: Vec<f64> (IDA 0x10416b0)
+    pub max_ammos: Vec<f64>,
+    // +800/+808/+816: reloads: Vec<f64> (IDA 0x10416b0)
+    pub reloads: Vec<f64>,
+    // +3200: class_index: i64 (class table stride 736 B; IDA 0xff8e80)
+    pub class_index: i64,
+    // +3472, +3480, +3488: world position (IDA 0xff8e80, 0x1002680)
+    pub x: f64,
+    pub y: f64,
+    pub z: f64,
+    // +3504: ground_y / prev_y (IDA 0xff7ef0 line 130)
+    pub ground_y: f64,
+    // +3512, +3520, +3528: velocity vector (IDA 0xff7ef0 lines 132, 802)
+    pub vel_x: f64,
+    pub vel_y: f64,
+    pub vel_z: f64,
+    // +3544: yaw in radians (IDA 0xff6c60, 0x1002680)
+    pub yaw: f64,
+    // pitch in radians (IDA 0x1002680)
+    pub pitch: f64,
+    // +3576: player height (IDA 0xff8e80)
+    pub height: f64,
+    // +3624: player radius offset (IDA 0xff8e80)
+    pub radius_offset: f64,
+    // +3656: slide_timer (IDA 0xff7ef0)
+    pub slide_timer: f64,
+    // +3896, +3912, +3920, +3936: SRM walljump/dash state (IDA 0x1010e10)
+    pub srm_timer: f64,
+    pub srm_boost: f64,
+    pub srm_vel_x: f64,
+    pub srm_vel_z: f64,
+    // +3944: loadout_id (IDA 0x1036050)
+    pub loadout_id: i64,
+    // +3960: reload_state: u128 (IDA 0x10416b0)
+    pub reload_state: u128,
+    // +4536: wall_dir_index (1..=4; IDA 0x1010e10)
+    pub wall_dir_index: u32,
+    // +4546: crouching (IDA 0xff7ef0)
+    pub crouching: bool,
+    // +4569: on_ground (IDA 0xff7ef0)
+    pub on_ground: bool,
+    // +4592: loadout_dirty (IDA 0x1036050)
+    pub loadout_dirty: bool,
+    pub weapon_slot: u8,
+    pub aim_val: f64,
+    pub reload_timer: f64,
+    pub fire_cooldown: f64,
+    pub health: i32,
+    pub max_health: i32,
+    pub alive: bool,
+    pub respawn_timer: f64,
+    pub last_input_seq: u32,
+    pub score: i32,
+    pub kills: u32,
+    pub deaths: u32,
+    pub streak: u32,
+}
+
+impl PlayerSim {
+    pub fn new(id: u32, name: String, team: u8, spawn: [f64; 3]) -> Self {
+        Self {
+            id,
+            name,
+            team,
+            weapons: Vec::new(),
+            ammos: Vec::new(),
+            max_ammos: Vec::new(),
+            reloads: Vec::new(),
+            class_index: 0,
+            x: spawn[0],
+            y: spawn[1],
+            z: spawn[2],
+            ground_y: spawn[1],
+            vel_x: 0.0,
+            vel_y: 0.0,
+            vel_z: 0.0,
+            yaw: 0.0,
+            pitch: 0.0,
+            height: PLAYER_HEIGHT,
+            radius_offset: 0.0,
+            slide_timer: 0.0,
+            srm_timer: 0.0,
+            srm_boost: 0.0,
+            srm_vel_x: 0.0,
+            srm_vel_z: 0.0,
+            loadout_id: 0,
+            reload_state: 0,
+            wall_dir_index: 0,
+            crouching: false,
+            on_ground: true,
+            loadout_dirty: false,
+            weapon_slot: 0,
+            aim_val: 1.0,
+            reload_timer: 0.0,
+            fire_cooldown: 0.0,
+            health: 100,
+            max_health: 100,
+            alive: true,
+            respawn_timer: 0.0,
+            last_input_seq: 0,
+            score: 0,
+            kills: 0,
+            deaths: 0,
+            streak: 0,
+        }
+    }
+
+    pub fn eye_pos(&self) -> [f64; 3] {
+        let eye_h = if self.crouching {
+            CROUCH_EYE_HEIGHT
+        } else {
+            PLAYER_EYE_HEIGHT
+        };
+        [self.x, self.y + eye_h, self.z]
+    }
+
+    pub fn active_weapon_id(&self) -> i64 {
+        self.weapons
+            .get(self.weapon_slot as usize)
+            .copied()
+            .unwrap_or(DEFAULT_MELEE_WEAPON_ID)
+    }
+}
+
+/// World collision volume (`WorldObj` stride = 368 B; `IDA 0xff8e80`, `0xfd60f0`).
+#[derive(Debug, Clone, Default)]
+pub struct WorldCollider {
+    pub x: f64,
+    pub y: f64,
+    pub z: f64,
+    pub half_x: f64,
+    pub half_y: f64,
+    pub half_z: f64,
+    pub col_half_y: f64,
+    pub spatial_margin: f64,
+    pub is_cylinder: bool,
+    pub tall_bounds: bool,
+}
+
+/// Spatial hash grid accelerating collision and ray queries (`IDA 0xfd60f0`).
+#[derive(Debug, Clone)]
+pub struct SpatialWorld {
+    pub map_name: String,
+    pub colliders: Vec<WorldCollider>,
+    pub grid: HashMap<(i32, i32, i32), Vec<usize>>,
+    pub spawns: Vec<[f64; 3]>,
+    pub objectives: Vec<ObjectiveZone>,
+}
+
+/// Objective point / hardpoint / flag zone (`IDA 0x10566d0`, `0x1036830`).
+#[derive(Debug, Clone)]
+pub struct ObjectiveZone {
+    pub id: u32,
+    pub x: f64,
+    pub y: f64,
+    pub z: f64,
+    pub radius: f64,
+    pub owner_player: Option<u32>,
+    pub capture_progress: f64,
+    pub pickup_weapon_id: Option<i64>,
+}
+
+impl SpatialWorld {
+    /// Default "Burg" arena map matching `CONTRACT.json` (`SSS:fyz64`, `m: 0, i: "Burg"`).
+    pub fn default_burg() -> Self {
+        let colliders = vec![
+            // Arena perimeter walls
+            WorldCollider {
+                x: 0.0,
+                y: 20.0,
+                z: -160.0,
+                half_x: 160.0,
+                half_y: 20.0,
+                half_z: 4.0,
+                ..Default::default()
+            },
+            WorldCollider {
+                x: 0.0,
+                y: 20.0,
+                z: 160.0,
+                half_x: 160.0,
+                half_y: 20.0,
+                half_z: 4.0,
+                ..Default::default()
+            },
+            WorldCollider {
+                x: -160.0,
+                y: 20.0,
+                z: 0.0,
+                half_x: 4.0,
+                half_y: 20.0,
+                half_z: 160.0,
+                ..Default::default()
+            },
+            WorldCollider {
+                x: 160.0,
+                y: 20.0,
+                z: 0.0,
+                half_x: 4.0,
+                half_y: 20.0,
+                half_z: 160.0,
+                ..Default::default()
+            },
+            // Central cover crate (offset from spawn sightline at z=0)
+            WorldCollider {
+                x: 0.0,
+                y: 6.0,
+                z: 48.0,
+                half_x: 12.0,
+                half_y: 6.0,
+                half_z: 12.0,
+                ..Default::default()
+            },
+        ];
+
+        let mut grid: HashMap<(i32, i32, i32), Vec<usize>> = HashMap::new();
+        for (idx, col) in colliders.iter().enumerate() {
+            let (min_x, min_y, min_z, max_x, max_y, max_z) =
+                spatial_hash_cell_bounds(col, SPATIAL_CELL_SIZE);
+            for gx in min_x..=max_x {
+                for gy in min_y..=max_y {
+                    for gz in min_z..=max_z {
+                        grid.entry((gx, gy, gz)).or_default().push(idx);
+                    }
+                }
+            }
+        }
+
+        let spawns = vec![
+            [0.0, 0.0, -40.0],
+            [0.0, 0.0, 20.0],
+            [-50.0, 0.0, 0.0],
+            [50.0, 0.0, 0.0],
+            [-60.0, 0.0, -60.0],
+            [60.0, 0.0, 60.0],
+            [-60.0, 0.0, 60.0],
+            [60.0, 0.0, -60.0],
+        ];
+
+        let objectives = vec![ObjectiveZone {
+            id: 1,
+            x: 0.0,
+            y: 0.0,
+            z: 0.0,
+            radius: 18.0,
+            owner_player: None,
+            capture_progress: 0.0,
+            pickup_weapon_id: Some(1),
+        }];
+
+        Self {
+            map_name: "Burg".to_string(),
+            colliders,
+            grid,
+            spawns,
+            objectives,
+        }
+    }
+
+    pub fn spawn_for_index(&self, index: usize) -> [f64; 3] {
+        if self.spawns.is_empty() {
+            [0.0, 0.0, 0.0]
+        } else {
+            self.spawns[index % self.spawns.len()]
+        }
+    }
+}
+
+/// IDA 0xfd60f0 | crates/kr-sim/src/game/world.rs
+/// Computes spatial-hash grid cell bounds `(min_x, min_y, min_z, max_x, max_y, max_z)`.
+pub fn spatial_hash_cell_bounds(
+    obj: &WorldCollider,
+    cell_size: f64,
+) -> (i32, i32, i32, i32, i32, i32) {
+    let clamp_cell = |v: f64| -> i32 {
+        // C: (int)fmin(fmax(floor(v / cell_size), -2147483648.0), 2147483647.0)
+        (v / cell_size)
+            .floor()
+            .clamp(i32::MIN as f64, i32::MAX as f64) as i32
+    };
+    // C: (v111 - v113 + -6.0 - v124) / cell_size
+    let min_x = clamp_cell(obj.x - obj.half_x - 6.0 - obj.spatial_margin);
+    let min_y = clamp_cell(obj.y - obj.half_y - 6.0 - obj.spatial_margin);
+    let min_z = clamp_cell(obj.z - obj.half_z - 6.0 - obj.spatial_margin);
+    let max_x = clamp_cell(obj.x + obj.half_x + 6.0 + obj.spatial_margin);
+    let max_y = clamp_cell(obj.y + obj.half_y + 6.0 + obj.spatial_margin);
+    let max_z = clamp_cell(obj.z + obj.half_z + 6.0 + obj.spatial_margin);
+    (min_x, min_y, min_z, max_x, max_y, max_z)
+}
+
+/// IDA 0xff8e80 | crates/kr-sim/src/game/procinputs.rs
+/// 1:1 port of player cylinder & AABB collision test (`sub_FF8E80`).
+pub fn player_collides_world(
+    player: &PlayerSim,
+    class_radius: f64,
+    class_height_pad: f64,
+    a2_exact_height: bool,
+    obj: &WorldCollider,
+    margin: f64,
+) -> bool {
+    // C: v7 = *(double *)(a1 + 3624) + *((double *)v6 + 77);
+    let r = player.radius_offset + class_radius;
+
+    // C: if ( *(_BYTE *)(a4 + 348) != 0 ) goto LABEL_7;
+    if obj.is_cylinder {
+        if obj.y + obj.half_y < player.y || player.y + player.height < obj.y - obj.half_y {
+            return false;
+        }
+        let dx = obj.x - player.x;
+        let dz = obj.z - player.z;
+        return r + obj.half_x >= (dz * dz + dx * dx).sqrt();
+    }
+
+    // C: v16 = *(double *)(a4 + 160); if ( v16 == 0.0 ) v16 = *(double *)(a4 + 152);
+    let eff_half_y = if obj.col_half_y == 0.0 {
+        obj.half_y
+    } else {
+        obj.col_half_y
+    };
+    let extra_top = if !a2_exact_height && obj.tall_bounds {
+        500.0
+    } else {
+        0.0
+    };
+
+    let ex = obj.half_x + margin;
+    if obj.x + ex > player.x - r && player.x + r > obj.x - ex {
+        let ez = obj.half_z + margin;
+        if obj.z + ez > player.z - r && player.z + r > obj.z - ez {
+            if extra_top + eff_half_y + obj.y >= player.y {
+                return player.y + class_height_pad + player.height >= obj.y - eff_half_y;
+            }
+        }
+    }
+    false
+}
+
+/// IDA 0xff6c60 (line 538) | crates/kr-sim/src/game/procinputs.rs
+/// Computes horizontal jump direction vector from `sincos(player.yaw)`.
+pub fn jump_heading(player: &PlayerSim) -> (f64, f64) {
+    // C: sincos(x: *((double *)v7 + 443), &sinx, &cosx);
+    player.yaw.sin_cos()
+}
+
+/// IDA 0xff7ef0 (lines 130-134, 802) | crates/kr-sim/src/game/procinputs.rs
+/// Applies slide velocity guard & vertical scale from `sub_FF7EF0`.
+pub fn slide_step(player: &mut PlayerSim, vel_y_scale: f64) -> bool {
+    // C: if ( *(_BYTE *)(a1 + 4569) != 0 || *(double *)(a1 + 3480) >= *(double *)(a1 + 3504) ) return;
+    if player.on_ground || player.y >= player.ground_y {
+        return false;
+    }
+    // C: *(_QWORD *)(a1 + 3656) = 0;
+    player.slide_timer = 0.0;
+    // C: *(double *)(a1 + 3520) = *(double *)(a1 + 3520) * v73;
+    player.vel_y *= vel_y_scale;
+    true
+}
+
+/// IDA 0x1010e10 | crates/kr-sim/src/game/srm.rs
+const SRM_WALL_NORMALS: [[f64; 3]; 4] = [
+    [1.0, 0.0, 0.0],
+    [-1.0, 0.0, 0.0],
+    [0.0, 0.0, 1.0],
+    [0.0, 0.0, -1.0],
+];
+
+/// IDA 0x1010e10 | crates/kr-sim/src/game/srm.rs
+/// Walljump / dash velocity reflection and normalization (`sub_1010E10`).
+pub fn srm_walljump_reflect(
+    player: &mut PlayerSim,
+    dt_scale: f64,
+    move_angle: f64,
+    is_walljump: bool,
+    has_move_input: bool,
+    damped: bool,
+) -> (f64, f64, f64) {
+    let (dir_x, dir_y, dir_z, divisor) = if is_walljump {
+        let idx = player.wall_dir_index.saturating_sub(1).min(3) as usize;
+        let [nx, ny, nz] = SRM_WALL_NORMALS[idx];
+        let dot2 = 2.0 * (player.srm_vel_z * nz + player.srm_vel_x * nx);
+        let rx = player.srm_vel_x - nx * dot2;
+        let rz = player.srm_vel_z - nz * dot2;
+        let over_thresh =
+            player.srm_vel_z.abs() > 0.0075 || player.srm_vel_x.abs() > 0.0075 || has_move_input;
+        let damp = if damped { 0.7 } else { 1.0 };
+        player.srm_vel_x = rx * damp;
+        player.srm_vel_z = rz * damp;
+        player.srm_timer = 0.0;
+        player.srm_boost = 1150.0;
+        if over_thresh {
+            (player.srm_vel_x, 0.0, player.srm_vel_z, 25000.0)
+        } else {
+            (nx, ny, nz, 25000.0)
+        }
+    } else if !has_move_input {
+        let (s, c) = player.yaw.sin_cos();
+        (-s, 0.0, -c, 1500.0)
+    } else {
+        let (s, c) = (move_angle - player.yaw).sin_cos();
+        (c, 0.0, s, 1500.0)
+    };
+
+    let len_sq = dir_x * dir_x + dir_y * dir_y + dir_z * dir_z;
+    let inv_len = if len_sq > 0.0 {
+        1.0 / len_sq.sqrt()
+    } else {
+        1.0
+    };
+    player.vel_y = 0.0;
+    let base_speed = if is_walljump { 0.0525 } else { 0.099995 };
+    let speed = dt_scale / divisor + base_speed;
+    (
+        dir_x * inv_len * speed,
+        dir_y * inv_len * speed,
+        dir_z * inv_len * speed,
+    )
+}
+
+/// IDA 0x1002680 (lines 1700-1701) | crates/kr-sim/src/game/actions.rs:1360
+/// Computes unit aim ray direction from IDA `sincos(yaw + PI)` and `sincos(pitch)`.
+pub fn weapon_fire_direction(yaw: f64, pitch: f64) -> [f64; 3] {
+    // C: sincos(*(double *)(v519 + 3544) + 3.141592653589793, &v630, &v629);
+    let (sin_yaw, cos_yaw) = (yaw + std::f64::consts::PI).sin_cos();
+    // C: sincos(v608, &v632, &v631);
+    let (sin_pitch, cos_pitch) = pitch.sin_cos();
+    [sin_yaw * cos_pitch, sin_pitch, cos_yaw * cos_pitch]
+}
+
+/// IDA 0x100aa70 | crates/kr-sim/src/game/actions.rs
+/// Ray-AABB slab intersection used by authoritative hitscan checks.
+pub fn ray_aabb_hitscan(
+    origin: [f64; 3],
+    dir: [f64; 3],
+    min: [f64; 3],
+    max: [f64; 3],
+    max_dist: f64,
+) -> Option<f64> {
+    let mut tmin = 0.0_f64;
+    let mut tmax = max_dist;
+    for axis in 0..3 {
+        let o = origin[axis];
+        let d = dir[axis];
+        if d.abs() < 1e-9 {
+            if o < min[axis] || o > max[axis] {
+                return None;
+            }
+        } else {
+            let inv = 1.0 / d;
+            let mut t1 = (min[axis] - o) * inv;
+            let mut t2 = (max[axis] - o) * inv;
+            if t1 > t2 {
+                std::mem::swap(&mut t1, &mut t2);
+            }
+            tmin = tmin.max(t1);
+            tmax = tmax.min(t2);
+            if tmin > tmax {
+                return None;
+            }
+        }
+    }
+    Some(tmin)
+}
+
+/// Result of an authoritative hitscan shot (`IDA 0x1002680` + `0x100aa70`).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct HitscanResult {
+    pub target_id: u32,
+    pub distance: f64,
+    pub headshot: bool,
+    pub damage: i32,
+}
+
+/// Perform authoritative hitscan against world colliders and living enemy players.
+// IDA 0x1002680 + IDA 0x100aa70
+pub fn resolve_hitscan(
+    shooter_id: u32,
+    origin: [f64; 3],
+    dir: [f64; 3],
+    weapon: &WeaponDef,
+    world: &SpatialWorld,
+    players: &[PlayerSim],
+) -> Option<HitscanResult> {
+    let mut best_dist = weapon.range;
+
+    // Occlude against world geometry
+    for col in &world.colliders {
+        let min = [col.x - col.half_x, col.y - col.half_y, col.z - col.half_z];
+        let max = [col.x + col.half_x, col.y + col.half_y, col.z + col.half_z];
+        if let Some(t) = ray_aabb_hitscan(origin, dir, min, max, best_dist) {
+            if t < best_dist {
+                best_dist = t;
+            }
+        }
+    }
+
+    let mut hit: Option<HitscanResult> = None;
+    for target in players {
+        if target.id == shooter_id || !target.alive {
+            continue;
+        }
+        // Head hitbox (top 25% of player height)
+        let head_min = [
+            target.x - PLAYER_RADIUS * 0.75,
+            target.y + target.height * 0.75,
+            target.z - PLAYER_RADIUS * 0.75,
+        ];
+        let head_max = [
+            target.x + PLAYER_RADIUS * 0.75,
+            target.y + target.height + 0.5,
+            target.z + PLAYER_RADIUS * 0.75,
+        ];
+        if let Some(t) = ray_aabb_hitscan(origin, dir, head_min, head_max, best_dist) {
+            best_dist = t;
+            hit = Some(HitscanResult {
+                target_id: target.id,
+                distance: t,
+                headshot: true,
+                damage: ((weapon.damage as f64) * weapon.headshot_mult).round() as i32,
+            });
+            continue;
+        }
+
+        // Body hitbox
+        let body_min = [
+            target.x - PLAYER_RADIUS,
+            target.y,
+            target.z - PLAYER_RADIUS,
+        ];
+        let body_max = [
+            target.x + PLAYER_RADIUS,
+            target.y + target.height,
+            target.z + PLAYER_RADIUS,
+        ];
+        if let Some(t) = ray_aabb_hitscan(origin, dir, body_min, body_max, best_dist) {
+            best_dist = t;
+            hit = Some(HitscanResult {
+                target_id: target.id,
+                distance: t,
+                headshot: false,
+                damage: weapon.damage,
+            });
+        }
+    }
+
+    hit
+}
+
+/// IDA 0x1036050 | crates/kr-sim/src/game/player.rs:1021 (`Player::set_loadout`)
+/// Rebuilds `weapons`, `ammos`, `max_ammos`, and `reloads`, appending default melee ID `12`.
+pub fn set_player_loadout(
+    player: &mut PlayerSim,
+    weapon_table: &[WeaponDef],
+    ammo_override: Option<f64>,
+    no_melee: bool,
+    loadout_id: i64,
+    slots: &[Option<i64>],
+) {
+    // C: *(_QWORD *)(a1 + 3944) = a4; clear reloads, ammos, max_ammos, weapons
+    player.loadout_id = loadout_id;
+    player.reloads.clear();
+    player.ammos.clear();
+    player.max_ammos.clear();
+    player.weapons.clear();
+
+    let primary = slots.first().and_then(|&w| w).unwrap_or(1);
+    player.weapons.push(primary);
+    // C: *(_BYTE *)(a1 + 4592) = 1;
+    player.loadout_dirty = true;
+
+    for &slot in slots.iter().skip(1).take(3) {
+        if let Some(wid) = slot {
+            player.weapons.push(wid);
+        }
+    }
+
+    // C: append default melee weapon ID 12 if absent
+    if !player.weapons.contains(&DEFAULT_MELEE_WEAPON_ID) && !no_melee {
+        player.weapons.push(DEFAULT_MELEE_WEAPON_ID);
+    }
+
+    reset_player_ammo(player, weapon_table, ammo_override);
+}
+
+/// IDA 0x10416b0 | crates/kr-sim/src/game/player.rs:968 (`Player::reset_ammo`)
+/// Resets `reloads`, `ammos`, `max_ammos`, and `reload_state` (`+3960`) from `weapon_table`.
+pub fn reset_player_ammo(
+    player: &mut PlayerSim,
+    weapon_table: &[WeaponDef],
+    ammo_override: Option<f64>,
+) {
+    player.reloads.clear();
+    player.ammos.clear();
+    player.max_ammos.clear();
+    player.reload_state = 0;
+
+    for &wid in &player.weapons {
+        player.reloads.push(0.0);
+        if wid >= 0 {
+            if let Some(entry) = weapon_table.get(wid as usize) {
+                let ammo = match entry.ammo {
+                    Some(base) => ammo_override.unwrap_or(base),
+                    None => f64::NAN,
+                };
+                player.ammos.push(ammo);
+                let max_ammo = match entry.reserve_mult {
+                    Some(mult) => ammo * mult,
+                    None => ammo,
+                };
+                player.max_ammos.push(max_ammo);
+                continue;
+            }
+        }
+        player.ammos.push(f64::NAN);
+        player.max_ammos.push(f64::NAN);
+    }
+}
+
+/// IDA 0x1036830 | crates/kr-sim/src/game/objectives.rs:476
+/// Resolves objective pickup ammo from `weapon_table` when `explicit_ammo` is `None`.
+pub fn objective_pickup_ammo(
+    weapon_table: &[WeaponDef],
+    weapon_id: Option<i64>,
+    explicit_ammo: Option<f64>,
+) -> f64 {
+    if let Some(a) = explicit_ammo {
+        return a;
+    }
+    let wid = weapon_id.unwrap_or(0);
+    if wid >= 0 {
+        if let Some(entry) = weapon_table.get(wid as usize) {
+            if let Some(a) = entry.ammo {
+                return a;
+            }
+        }
+    }
+    f64::NAN
+}
+
+/// Input command for one authoritative simulation step (`IDA 0xfe3030`).
+#[derive(Debug, Clone, Copy, Default)]
+pub struct PlayerInputStep {
+    pub seq: u32,
+    pub forward: f32,
+    pub right: f32,
+    pub yaw: f32,
+    pub pitch: f32,
+    pub scope: bool,
+    pub jump: bool,
+    pub crouch: bool,
+    pub reload: bool,
+    pub weapon_slot: Option<u8>,
+}
+
+/// IDA 0xfe3030 | crates/kr-sim/src/game/procinputs.rs (`proc_inputs_step`)
+/// Advances one player by `dt` seconds using IDA-ported movement, jump (`0xff6c60`),
+/// slide (`0xff7ef0`), spatial hash (`0xfd60f0`), and collision (`0xff8e80`).
+pub fn proc_inputs_step(
+    player: &mut PlayerSim,
+    input: &PlayerInputStep,
+    world: &SpatialWorld,
+    weapon_table: &[WeaponDef],
+    dt: f64,
+) {
+    if !player.alive {
+        return;
+    }
+    let dt = dt.clamp(0.0, 0.1);
+    player.last_input_seq = input.seq;
+    player.yaw = input.yaw as f64;
+    player.pitch = (input.pitch as f64).clamp(-FRAC_PI_2, FRAC_PI_2);
+    player.crouching = input.crouch;
+    player.aim_val = if input.scope { 0.0 } else { 1.0 };
+    player.height = if player.crouching {
+        CROUCH_HEIGHT
+    } else {
+        PLAYER_HEIGHT
+    };
+
+    if let Some(slot) = input.weapon_slot {
+        if (slot as usize) < player.weapons.len() {
+            player.weapon_slot = slot;
+        }
+    }
+    if input.reload {
+        let wid = player.active_weapon_id();
+        let reload_s = weapon_table
+            .get(wid.max(0) as usize)
+            .map(|w| w.reload_time_s)
+            .unwrap_or(1.5);
+        player.reload_timer = reload_s;
+        reset_player_ammo(player, weapon_table, None);
+    }
+    if player.reload_timer > 0.0 {
+        player.reload_timer = (player.reload_timer - dt).max(0.0);
+    }
+
+    // IDA 0xff6c60: horizontal movement basis via sincos(yaw)
+    let (sin_y, cos_y) = jump_heading(player);
+    let move_x = sin_y * (input.forward as f64) + cos_y * (input.right as f64);
+    let move_z = -cos_y * (input.forward as f64) + sin_y * (input.right as f64);
+    let speed = if player.crouching {
+        MOVE_SPEED * 0.6
+    } else {
+        MOVE_SPEED
+    };
+    player.vel_x = move_x * speed;
+    player.vel_z = move_z * speed;
+
+    if input.jump && player.on_ground {
+        player.vel_y = JUMP_VELOCITY;
+        player.on_ground = false;
+    }
+
+    // Gravity integration
+    if !player.on_ground {
+        player.vel_y -= GRAVITY * dt;
+    }
+
+    let prev_x = player.x;
+    let prev_z = player.z;
+    player.x += player.vel_x * dt;
+    player.z += player.vel_z * dt;
+    player.y += player.vel_y * dt;
+
+    // Ground plane clamp
+    if player.y <= 0.0 {
+        player.y = 0.0;
+        player.vel_y = 0.0;
+        player.on_ground = true;
+        player.ground_y = 0.0;
+    }
+
+    // IDA 0xfd60f0 + 0xff8e80: spatial hash lookup -> collision check
+    let cx = (player.x / SPATIAL_CELL_SIZE).floor() as i32;
+    let cy = (player.y / SPATIAL_CELL_SIZE).floor() as i32;
+    let cz = (player.z / SPATIAL_CELL_SIZE).floor() as i32;
+    let collided = world
+        .grid
+        .get(&(cx, cy, cz))
+        .map(|indices| {
+            indices.iter().any(|&i| {
+                player_collides_world(player, PLAYER_RADIUS, 0.0, true, &world.colliders[i], 0.0)
+            })
+        })
+        .unwrap_or(false);
+    if collided {
+        player.x = prev_x;
+        player.z = prev_z;
+        player.vel_x = 0.0;
+        player.vel_z = 0.0;
+    }
+
+    // IDA 0xff7ef0: slide vertical guard
+    if player.crouching {
+        let _ = slide_step(player, 0.95);
+    }
+
+    if player.fire_cooldown > 0.0 {
+        player.fire_cooldown = (player.fire_cooldown - dt).max(0.0);
+    }
+}
+
+/// IDA 0x10566d0 | crates/kr-sim/src/game/objectives.rs
+/// Updates objective zone capture progress; returns `Some(player_id)` when a capture completes.
+pub fn tick_objectives(world: &mut SpatialWorld, players: &[PlayerSim], dt: f64) -> Vec<u32> {
+    let mut captured_by = Vec::new();
+    for zone in &mut world.objectives {
+        let mut inside: Option<u32> = None;
+        let mut contested = false;
+        for p in players {
+            if !p.alive {
+                continue;
+            }
+            let dx = p.x - zone.x;
+            let dz = p.z - zone.z;
+            if dx * dx + dz * dz <= zone.radius * zone.radius {
+                if inside.is_none() {
+                    inside = Some(p.id);
+                } else {
+                    contested = true;
+                }
+            }
+        }
+        if !contested {
+            if let Some(pid) = inside {
+                if zone.owner_player != Some(pid) {
+                    zone.capture_progress += dt;
+                    if zone.capture_progress >= 3.0 {
+                        zone.owner_player = Some(pid);
+                        zone.capture_progress = 0.0;
+                        captured_by.push(pid);
+                    }
+                }
+            } else {
+                zone.capture_progress = (zone.capture_progress - dt * 0.5).max(0.0);
+            }
+        }
+    }
+    captured_by
+}

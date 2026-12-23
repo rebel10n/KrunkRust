@@ -1,0 +1,12 @@
+[package]
+name = "kr-snapshot"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.99.1"
+description = "KRSNAP01 boot-asset snapshot container format, reader, and pure-Rust builder"
+
+[dependencies]
+
+[[bin]]
+name = "kr-snapshot-build"
+path = "src/main.rs"

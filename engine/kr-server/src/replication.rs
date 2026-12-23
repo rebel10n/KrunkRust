@@ -1,0 +1,414 @@
+//! Authoritative state snapshot & delta replication matching the real Krunker S2C wire layout:
+//! - `"0"` (`ADD_PLAYERS`): flat array, stride `53` (`KRUNKER_ADD_STRIDE`)
+//! - `"k"` (`UPDATE_PLAYERS`): flat array, stride `13` (`KRUNKER_K_STRIDE`), plus `[sendRate, serverTime]`
+//! - `"l"` (`SYNC_PLAYER`): `26+`-element authoritative local player state (`KRUNKER_SYNC_SEND_VALS`)
+//! - `"2"` (`REMOVE_PLAYER`): `[sid]`
+//! - `"3"` (`KILL_PLAYER`): `[victim_sid, deaths, killer_sid, stats, info_map, hide_feed]` (`argc = 6`)
+//! - `"4"` (`DO_DAMAGE`): `[target_sid, damage, crit, kill, is_ai, silent]` (`argc = 6`)
+//! - `"5"` (`GET_SCORE`): `[delta, relay, absolute, class_index]` (`argc = 4`)
+//! - `"6"` (`GET_KILL`): `[victim_sid, killer_sid]`
+//! - `"h"` (`CHANGE_HEALTH`): `[health, sid_or_nil, srcX, srcZ, no_hit_marker, reset_max]` (`argc = 6`)
+//! - `"t"` (`UPDATE_TIMER`): `[seconds_left]`
+//! - `"error"` (`ERROR`) / `"dc"` (`DISCONNECT`): `[reason]` (`sub_863CA0` case `18LL` = `0x1A` checks `"Connection Banned 0x3"`)
+
+use crate::protocol::{
+    encode_s2c_with_trailer, MpValue, S2cPacketId, ADD_PLAYERS_STRIDE, SYNC_PLAYER_MIN_FIELDS,
+    UPDATE_PLAYERS_STRIDE,
+};
+use crate::scoring::{KillRecord, MatchEndSummary};
+use crate::sim::PlayerSim;
+use std::collections::HashMap;
+
+/// Encode `"io-init"` `[socket_id]`.
+pub fn encode_io_init(socket_id: &str) -> Vec<u8> {
+    encode_s2c_with_trailer(
+        &S2cPacketId::IoInit,
+        &[MpValue::Str(socket_id.to_string())],
+    )
+}
+
+/// Encode `"init"` (`INIT_GAME`, `0x0D`) with the full 22-argument schema expected by the
+/// shipped Krunker client (`krunker_link.c:366-432` `on_init`):
+/// `[0] map_index, [1] mode_index, [2] eventIndex, [3] 0, [4] config_map, [5] host_id(nil),
+///  [6..9] 0/nil, [10] map_hash(""), [11..13] 0, [14] is_official(true), [15] is_comp(false),
+///  [16] is_ranked(false), [17] sessionId(game_id), [18] roundId, [19] gameTimer_ms,
+///  [20] overrideScripts(nil), [21] gameState(1)`.
+pub fn encode_init_load(
+    map_index: u32,
+    mode_index: u32,
+    _map_name: &str,
+    tick_rate: u32,
+    game_id: &str,
+) -> Vec<u8> {
+    let config_map = MpValue::Map(vec![
+        (MpValue::Str("snf".to_string()), MpValue::Uint(u64::from(tick_rate))),
+        (MpValue::Str("tf".to_string()), MpValue::Uint(u64::from(tick_rate))),
+        (MpValue::Str("sf".to_string()), MpValue::Uint(u64::from(tick_rate))),
+    ]);
+    encode_s2c_with_trailer(
+        &S2cPacketId::InitGame,
+        &[
+            MpValue::Uint(u64::from(map_index)),     // [0] map_index (0 = Burg)
+            MpValue::Uint(u64::from(mode_index)),    // [1] mode_index (0 = FFA)
+            MpValue::Uint(0),                        // [2] eventIndex
+            MpValue::Uint(0),                        // [3] reserved/version
+            config_map,                              // [4] lobby config map (snf/tf/sf)
+            MpValue::Nil,                            // [5] host_id (nil = official non-custom)
+            MpValue::Uint(0),                        // [6]
+            MpValue::Nil,                            // [7]
+            MpValue::Nil,                            // [8]
+            MpValue::Nil,                            // [9] custom map object (nil = stock map)
+            MpValue::Str(String::new()),             // [10] map_hash
+            MpValue::Uint(0),                        // [11]
+            MpValue::Uint(0),                        // [12]
+            MpValue::Uint(0),                        // [13]
+            MpValue::Bool(true),                     // [14] is_official
+            MpValue::Bool(false),                    // [15] is_comp
+            MpValue::Bool(false),                    // [16] is_ranked
+            MpValue::Str(game_id.to_string()),       // [17] sessionId
+            MpValue::Str("round-1".to_string()),     // [18] roundId
+            MpValue::Uint(240_000),                  // [19] gameTimer (ms)
+            MpValue::Nil,                            // [20] overrideScripts
+            MpValue::Uint(1),                        // [21] gameState (1 = active)
+        ],
+    )
+}
+
+/// Encode `"pi"` (`SOCKET_PING`) `[]`.
+pub fn encode_socket_ping() -> Vec<u8> {
+    encode_s2c_with_trailer(&S2cPacketId::SocketPing, &[])
+}
+
+/// Encode `"load"` (`INIT_LOAD`, `0x0F`) `[]`.
+pub fn encode_init_load_signal() -> Vec<u8> {
+    encode_s2c_with_trailer(&S2cPacketId::InitLoad, &[])
+}
+
+/// Encode `"ready"` (`READY`, `0x11`) `[]`.
+pub fn encode_ready() -> Vec<u8> {
+    encode_s2c_with_trailer(&S2cPacketId::Ready, &[])
+}
+
+/// Encode `"frs"` (`ENTER_GAME`, `0x56`) `[]` — acknowledges C2S `"en"`.
+pub fn encode_enter_ack() -> Vec<u8> {
+    encode_s2c_with_trailer(&S2cPacketId::EnterGame, &[])
+}
+
+/// Encode `"start"` (`START_GAME`, `0x12`) `[formatted_timer, 0, spectating]`.
+pub fn encode_start_game(seconds_left: i64, spectating: bool) -> Vec<u8> {
+    encode_s2c_with_trailer(
+        &S2cPacketId::StartGame,
+        &[
+            MpValue::Str(format_timer_mmss(seconds_left)),
+            MpValue::Uint(0),
+            MpValue::Bool(spectating),
+        ],
+    )
+}
+
+/// Format countdown seconds as `"MM:SS"` matching Krunker's `formatTimer(gameTimer)`.
+pub fn format_timer_mmss(seconds_left: i64) -> String {
+    let s = seconds_left.max(0);
+    format!("{:02}:{:02}", s / 60, s % 60)
+}
+
+/// Encode `"t"` (`UPDATE_TIMER`, `0x19`) `[formatted, state, raw_ms]` (`krunker_link.c:2011`):
+/// - `arg0`: formatted `"MM:SS"` string
+/// - `arg1`: timer state (`0` = normal countdown, `1` = next round, `2` = match over, `3` = abandoned)
+/// - `arg2`: raw countdown milliseconds (`seconds_left * 1000`).
+pub fn encode_update_timer(seconds_left: i64, state: u64) -> Vec<u8> {
+    let s = seconds_left.max(0);
+    encode_s2c_with_trailer(
+        &S2cPacketId::UpdateTimer,
+        &[
+            MpValue::Str(format_timer_mmss(s)),
+            MpValue::Uint(state),
+            MpValue::Uint((s as u64) * 1000),
+        ],
+    )
+}
+
+/// Encode `"0"` (`ADD_PLAYERS`) flat list with exact stride `53` (`KRUNKER_ADD_STRIDE`).
+/// Offsets: `0=id(socket_id), 1=sid, 2..=4=x/y/z, 5=name, 6=classIndex, 7=health, 8=maxHealth,
+/// 9=team, 10=level, 11=clan, 18=xDire, 44=isBot`.
+pub fn encode_add_players(players: &[(&str, &PlayerSim)]) -> Vec<u8> {
+    let mut flat = Vec::with_capacity(players.len() * ADD_PLAYERS_STRIDE);
+    for (socket_id, p) in players {
+        let mut slot = vec![MpValue::Nil; ADD_PLAYERS_STRIDE];
+        slot[0] = MpValue::Str((*socket_id).to_string());
+        slot[1] = MpValue::Uint(u64::from(p.id));
+        slot[2] = MpValue::F64(p.x);
+        slot[3] = MpValue::F64(p.y);
+        slot[4] = MpValue::F64(p.z);
+        slot[5] = MpValue::Str(p.name.clone());
+        slot[6] = MpValue::Int(p.class_index);
+        slot[7] = MpValue::Int(i64::from(p.health));
+        slot[8] = MpValue::Int(i64::from(p.max_health));
+        slot[9] = MpValue::Uint(u64::from(p.team));
+        slot[10] = MpValue::Uint(1); // level
+        slot[11] = MpValue::Str(String::new()); // clan
+        slot[18] = MpValue::F64(p.pitch); // xDire
+        slot[44] = MpValue::Bool(false); // isBot
+        flat.extend(slot);
+    }
+    encode_s2c_with_trailer(&S2cPacketId::AddPlayers, &[MpValue::Array(flat)])
+}
+
+/// Encode `"k"` (`UPDATE_PLAYERS`) flat list with exact stride `13` (`KRUNKER_K_STRIDE`),
+/// plus `sendRate` and `serverTime`.
+/// Offsets: `0=sid, 1=x, 2=y, 3=z, 4=xDire, 5=yDire, 6=stepVal, 7=onGround, 8=crouchVal,
+/// 9=weapon, 10=aimVal, 11=grapple, 12=ping`.
+pub fn encode_update_players(
+    players: &[&PlayerSim],
+    send_rate: u32,
+    server_time_ms: u64,
+) -> Vec<u8> {
+    let mut flat = Vec::with_capacity(players.len() * UPDATE_PLAYERS_STRIDE);
+    for p in players {
+        flat.push(MpValue::Uint(u64::from(p.id))); // 0: sid
+        flat.push(MpValue::F64(p.x)); // 1: x
+        flat.push(MpValue::F64(p.y)); // 2: y
+        flat.push(MpValue::F64(p.z)); // 3: z
+        flat.push(MpValue::F64(p.yaw.to_degrees())); // 4: xDire (yaw in degrees, krunker_link.c:603)
+        flat.push(MpValue::F64(p.pitch.to_degrees())); // 5: yDire (pitch in degrees, krunker_link.c:602)
+        flat.push(MpValue::F64(0.0)); // 6: stepVal
+        flat.push(MpValue::Bool(p.on_ground)); // 7: onGround
+        flat.push(MpValue::F64(if p.crouching { 1.0 } else { 0.0 })); // 8: crouchVal
+        flat.push(MpValue::Uint(u64::from(p.weapon_slot))); // 9: weapon
+        flat.push(MpValue::F64(p.aim_val)); // 10: aimVal (1.0 = hip, 0.0 = full ADS, krunker_link.c:605)
+        flat.push(MpValue::Nil); // 11: grapple
+        flat.push(MpValue::Uint(0)); // 12: ping
+    }
+    encode_s2c_with_trailer(
+        &S2cPacketId::UpdatePlayers,
+        &[
+            MpValue::Array(flat),
+            MpValue::Uint(u64::from(send_rate)),
+            MpValue::Uint(server_time_ms),
+        ],
+    )
+}
+
+/// Encode `"l"` (`SYNC_PLAYER`) `26`-element authoritative state array (`KRUNKER_SYNC_SEND_VALS`).
+pub fn encode_sync_player(p: &PlayerSim, ping_ms: u32) -> Vec<u8> {
+    let mut state = vec![MpValue::Nil; SYNC_PLAYER_MIN_FIELDS];
+    state[0] = MpValue::Uint(u64::from(p.last_input_seq)); // inputSN
+    state[1] = MpValue::Uint(u64::from(ping_ms)); // ping
+    state[2] = MpValue::F64(p.x); // x
+    state[3] = MpValue::F64(p.y); // y
+    state[4] = MpValue::F64(p.z); // z
+    state[5] = MpValue::F64(p.vel_y); // velY
+    state[6] = MpValue::F64(p.vel_x); // velX
+    state[7] = MpValue::F64(p.vel_z); // velZ
+    state[8] = MpValue::F64(p.pitch); // xDire
+    state[9] = MpValue::Bool(p.on_ground); // onGround
+    state[10] = MpValue::Bool(false); // didJump
+    state[11] = MpValue::Bool(false); // didJumpW
+    state[12] = MpValue::Uint(0); // wallJumpC
+    state[13] = MpValue::Bool(false); // onWall
+    state[14] = MpValue::Bool(false); // onLadder
+    state[15] = MpValue::F64(p.aim_val); // aimVal
+    state[16] = MpValue::F64(if p.crouching { 1.0 } else { 0.0 }); // crouchVal
+    state[17] = MpValue::Uint(u64::from(p.weapon_slot)); // weapon
+    state[18] = MpValue::F64(p.slide_timer); // slideTimer
+    state[19] = MpValue::Bool(p.on_ground); // canSlide
+    state[20] = MpValue::Bool(false); // onTerrain
+    state[21] = MpValue::F64(0.0); // xVelC
+    state[22] = MpValue::F64(0.0); // zVelC
+    state[23] = MpValue::Nil; // grapple
+    state[24] = MpValue::F64(0.0); // canSlideT
+    state[25] = MpValue::Array(Vec::new()); // _protected
+    encode_s2c_with_trailer(&S2cPacketId::SyncPlayer, &[MpValue::Array(state)])
+}
+
+/// Encode `"2"` (`REMOVE_PLAYER`) `[sid]`.
+pub fn encode_remove_player(sid: u32) -> Vec<u8> {
+    encode_s2c_with_trailer(&S2cPacketId::RemovePlayer, &[MpValue::Uint(u64::from(sid))])
+}
+
+/// Encode `"4"` (`DO_DAMAGE`) `[target_sid, damage, crit, kill, is_ai, silent]` (`argc = 6`).
+pub fn encode_do_damage(
+    target_sid: u32,
+    damage: i32,
+    crit: bool,
+    kill: bool,
+    is_ai: bool,
+    silent: bool,
+) -> Vec<u8> {
+    encode_s2c_with_trailer(
+        &S2cPacketId::DoDamage,
+        &[
+            MpValue::Uint(u64::from(target_sid)),
+            MpValue::Int(i64::from(damage)),
+            MpValue::Bool(crit),
+            MpValue::Bool(kill),
+            MpValue::Bool(is_ai),
+            MpValue::Bool(silent),
+        ],
+    )
+}
+
+/// Encode `"h"` (`CHANGE_HEALTH`) `[health, sid_or_nil, srcX, srcZ, no_hit_marker, reset_max]` (`argc = 6`).
+pub fn encode_change_health(
+    health: i32,
+    sid_or_nil: Option<u32>,
+    src_x: f64,
+    src_z: f64,
+    no_hit_marker: bool,
+    reset_max: bool,
+) -> Vec<u8> {
+    encode_s2c_with_trailer(
+        &S2cPacketId::ChangeHealth,
+        &[
+            MpValue::Int(i64::from(health)),
+            match sid_or_nil {
+                Some(s) => MpValue::Uint(u64::from(s)),
+                None => MpValue::Nil,
+            },
+            MpValue::F64(src_x),
+            MpValue::F64(src_z),
+            MpValue::Bool(no_hit_marker),
+            MpValue::Bool(reset_max),
+        ],
+    )
+}
+
+/// Encode `"3"` (`KILL_PLAYER`) `[victim_sid, deaths, killer_sid, stats, info_map, hide_feed]` (`argc = 6`).
+pub fn encode_kill_player(rec: &KillRecord, victim_deaths: u32) -> Vec<u8> {
+    let info = MpValue::Map(vec![
+        (MpValue::Str("wId".to_string()), MpValue::Int(rec.weapon_idx)),
+        (MpValue::Str("hs".to_string()), MpValue::Bool(rec.headshot)),
+    ]);
+    encode_s2c_with_trailer(
+        &S2cPacketId::KillPlayer,
+        &[
+            MpValue::Uint(u64::from(rec.victim_id)),
+            MpValue::Uint(u64::from(victim_deaths)),
+            MpValue::Uint(u64::from(rec.killer_id)),
+            MpValue::Nil,
+            info,
+            MpValue::Bool(false),
+        ],
+    )
+}
+
+/// Encode `"5"` (`GET_SCORE`) `[delta, relay, absolute, class_index]` (`argc = 4`).
+pub fn encode_get_score(delta: i32, relay: bool, absolute: i32, class_index: i64) -> Vec<u8> {
+    encode_s2c_with_trailer(
+        &S2cPacketId::GetScore,
+        &[
+            MpValue::Int(i64::from(delta)),
+            MpValue::Bool(relay),
+            MpValue::Int(i64::from(absolute)),
+            MpValue::Int(class_index),
+        ],
+    )
+}
+
+/// Encode `"6"` (`GET_KILL`) `[victim_sid, killer_sid]`.
+pub fn encode_get_kill(victim_sid: u32, killer_sid: u32) -> Vec<u8> {
+    encode_s2c_with_trailer(
+        &S2cPacketId::GetKill,
+        &[
+            MpValue::Uint(u64::from(victim_sid)),
+            MpValue::Uint(u64::from(killer_sid)),
+        ],
+    )
+}
+
+/// Encode `"ch"` (`ADD_CHAT`) `[sender_name, message, color]`.
+pub fn encode_chat(sender_name: &str, message: &str) -> Vec<u8> {
+    encode_s2c_with_trailer(
+        &S2cPacketId::AddChat,
+        &[
+            MpValue::Str(sender_name.to_string()),
+            MpValue::Str(message.to_string()),
+            MpValue::Str("#ffffff".to_string()),
+        ],
+    )
+}
+
+/// Encode `"end"` (`END_GAME`, `0x13`) matching `krunker_link.c:1636` `on_end_game`:
+/// `[type(0), didWin(1), endData{ed, mts, vo, modeIndex}, winTeam(0)]`.
+/// `ed` is a flat array of `[sid, [name, ""], score, kills, deaths, reward]` rows.
+pub fn encode_end_game(summary: &MatchEndSummary) -> Vec<u8> {
+    let mut ed = Vec::with_capacity(summary.scoreboard.len() * 6);
+    for e in &summary.scoreboard {
+        ed.push(MpValue::Uint(u64::from(e.player_id)));
+        ed.push(MpValue::Array(vec![
+            MpValue::Str(e.name.clone()),
+            MpValue::Str(String::new()),
+        ]));
+        ed.push(MpValue::Int(i64::from(e.score)));
+        ed.push(MpValue::Uint(u64::from(e.kills)));
+        ed.push(MpValue::Uint(u64::from(e.deaths)));
+        ed.push(MpValue::Uint(0)); // reward
+    }
+    let end_data = MpValue::Map(vec![
+        (MpValue::Str("ed".to_string()), MpValue::Array(ed)),
+        (MpValue::Str("mts".to_string()), MpValue::Array(vec![MpValue::Uint(0)])),
+        (MpValue::Str("vo".to_string()), MpValue::Array(vec![MpValue::Uint(0)])),
+        (MpValue::Str("modeIndex".to_string()), MpValue::Uint(0)),
+    ]);
+    encode_s2c_with_trailer(
+        &S2cPacketId::EndGame,
+        &[
+            MpValue::Uint(0), // type (0 = standard end screen)
+            MpValue::Int(if summary.winner_id > 0 { 1 } else { -1 }), // didWin
+            end_data,
+            MpValue::Uint(0), // winTeam
+        ],
+    )
+}
+
+/// Encode `"error"` (`ERROR`, `0x1A`) `[message, code]` + 2 trailing zero bytes (`00 00`).
+/// Byte-identical to the captured FRVR frame (`WS_CAPTURE.json`):
+/// `93 a5 "error" b5 "Connection Banned 0x3" a6 "000009" 00 00` (38 bytes).
+pub fn encode_error(reason: &str, code: &str) -> Vec<u8> {
+    encode_s2c_with_trailer(
+        &S2cPacketId::Error,
+        &[
+            MpValue::Str(reason.to_string()),
+            MpValue::Str(code.to_string()),
+        ],
+    )
+}
+
+/// Encode `"dc"` (`DISCONNECT`, `0x1B`) `[reason]`.
+pub fn encode_disconnect(reason: &str) -> Vec<u8> {
+    encode_s2c_with_trailer(&S2cPacketId::Disconnect, &[MpValue::Str(reason.to_string())])
+}
+
+/// Delta replication state tracking per-entity quantized snapshots so unchanged players
+/// can be skipped on non-keyframe ticks.
+#[derive(Debug, Default)]
+pub struct ReplicationTracker {
+    last_sent: HashMap<u32, [i64; 6]>,
+    keyframe_counter: u32,
+}
+
+impl ReplicationTracker {
+    /// Emit all active players at the authoritative 20 Hz tick rate so the client's
+    /// `on_update_players` clock (`Game.servTim`, `lastSync`, `newSync`) advances every 50 ms.
+    pub fn select_delta<'a>(&mut self, players: &'a [PlayerSim]) -> Vec<&'a PlayerSim> {
+        self.keyframe_counter = self.keyframe_counter.wrapping_add(1);
+        let mut out = Vec::with_capacity(players.len());
+        for p in players {
+            let sig = [
+                (p.x * 100.0) as i64,
+                (p.y * 100.0) as i64,
+                (p.z * 100.0) as i64,
+                (p.yaw * 1000.0) as i64,
+                (p.pitch * 1000.0) as i64,
+                i64::from(p.health) | ((p.alive as i64) << 16) | ((p.weapon_slot as i64) << 24),
+            ];
+            self.last_sent.insert(p.id, sig);
+            out.push(p);
+        }
+        out
+    }
+
+    pub fn remove_player(&mut self, sid: u32) {
+        self.last_sent.remove(&sid);
+    }
+}
