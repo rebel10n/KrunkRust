@@ -265,6 +265,17 @@ mod tests {
 
     #[test]
     fn mounts_on_real_body_html_and_executes_recovered_commands() {
+        let required = [
+            kr_ui::kr_document::DEFAULT_BODY_HTML_PATH,
+            kr_ui::kr_document::DEFAULT_UA_KST_PATH,
+            kr_ui::kr_document::DEFAULT_FRVR_KST_PATH,
+            kr_ui::kr_document::DEFAULT_IO_KST_PATH,
+            kr_ui::kr_document::DEFAULT_MAIN_CSS_PATH,
+        ];
+        if required.iter().any(|p| !std::path::Path::new(p).exists()) {
+            eprintln!("skip: local Krunker UI assets are not present on this runner");
+            return;
+        }
         let mut ui = KrUiDocument::load_default().expect("load real Krunker body.html + kst");
         assert!(ui.doc.by_id(REAL_UI_BASE_ID).is_some());
         assert!(ui.doc.by_id(REAL_CHAT_LIST_ID).is_some());
