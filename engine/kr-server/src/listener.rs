@@ -28,7 +28,7 @@ use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 const WS_GUID: &str = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
 pub const DEFAULT_DATA_QUERY_VERSION: &str = "0QqL4WfzFekBNWPZM9Pkjy5yhF6y0ZOP";
@@ -193,10 +193,19 @@ impl KrServer {
         let tick_rate = cfg.tick_rate.max(1);
         let tick_thread = thread::spawn(move || {
             let dt = 1.0 / f64::from(tick_rate);
-            let sleep_dur = Duration::from_secs_f64(dt);
+            let period = Duration::from_secs_f64(dt);
+            let mut next_tick = Instant::now() + period;
             let mut ticks_since_save = 0u32;
             while !tick_shutdown.load(Ordering::Relaxed) {
-                thread::sleep(sleep_dur);
+                let now = Instant::now();
+                if let Some(wait) = next_tick.checked_duration_since(now) {
+                    thread::sleep(wait);
+                }
+                next_tick += period;
+                let after = Instant::now();
+                if after.saturating_duration_since(next_tick) > period * 2 {
+                    next_tick = after + period;
+                }
                 if let Ok(mut mgr) = tick_rooms.lock() {
                     mgr.tick_all(dt);
                     ticks_since_save += 1;
@@ -751,7 +760,7 @@ fn run_ws_session(
         room.add_client(params.client_key.as_deref())
     };
 
-    stream.set_read_timeout_opt(Some(Duration::from_millis(15)))?;
+    stream.set_read_timeout_opt(Some(Duration::from_millis(2)))?;
     let mut ah = AhNumState::new();
     let mut adaptive_ah = AdaptiveAhNumVerifier::default();
     let mut input_delta_state = ClientInputDeltaState::default();

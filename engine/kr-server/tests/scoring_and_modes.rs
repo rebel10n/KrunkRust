@@ -377,10 +377,69 @@ fn empty_room_emits_k_at_snf_and_never_repeats_add_players() {
 }
 
 #[test]
-fn delta_skips_unchanged_players_emits_empty_k_and_1hz_keyframe() {
+fn every_tick_emits_all_alive_players_in_k() {
     let mut room = Room::new("DELTA:1", "sss", 20);
     room.world = empty_world();
     let sid = room.add_client(Some("idle"));
+    room.handle_packet(sid, ClientPacket::Load);
+    let init_frames = room.drain_outbound(sid);
+    let init_args = init_frames
+        .iter()
+        .find_map(|f| {
+            let (id, args, _) = decode_s2c_frame(f).unwrap();
+            (id == S2cPacketId::InitGame).then_some(args)
+        })
+        .expect("load must emit INIT_GAME");
+    assert_eq!(
+        init_args[12],
+        MpValue::Map(vec![
+            (MpValue::Str("snf".to_string()), MpValue::Uint(20)),
+            (MpValue::Str("tf".to_string()), MpValue::Uint(20)),
+            (MpValue::Str("sf".to_string()), MpValue::Uint(1)),
+        ]),
+        "init args[12] must advertise snf=20, tf=20, sf=1"
+    );
+
+    room.handle_packet(
+        sid,
+        ClientPacket::EnterGame {
+            class_index: 1,
+            team: None,
+            spectate: false,
+            name: None,
+        },
+    );
+    let _ = room.drain_outbound(sid);
+
+    // Every single tick (0..=20) must emit all alive players in "k" so shipped v10
+    // on_update_players (which calls players.hideAll() first) never blinks/hides stationary players.
+    let mut last_ts = 0u64;
+    for tick_idx in 0..=20 {
+        room.tick(0.05);
+        let fi = room.drain_outbound(sid);
+        let ki = fi
+            .iter()
+            .find_map(|f| {
+                let (id, args, _) = decode_s2c_frame(f).unwrap();
+                (id == S2cPacketId::UpdatePlayers).then_some(args)
+            })
+            .unwrap_or_else(|| panic!("tick {tick_idx} must emit k"));
+        assert_eq!(
+            ki[0].as_array().unwrap().len(),
+            13,
+            "tick {tick_idx} must include alive player (zero empty k frames)"
+        );
+        let ts = ki[2].as_u64().unwrap();
+        assert!(ts >= last_ts);
+        last_ts = ts;
+    }
+}
+
+#[test]
+fn sync_player_encodes_velocity_in_units_per_ms_and_throttles_to_1hz() {
+    let mut room = Room::new("SYNC:1", "sss", 20);
+    room.world = empty_world();
+    let sid = room.add_client(Some("runner"));
     room.handle_packet(sid, ClientPacket::Load);
     room.handle_packet(
         sid,
@@ -393,45 +452,74 @@ fn delta_skips_unchanged_players_emits_empty_k_and_1hz_keyframe() {
     );
     let _ = room.drain_outbound(sid);
 
-    // Tick 0 (keyframe): emits the alive player (13 values)
-    room.tick(0.05);
-    let f0 = room.drain_outbound(sid);
-    let k0 = f0
+    // First input emits SYNC_PLAYER immediately with velocity in units/ms (|vel| < 1.0, not 65.0)
+    room.handle_packet(
+        sid,
+        ClientPacket::Input {
+            resync: false,
+            seq: 1,
+            delta_ms: 50.0,
+            x_dire: 0.0,
+            y_dire: 0.0,
+            move_dir: 1,
+            shoot: false,
+            scope: false,
+            jump: false,
+            reload: false,
+            crouch: false,
+            scroll: 0,
+            weapon_swap: 0,
+            slowdown: 0.0,
+            reset: 0,
+            interact: false,
+        },
+    );
+    let f1 = room.drain_outbound(sid);
+    let l1 = f1
         .iter()
         .find_map(|f| {
             let (id, args, _) = decode_s2c_frame(f).unwrap();
-            (id == S2cPacketId::UpdatePlayers).then_some(args)
+            (id == S2cPacketId::SyncPlayer).then_some(args)
         })
-        .expect("tick 0 must emit k");
-    assert_eq!(k0[0].as_array().unwrap().len(), 13);
-    let ts0 = k0[2].as_u64().unwrap();
+        .expect("first input emits SYNC_PLAYER");
+    let st = l1[0].as_array().unwrap();
+    let vel_z = st[7].as_f64().unwrap();
+    assert!(
+        (vel_z - (-0.065)).abs() < 1e-6,
+        "SYNC_PLAYER velZ must be in units/ms (-0.065), got {vel_z}"
+    );
 
-    // Ticks 1..19 (unchanged): still emits k with fresh servTim, empty player list
-    for _ in 1..20 {
-        room.tick(0.05);
-        let fi = room.drain_outbound(sid);
-        let ki = fi
+    // Immediate subsequent inputs within <1s must NOT flood SYNC_PLAYER
+    let mut extra_l = 0usize;
+    for seq in 2..=10 {
+        room.handle_packet(
+            sid,
+            ClientPacket::Input {
+                resync: false,
+                seq,
+                delta_ms: 50.0,
+                x_dire: 0.0,
+                y_dire: 0.0,
+                move_dir: 1,
+                shoot: false,
+                scope: false,
+                jump: false,
+                reload: false,
+                crouch: false,
+                scroll: 0,
+                weapon_swap: 0,
+                slowdown: 0.0,
+                reset: 0,
+                interact: false,
+            },
+        );
+        extra_l += room
+            .drain_outbound(sid)
             .iter()
-            .find_map(|f| {
-                let (id, args, _) = decode_s2c_frame(f).unwrap();
-                (id == S2cPacketId::UpdatePlayers).then_some(args)
-            })
-            .expect("unchanged tick must still emit empty k for servTim");
-        assert_eq!(ki[0].as_array().unwrap().len(), 0);
-        assert!(ki[2].as_u64().unwrap() >= ts0);
+            .filter(|f| decode_s2c_frame(f).unwrap().0 == S2cPacketId::SyncPlayer)
+            .count();
     }
-
-    // Tick 20 (1 Hz keyframe): re-emits the unchanged alive player
-    room.tick(0.05);
-    let f20 = room.drain_outbound(sid);
-    let k20 = f20
-        .iter()
-        .find_map(|f| {
-            let (id, args, _) = decode_s2c_frame(f).unwrap();
-            (id == S2cPacketId::UpdatePlayers).then_some(args)
-        })
-        .expect("tick 20 keyframe must emit k");
-    assert_eq!(k20[0].as_array().unwrap().len(), 13);
+    assert_eq!(extra_l, 0, "SYNC_PLAYER must be throttled to 1 Hz (sf=1)");
 }
 
 #[test]

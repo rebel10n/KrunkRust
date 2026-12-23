@@ -88,7 +88,7 @@ pub fn encode_init_load_round_teams(
     let net_map = MpValue::Map(vec![
         (MpValue::Str("snf".to_string()), MpValue::Uint(u64::from(tick_rate))),
         (MpValue::Str("tf".to_string()), MpValue::Uint(u64::from(tick_rate))),
-        (MpValue::Str("sf".to_string()), MpValue::Uint(u64::from(tick_rate))),
+        (MpValue::Str("sf".to_string()), MpValue::Uint(1)),
     ]);
     let mut ts_rows = Vec::new();
     for (t, &score) in team_scores.iter().enumerate().skip(1) {
@@ -279,7 +279,7 @@ pub fn encode_update_players(
         flat.push(MpValue::F64(p.z)); // 3: z
         flat.push(MpValue::F64(p.yaw.to_degrees())); // 4: xDire (yaw in degrees, krunker_link.c:603)
         flat.push(MpValue::F64(p.pitch.to_degrees())); // 5: yDire (pitch in degrees, krunker_link.c:602)
-        flat.push(MpValue::F64(0.0)); // 6: stepVal
+        flat.push(MpValue::F64(p.step_val)); // 6: stepVal (walk cycle, krunker_link.c:607-608)
         flat.push(MpValue::Bool(p.on_ground)); // 7: onGround
         flat.push(MpValue::F64(if p.crouching { 1.0 } else { 0.0 })); // 8: crouchVal
         flat.push(MpValue::Uint(u64::from(p.weapon_slot))); // 9: weapon
@@ -305,9 +305,9 @@ pub fn encode_sync_player(p: &PlayerSim, ping_ms: u32) -> Vec<u8> {
     state[2] = MpValue::F64(p.x); // x
     state[3] = MpValue::F64(p.y); // y
     state[4] = MpValue::F64(p.z); // z
-    state[5] = MpValue::F64(p.vel_y); // velY
-    state[6] = MpValue::F64(p.vel_x); // velX
-    state[7] = MpValue::F64(p.vel_z); // velZ
+    state[5] = MpValue::F64(p.vel_y / 1000.0); // velY (units/ms per constants_v10.c)
+    state[6] = MpValue::F64(p.vel_x / 1000.0); // velX (units/ms per constants_v10.c)
+    state[7] = MpValue::F64(p.vel_z / 1000.0); // velZ (units/ms per constants_v10.c)
     state[8] = MpValue::F64(p.yaw); // KRUNKER_SYNC_X_DIRE (yaw rad, krunker_link.c:695)
     state[9] = MpValue::Bool(p.on_ground); // onGround
     state[10] = MpValue::Bool(p.did_jump); // didJump
@@ -338,9 +338,9 @@ pub fn encode_sync_player_v27(p: &PlayerSim, ping_ms: u32) -> Vec<u8> {
     state[2] = MpValue::F64(p.x);
     state[3] = MpValue::F64(p.y);
     state[4] = MpValue::F64(p.z);
-    state[5] = MpValue::F64(p.vel_y);
-    state[6] = MpValue::F64(p.vel_x);
-    state[7] = MpValue::F64(p.vel_z);
+    state[5] = MpValue::F64(p.vel_y / 1000.0);
+    state[6] = MpValue::F64(p.vel_x / 1000.0);
+    state[7] = MpValue::F64(p.vel_z / 1000.0);
     state[8] = MpValue::F64(p.yaw);
     state[9] = MpValue::Bool(p.on_ground);
     state[10] = MpValue::Bool(p.did_jump);
@@ -691,12 +691,11 @@ pub struct ReplicationTracker {
 }
 
 impl ReplicationTracker {
-    /// Return players whose quantized state changed since the previous call, plus a full
-    /// keyframe of all alive players every 20 ticks (1 Hz at 20 Hz tick rate) so a client
-    /// that missed frames resyncs. Dead players are dropped from `last_sent` so respawns
-    /// always emit on the first alive tick.
+    /// Emit EVERY alive player on EVERY `"k"` broadcast (`KrunkNative/server/src/net.c:2972-2984`).
+    /// Shipped v10 `on_update_players` calls `players.hideAll()` before processing the list
+    /// (`deob-10.0.3.js:258582`), so omitting an unchanged alive player hides them and causes
+    /// 1 Hz blink/snap glitches on the closed FRVR WASM client.
     pub fn select_delta<'a>(&mut self, players: &'a [PlayerSim]) -> Vec<&'a PlayerSim> {
-        let is_keyframe = self.keyframe_counter % 20 == 0;
         self.keyframe_counter = self.keyframe_counter.wrapping_add(1);
         let mut out = Vec::with_capacity(players.len());
         for p in players {
@@ -717,11 +716,8 @@ impl ReplicationTracker {
                     | ((p.on_ground as i64) << 33)
                     | ((((p.aim_val * 100.0).round() as i64) & 0xff) << 34),
             ];
-            let unchanged = self.last_sent.get(&p.id) == Some(&sig);
-            if is_keyframe || !unchanged {
-                self.last_sent.insert(p.id, sig);
-                out.push(p);
-            }
+            self.last_sent.insert(p.id, sig);
+            out.push(p);
         }
         out
     }

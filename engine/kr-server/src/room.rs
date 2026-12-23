@@ -34,6 +34,8 @@ pub struct ClientSlot {
     pub last_ping_sent_ms: u64,
     pub next_ping_at_ms: u64,
     pub awaiting_pong: bool,
+    /// Timestamp (ms) of the last periodic `"l"` (`SYNC_PLAYER`) sent to this client (`sf = 1 Hz`).
+    pub last_sync_sent_ms: u64,
     pub outbound: VecDeque<Vec<u8>>,
 }
 
@@ -122,6 +124,7 @@ impl Room {
                 last_ping_sent_ms: now,
                 next_ping_at_ms: now + HEARTBEAT_INTERVAL_MS,
                 awaiting_pong: false,
+                last_sync_sent_ms: 0,
                 outbound,
             },
         );
@@ -223,6 +226,7 @@ impl Room {
                     .map(|c| {
                         c.joined = true;
                         c.ready = true;
+                        c.last_sync_sent_ms = 0;
                         c.socket_id.clone()
                     })
                     .unwrap_or_default();
@@ -302,6 +306,7 @@ impl Room {
                             interact: f.interact,
                         };
                         proc_inputs_step(p, &step, &self.world, &self.weapon_table, dt);
+                        p.input_applied_this_tick = true;
                         if p.y <= self.world.death_y {
                             fell_to_death = true;
                             break;
@@ -331,11 +336,27 @@ impl Room {
                     self.resolve_shot(sid, wid, origin, dir, sync_tim_ms, sync_prg);
                 }
                 if let Some(p) = synced_player {
-                    let ping_ms = self.clients.get(&sid).map(|c| c.ping_ms).unwrap_or(0);
+                    let now = now_ms();
+                    let (ping_ms, should_sync) = self
+                        .clients
+                        .get_mut(&sid)
+                        .map(|c| {
+                            let force = emit_sync_failed || frames[0].resync;
+                            let due = force
+                                || c.last_sync_sent_ms == 0
+                                || now.saturating_sub(c.last_sync_sent_ms) >= 1_000;
+                            if due {
+                                c.last_sync_sent_ms = now;
+                            }
+                            (c.ping_ms, due)
+                        })
+                        .unwrap_or((0, false));
                     if emit_sync_failed {
                         self.send_to(sid, encode_sync_failed(6));
                     }
-                    self.send_to(sid, encode_sync_player_v27(&p, ping_ms));
+                    if should_sync {
+                        self.send_to(sid, encode_sync_player_v27(&p, ping_ms));
+                    }
                 }
             }
             ClientPacket::Input {
@@ -424,14 +445,27 @@ impl Room {
                 }
 
                 if let Some(p) = synced_player {
-                    let ping_ms = self.clients.get(&sid).map(|c| c.ping_ms).unwrap_or(0);
+                    let now = now_ms();
+                    let (ping_ms, should_sync) = self
+                        .clients
+                        .get_mut(&sid)
+                        .map(|c| {
+                            let due = needs_resync
+                                || c.last_sync_sent_ms == 0
+                                || now.saturating_sub(c.last_sync_sent_ms) >= 1_000;
+                            if due {
+                                c.last_sync_sent_ms = now;
+                            }
+                            (c.ping_ms, due)
+                        })
+                        .unwrap_or((0, false));
                     if needs_resync {
                         // Desync recovery (`krunker_link.c:3121-3144`): emit "f" SYNC_FAILED + "l" SYNC_PLAYER
                         self.send_to(sid, encode_sync_failed(6));
                         self.send_to(sid, encode_sync_player_v27(&p, ping_ms));
                         let sec = self.scoring.time_left_s.ceil() as i64;
                         self.send_to(sid, encode_update_timer(sec, 0));
-                    } else {
+                    } else if should_sync {
                         self.send_to(sid, encode_sync_player_v27(&p, ping_ms));
                     }
                 }
@@ -735,7 +769,10 @@ impl Room {
                 if !p.alive {
                     continue;
                 }
-                if (!p.on_ground && step_vertical(p, &self.world, dt)) || p.y <= self.world.death_y
+                let ran_input = p.input_applied_this_tick;
+                p.input_applied_this_tick = false;
+                if (!p.on_ground && !ran_input && step_vertical(p, &self.world, dt))
+                    || p.y <= self.world.death_y
                 {
                     fell_sids.push(p.id);
                     continue;

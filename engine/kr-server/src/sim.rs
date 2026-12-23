@@ -190,6 +190,10 @@ pub struct PlayerSim {
     pub alive: bool,
     pub respawn_timer: f64,
     pub last_input_seq: u32,
+    /// Walk-cycle phase emitted in `"k"` slot 6 (`stepVal`, `krunker_link.c:607-608`).
+    pub step_val: f64,
+    /// Set when `proc_inputs_step` ran since the previous `Room::tick` to prevent double gravity.
+    pub input_applied_this_tick: bool,
     pub score: i32,
     pub kills: u32,
     pub deaths: u32,
@@ -257,6 +261,8 @@ impl PlayerSim {
             alive: true,
             respawn_timer: 0.0,
             last_input_seq: 0,
+            step_val: 0.0,
+            input_applied_this_tick: false,
             score: 0,
             kills: 0,
             deaths: 0,
@@ -1404,6 +1410,10 @@ pub fn proc_inputs_step(
     }
     if player.on_ground {
         player.air_time = 0.0;
+        let horiz_speed = (player.vel_x * player.vel_x + player.vel_z * player.vel_z).sqrt();
+        if horiz_speed > 0.1 {
+            player.step_val = (player.step_val + horiz_speed * dt * 0.075) % std::f64::consts::TAU;
+        }
     } else {
         player.air_time += dt;
     }
