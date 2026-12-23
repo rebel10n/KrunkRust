@@ -314,6 +314,8 @@ addr	crate	module	fn	source_file	line	status
 0x8d8020	kr-app	kr_app_play_share	sub_8d8020	engine/kr-app/src/play/share.rs	165	STUBBED
 0x8d8ca0	kr-app	kr_app_play_ioui	sub_8d8ca0	engine/kr-app/src/play/ioui.rs	1026	STUBBED
 0x8dd180	kr-app	kr_app_deeplink	sub_8dd180	engine/kr-app/src/deeplink.rs	20	STUBBED
+0xa621f0	kr-app	kr_app_jsonpack_skins	sub_a621f0	engine/kr-app/src/jsonpack_skins.rs	122	PORTED_PARTIAL
+0xa628f0	kr-app	kr_app_jsonpack_skins	sub_a628f0	engine/kr-app/src/jsonpack_skins.rs	109	PORTED_PARTIAL
 0x12e52a0	kr-assets	kr_assets_cache	sub_12e52a0	engine/kr-assets/src/cache.rs	358	STUBBED
 0x12e6170	kr-assets	kr_assets_cache	sub_12e6170	engine/kr-assets/src/cache.rs	312	STUBBED
 0x12e71c0	kr-assets	kr_assets_cache	sub_12e71c0	engine/kr-assets/src/cache.rs	66	STUBBED

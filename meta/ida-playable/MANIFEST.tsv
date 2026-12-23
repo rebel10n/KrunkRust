@@ -314,6 +314,8 @@ addr	crate	module	fn	source_file	line	size	c_path	status
 0x8d8020	kr-app	kr_app_play_share	sub_8d8020	crates/kr-app/src/play/share.rs	165	801	/home/dev/src/krunker-rs/_meta/ida-playable/0x8d8020_kr_app_play_share_sub_8d8020.c	ok
 0x8d8ca0	kr-app	kr_app_play_ioui	sub_8d8ca0	crates/kr-app/src/play/ioui.rs	1026	15638	/home/dev/src/krunker-rs/_meta/ida-playable/0x8d8ca0_kr_app_play_ioui_sub_8d8ca0.c	ok
 0x8dd180	kr-app	kr_app_deeplink	sub_8dd180	crates/kr-app/src/deeplink.rs	20	4285	/home/dev/src/krunker-rs/_meta/ida-playable/0x8dd180_kr_app_deeplink_sub_8dd180.c	ok
+0xa621f0	kr-app	kr_app_jsonpack_skins	sub_a621f0	crates/kr-app/src/jsonpack_skins.rs	122	1792	/home/dev/src/krunker-rs/_meta/ida-playable/0xa621f0_kr_app_jsonpack_skins_sub_a621f0.c	ok
+0xa628f0	kr-app	kr_app_jsonpack_skins	sub_a628f0	crates/kr-app/src/jsonpack_skins.rs	109	480	/home/dev/src/krunker-rs/_meta/ida-playable/0xa628f0_kr_app_jsonpack_skins_sub_a628f0.c	ok
 0x12e52a0	kr-assets	kr_assets_cache	sub_12e52a0	crates/kr-assets/src/cache.rs	358	3785	/home/dev/src/krunker-rs/_meta/ida-playable/0x12e52a0_kr_assets_cache_sub_12e52a0.c	ok
 0x12e6170	kr-assets	kr_assets_cache	sub_12e6170	crates/kr-assets/src/cache.rs	312	3459	/home/dev/src/krunker-rs/_meta/ida-playable/0x12e6170_kr_assets_cache_sub_12e6170.c	ok
 0x12e71c0	kr-assets	kr_assets_cache	sub_12e71c0	crates/kr-assets/src/cache.rs	66	635	/home/dev/src/krunker-rs/_meta/ida-playable/0x12e71c0_kr_assets_cache_sub_12e71c0.c	ok

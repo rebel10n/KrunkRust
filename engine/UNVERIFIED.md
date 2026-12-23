@@ -6,7 +6,7 @@ Every crate listed below still has functions that are not `PORTED_1TO1`.
 | Crate | Total | PORTED_1TO1 | Unverified | Untracked_sub | PORTED_PARTIAL | STUBBED | MISSING | STUB_TODO | THUNK | UNMAPPED |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | `kr-airig` | 14 | 0 | 14 | 0 | 0 | 14 | 0 | 0 | 0 | 0 |
-| `kr-app` | 301 | 0 | 301 | 5 | 2 | 297 | 0 | 0 | 0 | 2 |
+| `kr-app` | 303 | 0 | 303 | 3 | 4 | 297 | 0 | 0 | 0 | 2 |
 | `kr-assets` | 59 | 0 | 59 | 0 | 1 | 58 | 0 | 0 | 0 | 0 |
 | `kr-audio` | 13 | 0 | 13 | 0 | 0 | 13 | 0 | 0 | 0 | 0 |
 | `kr-clipboard` | 3 | 0 | 3 | 0 | 0 | 3 | 0 | 0 | 0 | 0 |

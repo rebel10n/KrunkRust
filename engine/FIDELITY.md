@@ -5,7 +5,7 @@ Only full-function ports passing literal, call, coverage, stub/placeholder, poin
 
 ## What 1:1 means here
 
-A mechanical Hex-Rays transpile is not a port. Translating C syntax into compiling Rust with placeholder callee closures (`|_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r }`), discarded tuple writes (`let _ = ((...));`), `/* unrecovered variant */` branches, empty comment-only bodies (`rust_stmts == 0`), constant-folded dead branches (`(0_i64 & ...)`, `(0_i64 == 0_i64)`), commented-out C calls (`// function_...`, `// sub_...(...)`, `// __asm_...`, `// *(int...`), stripped pointer dereferences, dropped `.rodata` lookup tables replaced with `0_i64`, or partial sub-expression extracts (`rust_stmts / c_stmts < 0.50`) produces `STUBBED`, `EMPTY`, or `PORTED_PARTIAL`, never `PORTED_1TO1`. In the client transpiles under `engine/`, **`PORTED_1TO1 = 0` of `2,857`**.
+A mechanical Hex-Rays transpile is not a port. Translating C syntax into compiling Rust with placeholder callee closures (`|_a: &[i64]| -> i64 { let mut _r = 0_i64; for &v in _a { _r ^= v; } _r }`), discarded tuple writes (`let _ = ((...));`), `/* unrecovered variant */` branches, empty comment-only bodies (`rust_stmts == 0`), constant-folded dead branches (`(0_i64 & ...)`, `(0_i64 == 0_i64)`), commented-out C calls (`// function_...`, `// sub_...(...)`, `// __asm_...`, `// *(int...`), stripped pointer dereferences, dropped `.rodata` lookup tables replaced with `0_i64`, or partial sub-expression extracts (`rust_stmts / c_stmts < 0.50`) produces `STUBBED`, `EMPTY`, or `PORTED_PARTIAL`, never `PORTED_1TO1`. In the client transpiles under `engine/`, **`PORTED_1TO1 = 0` of `2,859`**.
 
 ## Per-crate honest summary (`meta/verify-1to1.truth.tsv`)
 
@@ -14,7 +14,7 @@ A mechanical Hex-Rays transpile is not a port. Translating C syntax into compili
 | Crate | Total | PORTED_1TO1 | PORTED_PARTIAL | STUBBED | EMPTY | STUB_TODO | THUNK | UNMAPPED |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | `kr-airig` | 14 | 0 | 0 | 14 | 0 | 0 | 0 | 0 |
-| `kr-app` | 301 | 0 | 6 | 292 | 1 | 0 | 0 | 2 |
+| `kr-app` | 303 | 0 | 8 | 292 | 1 | 0 | 0 | 2 |
 | `kr-assets` | 59 | 0 | 1 | 58 | 0 | 0 | 0 | 0 |
 | `kr-audio` | 13 | 0 | 0 | 13 | 0 | 0 | 0 | 0 |
 | `kr-clipboard` | 3 | 0 | 0 | 3 | 0 | 0 | 0 | 0 |
@@ -32,15 +32,15 @@ A mechanical Hex-Rays transpile is not a port. Translating C syntax into compili
 | `kr-sim` | 95 | 0 | 5 | 88 | 1 | 0 | 0 | 1 |
 | `kr-ui` | 940 | 0 | 25 | 721 | 1 | 185 | 6 | 2 |
 | `kr-uijs` | 111 | 0 | 0 | 102 | 0 | 0 | 7 | 2 |
-| **Total** | **2857** | **0** | **45** | **2344** | **4** | **441** | **13** | **10** |
+| **Total** | **2859** | **0** | **47** | **2344** | **4** | **441** | **13** | **10** |
 
-Body classes (`meta/verify-1to1.truth.tsv`): `TRANSPILE_WITH_STUBS=2137`, `DEAD_CODE=207`, `EMPTY=445`, `REAL_PORT=45`, `THUNK=13`, `NOT_PRESENT=10`.
+Body classes (`meta/verify-1to1.truth.tsv`): `TRANSPILE_WITH_STUBS=2137`, `DEAD_CODE=207`, `EMPTY=445`, `REAL_PORT=47`, `THUNK=13`, `NOT_PRESENT=10`.
 Ledger-indexed markers: `xor_stubs=39334`, `dropped_writes=76671`, `unrecovered=6101`, `dead_branches=9342`, `commented_c=53208`. Repo-wide greps of `engine/`: `39,340` `_r ^= v` hits across `189` files and `62,362` `let _ = ((` hits across `190` files.
 
-Worst offenders: `kr-ui` (940 total, 721 `STUBBED`, 185 `STUB_TODO`, 25 `PORTED_PARTIAL`, 0 `PORTED_1TO1`), `kr-screens` (306 total, 213 `STUBBED`, 90 `STUB_TODO`, 2 `PORTED_PARTIAL`, 0 `PORTED_1TO1`), `kr-render` (265 total, 127 `STUBBED`, 131 `STUB_TODO`, 4 `PORTED_PARTIAL`, 0 `PORTED_1TO1`), `kr-hud` (35 total, all 35 `STUB_TODO`), `kr-app` (301 total, 292 `STUBBED`, 6 `PORTED_PARTIAL`, 1 `EMPTY`, 0 `PORTED_1TO1`), `kr-net` (49 total, all 49 `STUBBED`), `kr-data` (82 total, all 82 `STUBBED`), `kr-services` (399 total, 398 `STUBBED`, 1 `PORTED_PARTIAL`, 0 `PORTED_1TO1`).
+Worst offenders: `kr-ui` (940 total, 721 `STUBBED`, 185 `STUB_TODO`, 25 `PORTED_PARTIAL`, 0 `PORTED_1TO1`), `kr-screens` (306 total, 213 `STUBBED`, 90 `STUB_TODO`, 2 `PORTED_PARTIAL`, 0 `PORTED_1TO1`), `kr-render` (265 total, 127 `STUBBED`, 131 `STUB_TODO`, 4 `PORTED_PARTIAL`, 0 `PORTED_1TO1`), `kr-hud` (35 total, all 35 `STUB_TODO`), `kr-app` (303 total, 292 `STUBBED`, 8 `PORTED_PARTIAL`, 1 `EMPTY`, 0 `PORTED_1TO1`), `kr-net` (49 total, all 49 `STUBBED`), `kr-data` (82 total, all 82 `STUBBED`), `kr-services` (399 total, 398 `STUBBED`, 1 `PORTED_PARTIAL`, 0 `PORTED_1TO1`).
 
 Surviving `PORTED_1TO1` rows in `meta/verify-1to1.truth.tsv` (0):
-- None (`0 / 2857`). The final 3 rows that survived round 1 were disproved in round 2:
+- None (`0 / 2859`). The final 3 rows that survived round 1 were disproved in round 2:
   - `0xb023e0` (`kr-input`, `engine/kr-input/src/binds.rs:29643`): `stripped_ptr_deref(c_derefs=48)` (pointer derefs stripped to integer arithmetic).
   - `0xf0e0c4` (`kr-services`, `engine/kr-services/src/loadout.rs:349`): `dropped_lookup_table(byte_2E8C7A0)` (`.rodata` table replaced with `0_i64`).
   - `0x10e5ff0` (`kr-ui`, `engine/kr-ui/src/dom.rs:277555`): `dropped_lookup_table(byte_2E8CAE0)` (table lookup replaced with `return 0_i64;`).
@@ -75,7 +75,7 @@ Surviving `PORTED_1TO1` rows in `meta/verify-1to1.truth.tsv` (0):
   - `0x10416b0` `reset_player_ammo` (`sim.rs:672`, 33 LOC vs 164-line IDA function).
 - Additional `kr-server` `PORTED_PARTIAL` groups: `0xfe3030` (`proc_inputs_step`), `0x100aa70` (`resolve_hitscan`), `0x10566d0` (`tick_objectives`), `0x1036830` (`objective_pickup_ammo`, present in `meta/ida-playable/MANIFEST.tsv`, 5,370 B in `bodies.tar.gz`), `0xb77720`/`0x863ca0` (protocol), and `replication.rs` (21/22 S2C encoders).
 - `kr-server` server-only `UNMAPPED` files: `room.rs`, `scoring.rs`, `listener.rs`, `main.rs`, `lib.rs`, plus `bin/edge_harness.rs`.
-- Latest wire ledger and round-7 audit status (`engine/kr-server/WIRE_LEDGER.md`): `2` `PORTED_1TO1` (`0xb08ed0` `percent_decode`, `0xff8e80` `player_collides_world`), `15` `PORTED_PARTIAL`, `6` file-groups `UNMAPPED`, **`23/23` S2C encoders byte-exact**. Verified across **`41/41`** round-7 harness checks, **`16/16`** `kr-server` tests, **`19/19`** `kr-connect` tests, and **`8/8`** `kr-live` tests (1 ignored live TLS); cleared to ship by the 7-round adversarial wire audit (client tree truth counts: `PORTED_1TO1 = 0` of `2,857`, `2,344 STUBBED`).
+- Latest wire ledger and round-7 audit status (`engine/kr-server/WIRE_LEDGER.md`): `2` `PORTED_1TO1` (`0xb08ed0` `percent_decode`, `0xff8e80` `player_collides_world`), `15` `PORTED_PARTIAL`, `6` file-groups `UNMAPPED`, **`23/23` S2C encoders byte-exact**. Verified across **`41/41`** round-7 harness checks, **`16/16`** `kr-server` tests, **`19/19`** `kr-connect` tests, and **`8/8`** `kr-live` tests (1 ignored live TLS); cleared to ship by the 7-round adversarial wire audit (client tree truth counts: `PORTED_1TO1 = 0` of `2,859`, `2,344 STUBBED`).
 
 ## Automated `check_fidelity` gate (`meta/verify-1to1.tsv`)
 
@@ -85,7 +85,7 @@ Surviving `PORTED_1TO1` rows in `meta/verify-1to1.truth.tsv` (0):
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | `kr-ac` | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | `kr-airig` | 14 | 0 | 0 | 14 | 0 | 0 | 0 | 0 |
-| `kr-app` | 301 | 0 | 2 | 297 | 0 | 0 | 0 | 2 |
+| `kr-app` | 303 | 0 | 4 | 297 | 0 | 0 | 0 | 2 |
 | `kr-assets` | 59 | 0 | 1 | 58 | 0 | 0 | 0 | 0 |
 | `kr-audio` | 13 | 0 | 0 | 13 | 0 | 0 | 0 | 0 |
 | `kr-clipboard` | 3 | 0 | 0 | 3 | 0 | 0 | 0 | 0 |
@@ -110,7 +110,7 @@ Surviving `PORTED_1TO1` rows in `meta/verify-1to1.truth.tsv` (0):
 | `kr-snapshot` | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | `kr-ui` | 940 | 1 | 58 | 688 | 0 | 185 | 6 | 2 |
 | `kr-uijs` | 111 | 0 | 0 | 102 | 0 | 0 | 7 | 2 |
-| **Total** | **2857** | **4** | **74** | **2315** | **0** | **441** | **13** | **10** |
+| **Total** | **2859** | **4** | **76** | **2315** | **0** | **441** | **13** | **10** |
 
 ## Automated gate PORTED_1TO1 list (4)
 

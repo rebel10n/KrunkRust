@@ -244,7 +244,7 @@ fn generate_fidelity_files(root: &Path) -> Result<(), String> {
     let _ = writeln!(fid);
     let _ = writeln!(
         fid,
-        "A mechanical Hex-Rays transpile is not a port. Translating C syntax into compiling Rust with placeholder callee closures (`|_a: &[i64]| -> i64 {{ let mut _r = 0_i64; for &v in _a {{ _r ^= v; }} _r }}`), discarded tuple writes (`let _ = ((...));`), `/* unrecovered variant */` branches, empty comment-only bodies (`rust_stmts == 0`), constant-folded dead branches (`(0_i64 & ...)`, `(0_i64 == 0_i64)`), commented-out C calls (`// function_...`, `// sub_...(...)`, `// __asm_...`, `// *(int...`), stripped pointer dereferences, dropped `.rodata` lookup tables replaced with `0_i64`, or partial sub-expression extracts (`rust_stmts / c_stmts < 0.50`) produces `STUBBED`, `EMPTY`, or `PORTED_PARTIAL`, never `PORTED_1TO1`. In the client transpiles under `engine/`, **`PORTED_1TO1 = 0` of `2,857`**."
+        "A mechanical Hex-Rays transpile is not a port. Translating C syntax into compiling Rust with placeholder callee closures (`|_a: &[i64]| -> i64 {{ let mut _r = 0_i64; for &v in _a {{ _r ^= v; }} _r }}`), discarded tuple writes (`let _ = ((...));`), `/* unrecovered variant */` branches, empty comment-only bodies (`rust_stmts == 0`), constant-folded dead branches (`(0_i64 & ...)`, `(0_i64 == 0_i64)`), commented-out C calls (`// function_...`, `// sub_...(...)`, `// __asm_...`, `// *(int...`), stripped pointer dereferences, dropped `.rodata` lookup tables replaced with `0_i64`, or partial sub-expression extracts (`rust_stmts / c_stmts < 0.50`) produces `STUBBED`, `EMPTY`, or `PORTED_PARTIAL`, never `PORTED_1TO1`. In the client transpiles under `engine/`, **`PORTED_1TO1 = 0` of `2,859`**."
     );
     let _ = writeln!(fid);
 
@@ -365,7 +365,7 @@ fn generate_fidelity_files(root: &Path) -> Result<(), String> {
     let _ = writeln!(fid);
     let _ = writeln!(
         fid,
-        "Worst offenders: `kr-ui` (940 total, 721 `STUBBED`, 185 `STUB_TODO`, 25 `PORTED_PARTIAL`, 0 `PORTED_1TO1`), `kr-screens` (306 total, 213 `STUBBED`, 90 `STUB_TODO`, 2 `PORTED_PARTIAL`, 0 `PORTED_1TO1`), `kr-render` (265 total, 127 `STUBBED`, 131 `STUB_TODO`, 4 `PORTED_PARTIAL`, 0 `PORTED_1TO1`), `kr-hud` (35 total, all 35 `STUB_TODO`), `kr-app` (301 total, 292 `STUBBED`, 6 `PORTED_PARTIAL`, 1 `EMPTY`, 0 `PORTED_1TO1`), `kr-net` (49 total, all 49 `STUBBED`), `kr-data` (82 total, all 82 `STUBBED`), `kr-services` (399 total, 398 `STUBBED`, 1 `PORTED_PARTIAL`, 0 `PORTED_1TO1`)."
+        "Worst offenders: `kr-ui` (940 total, 721 `STUBBED`, 185 `STUB_TODO`, 25 `PORTED_PARTIAL`, 0 `PORTED_1TO1`), `kr-screens` (306 total, 213 `STUBBED`, 90 `STUB_TODO`, 2 `PORTED_PARTIAL`, 0 `PORTED_1TO1`), `kr-render` (265 total, 127 `STUBBED`, 131 `STUB_TODO`, 4 `PORTED_PARTIAL`, 0 `PORTED_1TO1`), `kr-hud` (35 total, all 35 `STUB_TODO`), `kr-app` (303 total, 292 `STUBBED`, 8 `PORTED_PARTIAL`, 1 `EMPTY`, 0 `PORTED_1TO1`), `kr-net` (49 total, all 49 `STUBBED`), `kr-data` (82 total, all 82 `STUBBED`), `kr-services` (399 total, 398 `STUBBED`, 1 `PORTED_PARTIAL`, 0 `PORTED_1TO1`)."
     );
     let _ = writeln!(fid);
     let _ = writeln!(
@@ -374,7 +374,7 @@ fn generate_fidelity_files(root: &Path) -> Result<(), String> {
         truth_1to1_rows.len()
     );
     if truth_1to1_rows.is_empty() {
-        let _ = writeln!(fid, "- None (`0 / 2857`). The final 3 rows that survived round 1 were disproved in round 2:");
+        let _ = writeln!(fid, "- None (`0 / 2859`). The final 3 rows that survived round 1 were disproved in round 2:");
         let _ = writeln!(fid, "  - `0xb023e0` (`kr-input`, `engine/kr-input/src/binds.rs:29643`): `stripped_ptr_deref(c_derefs=48)` (pointer derefs stripped to integer arithmetic).");
         let _ = writeln!(fid, "  - `0xf0e0c4` (`kr-services`, `engine/kr-services/src/loadout.rs:349`): `dropped_lookup_table(byte_2E8C7A0)` (`.rodata` table replaced with `0_i64`).");
         let _ = writeln!(fid, "  - `0x10e5ff0` (`kr-ui`, `engine/kr-ui/src/dom.rs:277555`): `dropped_lookup_table(byte_2E8CAE0)` (table lookup replaced with `return 0_i64;`).");
@@ -423,7 +423,7 @@ fn generate_fidelity_files(root: &Path) -> Result<(), String> {
     let _ = writeln!(fid, "- `kr-server` server-only `UNMAPPED` files: `room.rs`, `scoring.rs`, `listener.rs`, `main.rs`, `lib.rs`, plus `bin/edge_harness.rs`.");
     let _ = writeln!(
         fid,
-        "- Latest wire ledger and round-7 audit status (`engine/kr-server/WIRE_LEDGER.md`): `2` `PORTED_1TO1` (`0xb08ed0` `percent_decode`, `0xff8e80` `player_collides_world`), `15` `PORTED_PARTIAL`, `6` file-groups `UNMAPPED`, **`23/23` S2C encoders byte-exact**. Verified across **`41/41`** round-7 harness checks, **`16/16`** `kr-server` tests, **`19/19`** `kr-connect` tests, and **`8/8`** `kr-live` tests (1 ignored live TLS); cleared to ship by the 7-round adversarial wire audit (client tree truth counts: `PORTED_1TO1 = 0` of `2,857`, `2,344 STUBBED`)."
+        "- Latest wire ledger and round-7 audit status (`engine/kr-server/WIRE_LEDGER.md`): `2` `PORTED_1TO1` (`0xb08ed0` `percent_decode`, `0xff8e80` `player_collides_world`), `15` `PORTED_PARTIAL`, `6` file-groups `UNMAPPED`, **`23/23` S2C encoders byte-exact**. Verified across **`41/41`** round-7 harness checks, **`16/16`** `kr-server` tests, **`19/19`** `kr-connect` tests, and **`8/8`** `kr-live` tests (1 ignored live TLS); cleared to ship by the 7-round adversarial wire audit (client tree truth counts: `PORTED_1TO1 = 0` of `2,859`, `2,344 STUBBED`)."
     );
     let _ = writeln!(fid);
     let _ = writeln!(fid, "## Automated `check_fidelity` gate (`meta/verify-1to1.tsv`)");
