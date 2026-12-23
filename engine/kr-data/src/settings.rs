@@ -28053,7 +28053,7 @@ pub fn sub_a4e550(mut a1: i64) {
             let v23 = (s.add(424) as *const *mut core::ffi::c_void).read_unaligned();
             let v24 = (s.add(432) as *const *const u64).read_unaligned();
             if !v24.is_null() && (*v24) != 0 {
-                let drop_fn: unsafe extern "C" fn(*mut core::ffi::c_void) = core::mem::transmute(*v24);
+                let drop_fn: unsafe extern "C" fn(*mut core::ffi::c_void) = core::mem::transmute((*v24) as usize);
                 drop_fn((s.add(424) as *const *mut core::ffi::c_void).read_unaligned());
             }
             if !v24.is_null() && ((v24 as *const u8).add(8) as *const u64).read_unaligned() != 0 && !v23.is_null() {

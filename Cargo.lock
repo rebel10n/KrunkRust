@@ -1203,6 +1203,7 @@ version = "0.1.0"
 dependencies = [
  "flate2",
  "glam",
+ "js-sys",
  "kr-airig",
  "kr-assets",
  "kr-audio",
@@ -1215,6 +1216,7 @@ dependencies = [
  "kr-input",
  "kr-live",
  "kr-net",
+ "kr-patch",
  "kr-platform",
  "kr-protocol",
  "kr-render",
@@ -1225,6 +1227,7 @@ dependencies = [
  "kr-ui",
  "kr-uijs",
  "serde_json",
+ "wasm-bindgen",
  "winit",
 ]
 

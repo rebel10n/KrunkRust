@@ -509,7 +509,7 @@ impl Room {
                         emit_sync_failed = true;
                     }
                     for f in &frames {
-                        let dt = (f.delta_ms / 1000.0).clamp(0.005, 0.1);
+                        let dt = (f.delta_ms / 1000.0).clamp(0.001, 0.033);
                         let (forward, right) = axes_from_move_dir(f.move_dir);
                         let weapon_slot = if f.weapon_swap > 0 {
                             Some((f.weapon_swap - 1) as u8)
@@ -604,7 +604,7 @@ impl Room {
                 reset,
                 interact,
             } => {
-                let dt = (delta_ms / 1000.0).clamp(0.005, 0.1);
+                let dt = (delta_ms / 1000.0).clamp(0.001, 0.033);
                 let (forward, right) = axes_from_move_dir(move_dir);
                 let weapon_slot = if weapon_swap > 0 {
                     Some((weapon_swap - 1) as u8)
@@ -849,6 +849,11 @@ impl Room {
         };
         let round_id = format!("round-{}", self.round_number);
         let init_frame = if self.is_sandbox {
+            if self.host_socket_id.is_none() {
+                if let Some(sock) = self.clients.get(&sid).map(|c| c.socket_id.clone()) {
+                    self.host_socket_id = Some(sock);
+                }
+            }
             encode_init_load_round_teams_with_host(
                 self.world.map_index,
                 self.mode_index,
@@ -1717,6 +1722,56 @@ mod tests {
             },
         );
         assert!(room.players.iter().any(|p| p.id == sid && p.alive));
+    }
+
+    #[test]
+    fn sandbox_load_assigns_first_client_as_host() {
+        use crate::protocol::{decode_s2c_frame, S2cPacketId};
+        let mut world = SpatialWorld {
+            map_index: 0,
+            map_name: "SandboxLoadTest".to_string(),
+            colliders: vec![WorldCollider {
+                x: 0.0,
+                y: -1.0,
+                z: 0.0,
+                half_x: 500.0,
+                half_y: 1.0,
+                half_z: 500.0,
+                ..Default::default()
+            }],
+            ramps: Vec::new(),
+            grid: HashMap::new(),
+            spawns: vec![[0.0, 0.0, 0.0]],
+            spawn_meta: vec![SpawnMeta {
+                team: 0,
+                comp: false,
+                team_only: false,
+                yaw: 0.0,
+            }],
+            objectives: Vec::new(),
+            death_y: DEFAULT_DEATH_Y,
+        };
+        world.insert_collider_into_grid(0, SPATIAL_CELL_SIZE);
+        let mut room = Room::with_world("SBX:load1", "sss", 20, world);
+        room.is_sandbox = true;
+        let sid = room.add_client(Some("sbx-load"));
+        let expected_sock = room.clients.get(&sid).unwrap().socket_id.clone();
+        let _ = room.drain_outbound(sid);
+
+        room.handle_packet(sid, ClientPacket::Load);
+        assert_eq!(room.host_socket_id.as_deref(), Some(expected_sock.as_str()));
+
+        let frames = room.drain_outbound(sid);
+        let mut saw_init = false;
+        for f in &frames {
+            let (id, args, _) = decode_s2c_frame(f).expect("decode S2C frame");
+            if id == S2cPacketId::InitGame {
+                saw_init = true;
+                assert_eq!(args[5].as_str(), Some(expected_sock.as_str()));
+                assert_eq!(args[14].as_bool(), Some(false));
+            }
+        }
+        assert!(saw_init, "Load in sandbox room must emit S2C init with host_id");
     }
 }
 

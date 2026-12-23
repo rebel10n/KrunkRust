@@ -543,9 +543,12 @@ fn handle_connection(
         }
         ("GET", "/seek-game") => {
             let query = req.target.split_once('?').map(|(_, q)| q).unwrap_or("");
-            let is_sandbox = query
-                .split('&')
-                .any(|part| part == "sandbox" || part.starts_with("sandbox="));
+            let is_sandbox = query.split('&').any(|part| {
+                matches!(
+                    part,
+                    "sandbox" | "sandbox=1" | "sandbox=true" | "offline" | "offline=1" | "offline=true"
+                )
+            });
             let client_id = next_uuid_v4();
             let requested_game = query_param(query, "gameId");
             let game_id = requested_game.unwrap_or_else(|| {

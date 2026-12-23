@@ -12703,9 +12703,110 @@ pub fn sub_c45df0(a1: i64, a2: i64, a3: i64, a4: i8, a5: i16) -> i64 {
     l._ret
 }
 
+#[inline]
+unsafe fn gpu_match_mask_eq(ctrl: *const u8, needle: u8) -> u32 {
+    let mut mask = 0u32;
+    for lane in 0..16usize {
+        if ctrl.add(lane).read() == needle {
+            mask |= 1u32 << lane;
+        }
+    }
+    mask
+}
+
+#[inline]
+fn gpu_hash_desc_key(seed0: u64, seed1: u64, key: *const u8) -> u64 {
+    unsafe {
+        let tag = (key as *const u32).read_unaligned() as u64;
+        let flag = key.add(12).read() as u64;
+        let mut h = seed0 ^ seed1.rotate_left(17) ^ tag.wrapping_mul(0x9E37_79B9_7F4A_7C15);
+        if tag == 76 {
+            let f1 = (key.add(4) as *const u32).read_unaligned() as u64;
+            let f2 = (key.add(8) as *const u32).read_unaligned() as u64;
+            h ^= f1.wrapping_mul(0xBF58_476D_1CE4_E5B9) ^ f2.wrapping_mul(0x94D0_49BB_1331_11EB);
+        }
+        h ^= flag.wrapping_mul(0x517C_C1B7_2722_0A95);
+        h ^= h >> 30;
+        h = h.wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        h ^= h >> 27;
+        h = h.wrapping_mul(0x94D0_49BB_1331_11EB);
+        h ^ (h >> 31)
+    }
+}
+
 // evidence=native-neighbor | addr=0xc36c00 | size=366B | source=crates/kr-render/src/gpu.rs:? | panic_locs=0
-pub fn sub_c36c00() {
-    todo!()
+#[allow(unused_variables, unused_assignments, unused_mut)]
+pub unsafe fn sub_c36c00(a1: *const u64, a2: *const u8) -> *mut u8 {
+    use self::gpu_hash_desc_key as sub_b9f870;
+
+    if a1.add(3).read_unaligned() == 0 {
+        return core::ptr::null_mut();
+    }
+    let mut v4 = sub_b9f870(a1.add(4).read_unaligned(), a1.add(5).read_unaligned(), a2);
+    let ctrl_base = a1.read_unaligned() as *const u8;
+    let bucket_mask = a1.add(1).read_unaligned() as usize;
+    let h2 = (v4 >> 57) as u8;
+    let tag = (a2 as *const u32).read_unaligned();
+    let flag = a2.add(12).read();
+    let mut matched: *mut u8 = core::ptr::null_mut();
+
+    if tag == 76 {
+        let f1 = (a2.add(4) as *const u32).read_unaligned();
+        let f2 = (a2.add(8) as *const u32).read_unaligned();
+        let mut stride: u64 = 0;
+        'outer76: loop {
+            let pos = (v4 as usize) & bucket_mask;
+            let grp = ctrl_base.add(pos);
+            let mut eq = gpu_match_mask_eq(grp, h2);
+            while eq != 0 {
+                let bit = eq.trailing_zeros() as usize;
+                let idx = (pos + bit) & bucket_mask;
+                let entry = ctrl_base.sub(24 * (idx + 1));
+                if (entry as *const u32).read_unaligned() == 76
+                    && (entry.add(4) as *const u32).read_unaligned() == f1
+                    && (entry.add(8) as *const u32).read_unaligned() == f2
+                    && entry.add(12).read() == flag
+                {
+                    matched = entry.add(24) as *mut u8;
+                    break 'outer76;
+                }
+                eq &= eq - 1;
+            }
+            if gpu_match_mask_eq(grp, 0xFF) != 0 {
+                break;
+            }
+            stride = stride.wrapping_add(16);
+            v4 = (pos as u64).wrapping_add(stride);
+        }
+    } else {
+        let mut stride: u64 = 0;
+        'outer: loop {
+            let pos = (v4 as usize) & bucket_mask;
+            let grp = ctrl_base.add(pos);
+            let mut eq = gpu_match_mask_eq(grp, h2);
+            while eq != 0 {
+                let bit = eq.trailing_zeros() as usize;
+                let idx = (pos + bit) & bucket_mask;
+                let entry = ctrl_base.sub(24 * (idx + 1));
+                if (entry as *const u32).read_unaligned() == tag && entry.add(12).read() == flag {
+                    matched = entry.add(24) as *mut u8;
+                    break 'outer;
+                }
+                eq &= eq - 1;
+            }
+            if gpu_match_mask_eq(grp, 0xFF) != 0 {
+                break;
+            }
+            stride = stride.wrapping_add(16);
+            v4 = (pos as u64).wrapping_add(stride);
+        }
+    }
+
+    if matched.is_null() {
+        core::ptr::null_mut()
+    } else {
+        matched.sub(8)
+    }
 }
 
 // evidence=native-neighbor | addr=0xc44290 | size=1326B | source=crates/kr-render/src/gpu.rs:? | panic_locs=0
@@ -12719,8 +12820,129 @@ pub fn sub_c447c0() {
 }
 
 // evidence=native-neighbor | addr=0xc44bd0 | size=382B | source=crates/kr-render/src/gpu.rs:? | panic_locs=0
-pub fn sub_c44bd0() {
-    todo!()
+#[allow(unused_variables, unused_assignments, unused_mut)]
+pub unsafe fn sub_c44bd0(a1: *const u8, a2: usize) -> *const u8 {
+    if a2 == 0 {
+        return a1;
+    }
+    let slice = core::slice::from_raw_parts(a1, a2);
+    let mut offset = 0usize;
+    while offset < a2 {
+        let start = offset;
+        let b0 = slice[offset] as u32;
+        let cp = if (b0 & 0x80) == 0 {
+            offset += 1;
+            b0
+        } else if b0 <= 0xDF {
+            let b1 = if offset + 1 < a2 { slice[offset + 1] as u32 } else { 0 };
+            offset += 2;
+            ((b0 & 0x1F) << 6) | (b1 & 0x3F)
+        } else if b0 < 0xF0 {
+            let b1 = if offset + 1 < a2 { slice[offset + 1] as u32 } else { 0 };
+            let b2 = if offset + 2 < a2 { slice[offset + 2] as u32 } else { 0 };
+            offset += 3;
+            ((b0 & 0x0F) << 12) | ((b1 & 0x3F) << 6) | (b2 & 0x3F)
+        } else {
+            let b1 = if offset + 1 < a2 { slice[offset + 1] as u32 } else { 0 };
+            let b2 = if offset + 2 < a2 { slice[offset + 2] as u32 } else { 0 };
+            let b3 = if offset + 3 < a2 { slice[offset + 3] as u32 } else { 0 };
+            offset += 4;
+            ((b0 & 0x07) << 18) | ((b1 & 0x3F) << 12) | ((b2 & 0x3F) << 6) | (b3 & 0x3F)
+        };
+        let is_ws = match char::from_u32(cp) {
+            Some(ch) => ch.is_whitespace(),
+            None => false,
+        };
+        if !is_ws {
+            return a1.add(start);
+        }
+        if offset > a2 {
+            return a1.add(a2);
+        }
+    }
+    a1.add(a2)
+}
+
+#[cfg(test)]
+mod gpu_lift_tests {
+    use super::*;
+
+    #[test]
+    fn gpu_trim_start_whitespace_ascii_and_unicode() {
+        let s = " \t\n\r\u{00A0}\u{1680}\u{2003}\u{3000}krunk";
+        let out = unsafe { sub_c44bd0(s.as_ptr(), s.len()) };
+        let offset = (out as usize) - (s.as_ptr() as usize);
+        assert_eq!(&s[offset..], "krunk");
+
+        let empty = "";
+        assert_eq!(unsafe { sub_c44bd0(empty.as_ptr(), 0) }, empty.as_ptr());
+
+        let all_ws = "  \t\u{2000}\u{3000}";
+        let out_ws = unsafe { sub_c44bd0(all_ws.as_ptr(), all_ws.len()) };
+        assert_eq!((out_ws as usize) - (all_ws.as_ptr() as usize), all_ws.len());
+    }
+
+    #[test]
+    fn gpu_desc_table_find_matches_tag_76_and_general() {
+        // Layout: 16 entries * 24 bytes = 384 bytes (48 u64s), followed by 32 ctrl bytes (4 u64s).
+        let mut backing = [0u64; 52];
+        let base = backing.as_mut_ptr() as *mut u8;
+        let ctrl = unsafe { base.add(384) };
+        unsafe {
+            core::ptr::write_bytes(ctrl, 0xFF, 32);
+        }
+        let seed0 = 0x1234_5678_9ABC_DEF0u64;
+        let seed1 = 0xFEDC_BA98_7654_3210u64;
+
+        let mut key76 = [0u8; 16];
+        key76[0..4].copy_from_slice(&76u32.to_le_bytes());
+        key76[4..8].copy_from_slice(&11u32.to_le_bytes());
+        key76[8..12].copy_from_slice(&22u32.to_le_bytes());
+        key76[12] = 3;
+
+        let h76 = gpu_hash_desc_key(seed0, seed1, key76.as_ptr());
+        let idx76 = (h76 as usize) & 15;
+        let h2_76 = (h76 >> 57) as u8;
+        unsafe {
+            ctrl.add(idx76).write(h2_76);
+            ctrl.add(16 + ((idx76.wrapping_sub(16)) & 15)).write(h2_76);
+            let slot = ctrl.sub(24 * (idx76 + 1));
+            core::ptr::copy_nonoverlapping(key76.as_ptr(), slot, 16);
+            (slot.add(16) as *mut u64).write_unaligned(0xCAFE_BABEu64);
+        }
+
+        let mut key_other = [0u8; 16];
+        key_other[0..4].copy_from_slice(&42u32.to_le_bytes());
+        key_other[12] = 1;
+        let h_other = gpu_hash_desc_key(seed0, seed1, key_other.as_ptr());
+        let mut idx_other = (h_other as usize) & 15;
+        if idx_other == idx76 {
+            idx_other = (idx_other + 1) & 15;
+        }
+        let h2_other = (h_other >> 57) as u8;
+        unsafe {
+            ctrl.add(idx_other).write(h2_other);
+            let slot = ctrl.sub(24 * (idx_other + 1));
+            (slot as *mut u32).write_unaligned(42u32);
+            slot.add(12).write(1u8);
+            (slot.add(16) as *mut u64).write_unaligned(0xDEAD_BEEFu64);
+        }
+
+        let table: [u64; 6] = [ctrl as u64, 15, 0, 2, seed0, seed1];
+        unsafe {
+            let p76 = sub_c36c00(table.as_ptr(), key76.as_ptr());
+            assert!(!p76.is_null());
+            assert_eq!((p76 as *const u64).read_unaligned(), 0xCAFE_BABEu64);
+
+            let p_other = sub_c36c00(table.as_ptr(), key_other.as_ptr());
+            assert!(!p_other.is_null());
+            assert_eq!((p_other as *const u64).read_unaligned(), 0xDEAD_BEEFu64);
+
+            let mut miss = key76;
+            miss[8..12].copy_from_slice(&99u32.to_le_bytes());
+            assert!(sub_c36c00(table.as_ptr(), miss.as_ptr()).is_null());
+        }
+    }
 }
 
 // evidence=native-neighbor | addr=0xc44d50 | size=4254B | source=crates/kr-render/src/gpu.rs:? | panic_locs=0

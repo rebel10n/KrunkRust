@@ -187,44 +187,46 @@ impl BotPolicyNet {
     #[inline]
     pub fn forward(&self, obs: &[f32; OBS_DIM]) -> [f32; ACT_DIM] {
         #[inline(always)]
-        fn dot4(a: &[f32], b: &[f32]) -> f32 {
+        fn dot8(a: &[f32], b: &[f32]) -> f32 {
             let mut s0 = 0.0f32;
             let mut s1 = 0.0f32;
             let mut s2 = 0.0f32;
             let mut s3 = 0.0f32;
-            let ac = a.chunks_exact(4);
-            let bc = b.chunks_exact(4);
-            let ar = ac.remainder();
-            let br = bc.remainder();
+            let mut s4 = 0.0f32;
+            let mut s5 = 0.0f32;
+            let mut s6 = 0.0f32;
+            let mut s7 = 0.0f32;
+            let ac = a.chunks_exact(8);
+            let bc = b.chunks_exact(8);
             for (x, y) in ac.zip(bc) {
                 s0 += x[0] * y[0];
                 s1 += x[1] * y[1];
                 s2 += x[2] * y[2];
                 s3 += x[3] * y[3];
+                s4 += x[4] * y[4];
+                s5 += x[5] * y[5];
+                s6 += x[6] * y[6];
+                s7 += x[7] * y[7];
             }
-            let mut rem = 0.0f32;
-            for (&x, &y) in ar.iter().zip(br.iter()) {
-                rem += x * y;
-            }
-            (s0 + s1) + (s2 + s3) + rem
+            ((s0 + s1) + (s2 + s3)) + ((s4 + s5) + (s6 + s7))
         }
 
         let mut h1 = [0.0f32; HIDDEN1];
         for (i, out_h1) in h1.iter_mut().enumerate() {
             let row = &self.w1[i * OBS_DIM..(i + 1) * OBS_DIM];
-            *out_h1 = relu(self.b1[i] + dot4(row, obs));
+            *out_h1 = relu(self.b1[i] + dot8(row, obs));
         }
 
         let mut h2 = [0.0f32; HIDDEN2];
         for (i, out_h2) in h2.iter_mut().enumerate() {
             let row = &self.w2[i * HIDDEN1..(i + 1) * HIDDEN1];
-            *out_h2 = relu(self.b2[i] + dot4(row, &h1));
+            *out_h2 = relu(self.b2[i] + dot8(row, &h1));
         }
 
         let mut out = [0.0f32; ACT_DIM];
         for (i, out_y) in out.iter_mut().enumerate() {
             let row = &self.w3[i * HIDDEN2..(i + 1) * HIDDEN2];
-            *out_y = self.b3[i] + dot4(row, &h2);
+            *out_y = self.b3[i] + dot8(row, &h2);
         }
         out
     }
@@ -357,6 +359,14 @@ pub struct BotObservation {
     pub behavior_code: f32,
     pub air_time: f32,
     pub strafe_phase: f32,
+    /// Consecutive slidehop chain count.
+    pub bhop_chain: f32,
+    /// Predicted jump-arc + slide-run clearance in `[0.0, 1.0]`.
+    pub arc_clearance: f32,
+    /// Turn angle (radians) at the upcoming nav waypoint corner.
+    pub next_turn_angle: f32,
+    /// Relative yaw error (radians) toward the most recent damage source.
+    pub threat_yaw_err: f32,
 }
 
 impl Default for BotObservation {
@@ -392,6 +402,10 @@ impl Default for BotObservation {
             behavior_code: 0.0,
             air_time: 0.0,
             strafe_phase: 0.0,
+            bhop_chain: 0.0,
+            arc_clearance: 1.0,
+            next_turn_angle: 0.0,
+            threat_yaw_err: 0.0,
         }
     }
 }
@@ -403,13 +417,13 @@ impl BotObservation {
         o[0] = (self.self_pos[0] / 100.0).clamp(-5.0, 5.0);
         o[1] = (self.self_pos[1] / 100.0).clamp(-5.0, 5.0);
         o[2] = (self.self_pos[2] / 100.0).clamp(-5.0, 5.0);
-        o[3] = (self.self_vel[0] / 50.0).clamp(-3.0, 3.0);
-        o[4] = (self.self_vel[1] / 50.0).clamp(-3.0, 3.0);
-        o[5] = (self.self_vel[2] / 50.0).clamp(-3.0, 3.0);
-        o[6] = (self.self_speed / 50.0).clamp(0.0, 3.0);
+        o[3] = (self.self_vel[0] / 100.0).clamp(-3.0, 3.0);
+        o[4] = (self.self_vel[1] / 100.0).clamp(-3.0, 3.0);
+        o[5] = (self.self_vel[2] / 100.0).clamp(-3.0, 3.0);
+        o[6] = (self.self_speed / 120.0).clamp(0.0, 3.0);
         o[7] = if self.on_ground { 1.0 } else { 0.0 };
         o[8] = if self.crouching { 1.0 } else { 0.0 };
-        o[9] = (self.slide_timer / 0.5).clamp(0.0, 1.0);
+        o[9] = (self.slide_timer / 0.35).clamp(0.0, 1.0);
         o[10] = if self.can_slide { 1.0 } else { 0.0 };
         o[11] = self.ammo_ratio.clamp(0.0, 1.0);
         o[12] = self.hp_ratio.clamp(0.0, 1.0);
@@ -434,11 +448,12 @@ impl BotObservation {
         }
         o[37] = (self.weapon_class / 15.0).clamp(0.0, 1.0);
         o[38] = (self.weapon_range / 200.0).clamp(0.0, 2.0);
-        o[39] = self.goal_rel_dir[0].clamp(-1.0, 1.0);
-        o[40] = self.goal_rel_dir[1].clamp(-1.0, 1.0);
-        o[41] = self.goal_rel_dir[2].clamp(-1.0, 1.0);
+        o[39] = (self.bhop_chain / 10.0).clamp(0.0, 2.0);
+        o[40] = self.arc_clearance.clamp(0.0, 1.0);
+        o[41] = (self.threat_yaw_err / std::f32::consts::PI).clamp(-1.0, 1.0);
         o[42] = (self.goal_dist / 100.0).clamp(0.0, 3.0);
-        o[43] = (self.goal_yaw_err / std::f32::consts::PI).clamp(-1.0, 1.0);
+        o[43] = ((self.goal_yaw_err + self.next_turn_angle * 0.25) / std::f32::consts::PI)
+            .clamp(-1.0, 1.0);
         o[44] = self.stuck_ratio.clamp(0.0, 1.0);
         o[45] = self.behavior_code.clamp(0.0, 1.0);
         o[46] = (self.air_time / 2.0).clamp(0.0, 1.0);

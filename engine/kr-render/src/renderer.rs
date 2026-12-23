@@ -34966,8 +34966,43 @@ pub fn sub_c5a4d0() {
 }
 
 // evidence=native-exact | addr=0xc5a730 | size=162B | source=crates/kr-render/src/renderer.rs:349 | panic_locs=2
-pub fn sub_c5a730() {
-    todo!()
+#[allow(unused_variables, unused_assignments, unused_mut)]
+pub unsafe fn sub_c5a730(
+    a1: *mut u8,
+    a2: *const u8,
+    _a3: u64,
+    _a4: u64,
+    a5: u64,
+    a6: u64,
+) {
+    use self::panic_scene_dead_ren as sub_172730;
+    use self::panic_scene_oob_ren as sub_172658;
+
+    let mut v7 = a2.add(6244) as *const u32;
+    if *a2.add(6472) != 0 {
+        v7 = a2.add(6256) as *const u32;
+    }
+    let mut v8: u64 = 0;
+    if *a2.add(11376) != 0 {
+        v8 = *(a2.add(11380) as *const u32) as u64;
+    }
+    let cap = *(a2.add(11264) as *const u64);
+    if cap <= v8 {
+        sub_172658(v8, cap, 0x31BFD68);
+    }
+    let v9 = *(a2.add(11256) as *const *const u8);
+    let scene_ptr = v9.add((296 * v8) as usize);
+    if *(scene_ptr as *const i64) == -1 {
+        sub_172730(b"Scene".as_ptr(), 5, 0x31BFD80, v7 as u64, a5, a6);
+    }
+    let mut mat = [[0.0f32; 4]; 4];
+    let idx = core::ptr::read_unaligned(v7);
+    let gen_id = core::ptr::read_unaligned(v7.add(1)) as i32;
+    crate::scene::sub_c29a20(mat.as_mut_ptr(), scene_ptr as *const u64, idx, gen_id);
+    let col3 = mat[3];
+    core::ptr::write_unaligned(a1 as *mut f32, col3[0]);
+    core::ptr::write_unaligned(a1.add(4) as *mut f32, col3[1]);
+    core::ptr::write_unaligned(a1.add(8) as *mut f32, col3[2]);
 }
 
 // evidence=native-exact | addr=0xc62870 | size=236B | source=crates/kr-render/src/renderer.rs:349 | panic_locs=3
@@ -34976,8 +35011,83 @@ pub fn sub_c62870() {
 }
 
 // evidence=native-exact | addr=0xc648b0 | size=397B | source=crates/kr-render/src/renderer.rs:349 | panic_locs=3
-pub fn sub_c648b0() {
-    todo!()
+#[allow(unused_variables, unused_assignments, unused_mut)]
+pub unsafe fn sub_c648b0(
+    a1: *const u8,
+    a2: u64,
+    a3: *const u8,
+    a4: f32,
+    a5: f32,
+    a6: f32,
+    _a7: u64,
+    _a8: u64,
+    a9: u64,
+) {
+    use self::panic_scene_dead_ren as sub_172730;
+    use self::panic_scene_oob_ren as sub_172658;
+
+    if a2 < *(a1.add(9312) as *const u64) {
+        let v9 = *(a1.add(9304) as *const *mut u8);
+        let v10 = (144 * a2) as usize;
+        let dst = v9.add(v10);
+        core::ptr::write_unaligned(dst.add(64) as *mut f32, a4);
+        core::ptr::write_unaligned(dst.add(68) as *mut f32, a5);
+        core::ptr::write_unaligned(dst.add(72) as *mut f32, a6);
+        // _mm_shuffle_ps(a3+40 [u64], _mm_shuffle_ps(a3+48 [u32], a3+40 [u64], 212), 132)
+        // yields [a3+40, a3+44, a3+48, a3+44].
+        let s0 = core::ptr::read_unaligned(a3.add(40) as *const u32);
+        let s1 = core::ptr::read_unaligned(a3.add(44) as *const u32);
+        let s2 = core::ptr::read_unaligned(a3.add(48) as *const u32);
+        core::ptr::write_unaligned(dst.add(76) as *mut [u32; 4], [s0, s1, s2, s1]);
+        let v11 = core::ptr::read_unaligned(a3.add(52) as *const [u32; 4]);
+        core::ptr::write_unaligned(dst.add(92) as *mut u32, v11[0]);
+        core::ptr::write_unaligned(dst.add(96) as *mut [u32; 4], v11);
+        *dst.add(141) = *a3.add(88);
+        let ext64 = core::ptr::read_unaligned(a3.add(68) as *const u64);
+        core::ptr::write_unaligned(dst.add(112) as *mut u128, ext64 as u128);
+        core::ptr::write_unaligned(dst as *mut u64, 0);
+        *dst.add(140) = 1;
+        if *dst.add(16) != 0 {
+            let mut v12: u64 = 0;
+            if *a1.add(11376) != 0 {
+                v12 = *(a1.add(11380) as *const u32) as u64;
+            }
+            let v13 = *(a1.add(11264) as *const u64);
+            if v13 <= v12 {
+                sub_172658(v12, v13, 0x31BFD68);
+            }
+            let v14 = *(a1.add(11256) as *const *mut u8);
+            if *(v14.add((296 * v12) as usize) as *const i64) == -1 {
+                sub_172730(b"Scene".as_ptr(), 5, 0x31BFD80, v9 as u64, v10 as u64, a9);
+            }
+            let v15 = core::ptr::read_unaligned(dst.add(20) as *const u32) as u64;
+            let v16 = v14.add((296 * v12) as usize) as *const u64;
+            if *v16.add(8) > v15
+                && *((*v16.add(7) as *const u32).add(v15 as usize))
+                    == core::ptr::read_unaligned(dst.add(24) as *const u32)
+            {
+                let v17 = *v16.add(5);
+                if v17 <= v15 {
+                    sub_172658(v15, v17, 0x31BED80);
+                }
+                let v18 = *v16.add(4) as *mut u8;
+                let v20 = v18.add((432 * v15) as usize);
+                if *v20.add(416) == 1 {
+                    let v19 = dst.add(64);
+                    let v21 = core::ptr::read_unaligned(v19 as *const u64);
+                    let z = core::ptr::read_unaligned(v19.add(8) as *const u32);
+                    core::ptr::write_unaligned(v20.add(336) as *mut u32, z);
+                    core::ptr::write_unaligned(v20.add(328) as *mut u64, v21);
+                    core::ptr::write_unaligned(v20.add(352) as *mut u32, v11[0]);
+                    // _mm_storel_ps(v20+356, _mm_unpacklo_ps(v11, 1.0f))
+                    core::ptr::write_unaligned(v20.add(356) as *mut u32, v11[0]);
+                    core::ptr::write_unaligned(v20.add(360) as *mut u32, 0x3F800000u32);
+                    *v20.add(412) = 1;
+                    *v20.add(405) = 1;
+                }
+            }
+        }
+    }
 }
 
 // evidence=native-exact | addr=0xc65040 | size=753B | source=crates/kr-render/src/renderer.rs:349 | panic_locs=5
@@ -84193,8 +84303,77 @@ pub fn sub_c9a150() {
 }
 
 // evidence=native-neighbor | addr=0xc9a400 | size=921B | source=crates/kr-render/src/renderer.rs:? | panic_locs=0
-pub fn sub_c9a400() {
-    todo!()
+#[allow(unused_variables, unused_assignments, unused_mut)]
+pub unsafe fn sub_c9a400(a1: *mut u8, a2: usize) -> *mut u8 {
+    let result = a1.add(80 * a2);
+    if a2 < 2 {
+        return result;
+    }
+    let cmp_order = |prev: *const u8, cur: *const u8| -> i8 {
+        let f_prev_hi = core::ptr::read_unaligned(prev.add(28) as *const f32);
+        let f_cur_hi = core::ptr::read_unaligned(cur.add(28) as *const f32);
+        let mut ord: i8 = if f_prev_hi >= f_cur_hi {
+            -((f_cur_hi < f_prev_hi) as i8)
+        } else if f_cur_hi >= f_prev_hi {
+            1
+        } else {
+            0
+        };
+        if ord == 0 {
+            let f_prev_lo = core::ptr::read_unaligned(prev.add(24) as *const f32);
+            let f_cur_lo = core::ptr::read_unaligned(cur.add(24) as *const f32);
+            ord = if f_cur_lo < f_prev_lo {
+                (f_prev_lo >= f_cur_lo) as i8
+            } else {
+                -((f_prev_lo < f_cur_lo) as i8)
+            };
+        }
+        if ord == 0 {
+            let cur_u32 = core::ptr::read_unaligned(cur.add(32) as *const u32);
+            let prev_u32 = core::ptr::read_unaligned(prev.add(32) as *const u32);
+            ord = (cur_u32 > prev_u32) as i8 - (cur_u32 < prev_u32) as i8;
+        }
+        if ord == 0 {
+            let cur_u32 = core::ptr::read_unaligned(cur.add(16) as *const u32);
+            let prev_u32 = core::ptr::read_unaligned(prev.add(16) as *const u32);
+            ord = (cur_u32 > prev_u32) as i8 - (cur_u32 < prev_u32) as i8;
+        }
+        if ord == 0 {
+            let cur_u32 = core::ptr::read_unaligned(cur.add(36) as *const u32);
+            let prev_u32 = core::ptr::read_unaligned(prev.add(36) as *const u32);
+            ord = (cur_u32 > prev_u32) as i8 - (cur_u32 < prev_u32) as i8;
+        }
+        if ord == 0 {
+            let cur_tag = *cur.add(72);
+            let prev_tag = *prev.add(72);
+            ord = (cur_tag != 1) as i8 - (prev_tag != 1) as i8;
+        }
+        ord
+    };
+
+    let mut i = 1usize;
+    while i < a2 {
+        let cur = a1.add(80 * i);
+        let prev = a1.add(80 * (i - 1));
+        if cmp_order(prev, cur) == -1 {
+            let mut saved = [0u8; 80];
+            core::ptr::copy_nonoverlapping(cur, saved.as_mut_ptr(), 80);
+            let mut j = i;
+            loop {
+                core::ptr::copy_nonoverlapping(a1.add(80 * (j - 1)), a1.add(80 * j), 80);
+                j -= 1;
+                if j == 0 {
+                    break;
+                }
+                if cmp_order(a1.add(80 * (j - 1)), saved.as_ptr()) != -1 {
+                    break;
+                }
+            }
+            core::ptr::copy_nonoverlapping(saved.as_ptr(), a1.add(80 * j), 80);
+        }
+        i += 1;
+    }
+    result
 }
 
 // evidence=native-neighbor | addr=0xcc43d0 | size=622B | source=crates/kr-render/src/renderer.rs:? | panic_locs=0
@@ -84228,6 +84407,114 @@ mod renderer_lifted_batch_tests {
             assert_eq!(*(world.as_ptr().add(272) as *const f32), 25.0);
             assert_eq!(*(world.as_ptr().add(276) as *const f32), 100.0);
             assert_eq!(*(world.as_ptr().add(280) as *const f32), 100.0);
+        }
+    }
+
+    #[test]
+    fn test_c648b0_update_sprite_transform() {
+        let mut host = vec![0u8; 11392];
+        let mut entries = vec![0u8; 144];
+        let mut src = vec![0u8; 96];
+        let mut scene = [0u64; 37];
+        let mut nodes = vec![0u8; 432];
+        let gens: [u32; 1] = [7];
+        unsafe {
+            entries[16] = 1;
+            core::ptr::write_unaligned(entries.as_mut_ptr().add(20) as *mut u32, 0);
+            core::ptr::write_unaligned(entries.as_mut_ptr().add(24) as *mut u32, 7);
+            nodes[416] = 1;
+            scene[4] = nodes.as_mut_ptr() as u64;
+            scene[5] = 1;
+            scene[7] = gens.as_ptr() as u64;
+            scene[8] = 1;
+            core::ptr::write_unaligned(host.as_mut_ptr().add(9304) as *mut u64, entries.as_mut_ptr() as u64);
+            core::ptr::write_unaligned(host.as_mut_ptr().add(9312) as *mut u64, 1);
+            core::ptr::write_unaligned(host.as_mut_ptr().add(11256) as *mut u64, scene.as_mut_ptr() as u64);
+            core::ptr::write_unaligned(host.as_mut_ptr().add(11264) as *mut u64, 1);
+
+            core::ptr::write_unaligned(src.as_mut_ptr().add(40) as *mut [u32; 3], [11, 22, 33]);
+            core::ptr::write_unaligned(src.as_mut_ptr().add(52) as *mut [f32; 4], [2.5, 3.5, 4.5, 5.5]);
+            core::ptr::write_unaligned(src.as_mut_ptr().add(68) as *mut u64, 0x0102030405060708);
+            src[88] = 9;
+
+            sub_c648b0(host.as_ptr(), 0, src.as_ptr(), 1.0, 2.0, 3.0, 0, 0, 0);
+            assert_eq!(core::ptr::read_unaligned(entries.as_ptr().add(64) as *const f32), 1.0);
+            assert_eq!(core::ptr::read_unaligned(entries.as_ptr().add(68) as *const f32), 2.0);
+            assert_eq!(core::ptr::read_unaligned(entries.as_ptr().add(72) as *const f32), 3.0);
+            assert_eq!(core::ptr::read_unaligned(entries.as_ptr().add(76) as *const [u32; 4]), [11, 22, 33, 22]);
+            assert_eq!(core::ptr::read_unaligned(entries.as_ptr().add(92) as *const f32), 2.5);
+            assert_eq!(core::ptr::read_unaligned(entries.as_ptr().add(112) as *const u128), 0x0102030405060708u128);
+            assert_eq!(entries[140], 1);
+            assert_eq!(entries[141], 9);
+            assert_eq!(core::ptr::read_unaligned(nodes.as_ptr().add(328) as *const f32), 1.0);
+            assert_eq!(core::ptr::read_unaligned(nodes.as_ptr().add(332) as *const f32), 2.0);
+            assert_eq!(core::ptr::read_unaligned(nodes.as_ptr().add(336) as *const f32), 3.0);
+            assert_eq!(core::ptr::read_unaligned(nodes.as_ptr().add(352) as *const f32), 2.5);
+            assert_eq!(core::ptr::read_unaligned(nodes.as_ptr().add(356) as *const f32), 2.5);
+            assert_eq!(core::ptr::read_unaligned(nodes.as_ptr().add(360) as *const f32), 1.0);
+            assert_eq!(nodes[412], 1);
+            assert_eq!(nodes[405], 1);
+        }
+    }
+
+    #[test]
+    fn test_c9a400_insertion_sort_commands() {
+        let mut buf = vec![0u8; 80 * 4];
+        let set_cmd = |b: &mut [u8], idx: usize, hi: f32, lo: f32, k32: u32, k16: u32, k36: u32, tag: u8| {
+            let base = idx * 80;
+            b[base + 28..base + 32].copy_from_slice(&hi.to_le_bytes());
+            b[base + 24..base + 28].copy_from_slice(&lo.to_le_bytes());
+            b[base + 32..base + 36].copy_from_slice(&k32.to_le_bytes());
+            b[base + 16..base + 20].copy_from_slice(&k16.to_le_bytes());
+            b[base + 36..base + 40].copy_from_slice(&k36.to_le_bytes());
+            b[base + 72] = tag;
+            b[base] = idx as u8;
+        };
+        set_cmd(&mut buf, 0, 2.0, 1.0, 1, 1, 1, 0);
+        set_cmd(&mut buf, 1, 1.0, 1.0, 1, 1, 1, 0);
+        set_cmd(&mut buf, 2, 1.0, 5.0, 2, 1, 1, 0);
+        set_cmd(&mut buf, 3, 1.0, 5.0, 2, 1, 1, 1);
+        unsafe {
+            let end = sub_c9a400(buf.as_mut_ptr(), 4);
+            assert_eq!(end, buf.as_mut_ptr().add(80 * 4));
+        }
+        let order: Vec<u8> = (0..4).map(|i| buf[i * 80]).collect();
+        assert_eq!(order, vec![3, 2, 1, 0]);
+    }
+
+    #[test]
+    fn test_c5a730_active_camera_world_pos() {
+        let mut nodes = vec![0u8; 432];
+        let gens: [u32; 1] = [12];
+        let mut scene = [0u64; 37];
+        let mut host = vec![0u8; 11392];
+        unsafe {
+            core::ptr::write_unaligned(nodes.as_mut_ptr().add(176) as *mut [f32; 4], [0.0, 0.0, 0.0, 1.0]);
+            core::ptr::write_unaligned(nodes.as_mut_ptr().add(328) as *mut [f32; 3], [7.0, 8.0, 9.0]);
+            core::ptr::write_unaligned(nodes.as_mut_ptr().add(352) as *mut [f32; 3], [1.0, 1.0, 1.0]);
+            core::ptr::write_unaligned(nodes.as_mut_ptr().add(364) as *mut u32, u32::MAX);
+            nodes[412] = 1;
+            nodes[416] = 1;
+            scene[4] = nodes.as_mut_ptr() as u64;
+            scene[5] = 1;
+            scene[7] = gens.as_ptr() as u64;
+            scene[8] = 1;
+
+            // Default branch: offset 6244
+            core::ptr::write_unaligned(host.as_mut_ptr().add(6244) as *mut [u32; 2], [0, 12]);
+            host[6472] = 0;
+            core::ptr::write_unaligned(host.as_mut_ptr().add(11256) as *mut u64, scene.as_mut_ptr() as u64);
+            core::ptr::write_unaligned(host.as_mut_ptr().add(11264) as *mut u64, 1);
+
+            let mut out = [0u8; 12];
+            sub_c5a730(out.as_mut_ptr(), host.as_ptr(), 0, 0, 0, 0);
+            assert_eq!(core::ptr::read_unaligned(out.as_ptr() as *const [f32; 3]), [7.0, 8.0, 9.0]);
+
+            // Alternate branch: flag 6472 != 0 uses offset 6256 (stale gen -> origin)
+            core::ptr::write_unaligned(host.as_mut_ptr().add(6256) as *mut [u32; 2], [0, 999]);
+            host[6472] = 1;
+            sub_c5a730(out.as_mut_ptr(), host.as_ptr(), 0, 0, 0, 0);
+            assert_eq!(core::ptr::read_unaligned(out.as_ptr() as *const [f32; 3]), [0.0, 0.0, 0.0]);
         }
     }
 }

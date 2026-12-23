@@ -2749,10 +2749,109 @@ pub fn sub_79d450(mut a1: i64, mut a2: i64, mut a3: i64, mut a4: u64, mut a5: i6
     }
 }
 
+#[inline(never)]
+fn panic_oob_canvas(idx: u64, len: u64, _loc: usize) -> ! {
+    panic!("canvas_text index out of bounds: the len is {} but the index is {}", len, idx);
+}
+
+#[inline(never)]
+fn panic_slice_oob_canvas(start: usize, end: usize, len: usize, _loc: usize) -> ! {
+    panic!("canvas_text range {}..{} out of bounds for len {}", start, end, len);
+}
+
 // evidence=native-exact | addr=0xbd5250 | size=1095B | source=crates/kr-render/src/canvas_text.rs:65 | panic_locs=2
 // attributed_module=kr_render::canvas_text | attr_crate=kr-render | attr_source=crates/kr-render/src/canvas_text.rs:65 | confidence=high
-pub fn sub_bd5250() {
-    todo!()
+#[allow(unused_variables, unused_assignments, unused_mut)]
+pub unsafe fn sub_bd5250(a1: *mut u8, a2: *const u8, a3: i32, a4: i32, a5: u32) -> u32 {
+    use self::panic_oob_canvas as sub_172658;
+    use self::panic_slice_oob_canvas as sub_172550;
+
+    let glyph_w = (a2.add(32) as *const i32).read_unaligned();
+    let is_color = a2.add(40).read();
+    if (is_color | ((glyph_w == 0) as u8)) != 0 {
+        return a5;
+    }
+    let glyph_h = (a2.add(36) as *const i32).read_unaligned();
+    if glyph_h <= 0 || glyph_w <= 0 {
+        return a5;
+    }
+
+    let mask_ptr = (a2.add(8) as *const u64).read_unaligned() as *const u8;
+    let mask_len = (a2.add(16) as *const u64).read_unaligned() as usize;
+    let bearing_x = (a2.add(24) as *const i32).read_unaligned();
+    let bearing_y = (a2.add(28) as *const i32).read_unaligned();
+
+    let dst_ptr = (a1.add(8) as *const u64).read_unaligned() as *mut u8;
+    let dst_len = (a1.add(16) as *const u64).read_unaligned() as usize;
+    let dst_w = (a1.add(24) as *const i32).read_unaligned();
+    let dst_h = (a1.add(28) as *const i32).read_unaligned();
+
+    let src_r = (a5 & 0xFF) as f32;
+    let src_g = ((a5 >> 8) & 0xFF) as f32;
+    let src_b = ((a5 >> 16) & 0xFF) as f32;
+    let src_a = ((a5 >> 24) & 0xFF) as f32 / 255.0;
+
+    let origin_x = a3.wrapping_add(bearing_x);
+    let origin_y = a4.wrapping_sub(bearing_y);
+    let row_stride = dst_w.wrapping_mul(4);
+    let mut row_byte_off = (origin_y.wrapping_mul(dst_w).wrapping_add(origin_x)).wrapping_mul(4);
+    let mut row_mask_idx = 0usize;
+    let mut last_result = a5;
+
+    for gy in 0..glyph_h {
+        let py = origin_y.wrapping_add(gy);
+        let mut px = origin_x;
+        let mut byte_off = row_byte_off;
+        let mut mask_idx = row_mask_idx;
+        if py >= dst_h {
+            for _ in 0..glyph_w {
+                if mask_idx >= mask_len {
+                    sub_172658(mask_idx as u64, mask_len as u64, 0x31BDAA8);
+                }
+                mask_idx += 1;
+            }
+            last_result = glyph_w as u32;
+        } else {
+            for _ in 0..glyph_w {
+                if mask_idx >= mask_len {
+                    sub_172658(mask_idx as u64, mask_len as u64, 0x31BDAA8);
+                }
+                let cov = mask_ptr.add(mask_idx).read();
+                last_result = cov as u32;
+                if cov != 0 && (py | px) >= 0 && px < dst_w {
+                    let eff_a = (cov as f32 / 255.0) * src_a;
+                    if eff_a > 0.0 {
+                        let start = byte_off as u32 as usize;
+                        let end = start.wrapping_add(4);
+                        if end > dst_len {
+                            sub_172550(start, end, dst_len, 0x31BDAC0);
+                        }
+                        let dst_r = dst_ptr.add(start).read() as f32;
+                        let dst_g = dst_ptr.add(start + 1).read() as f32;
+                        let dst_b = dst_ptr.add(start + 2).read() as f32;
+                        let dst_a = dst_ptr.add(start + 3).read() as f32 / 255.0;
+                        let inv_a = 1.0 - eff_a;
+                        let out_a = inv_a * dst_a + eff_a;
+                        if out_a > 0.0 {
+                            let r = (((dst_r * dst_a) * inv_a + eff_a * src_r) / out_a).round().clamp(0.0, 255.0) as u8;
+                            let g = (((dst_g * dst_a) * inv_a + eff_a * src_g) / out_a).round().clamp(0.0, 255.0) as u8;
+                            let b = (((dst_b * dst_a) * inv_a + eff_a * src_b) / out_a).round().clamp(0.0, 255.0) as u8;
+                            let a = (out_a * 255.0).round().clamp(0.0, 255.0) as u8;
+                            let packed = (r as u32) | ((g as u32) << 8) | ((b as u32) << 16) | ((a as u32) << 24);
+                            (dst_ptr.add(start) as *mut u32).write_unaligned(packed);
+                            last_result = start as u32;
+                        }
+                    }
+                }
+                byte_off = byte_off.wrapping_add(4);
+                px = px.wrapping_add(1);
+                mask_idx += 1;
+            }
+        }
+        row_byte_off = row_byte_off.wrapping_add(row_stride);
+        row_mask_idx += glyph_w as usize;
+    }
+    last_result
 }
 
 // evidence=native-exact | addr=0xbd4360 | size=1260B | source=crates/kr-render/src/canvas_text.rs:183 | panic_locs=1
@@ -18121,7 +18220,144 @@ pub fn sub_bd4850() {
     todo!()
 }
 
+#[inline]
+unsafe fn canvas_movemask_high_bit(ctrl: *const u8) -> u32 {
+    let mut mask = 0u32;
+    for lane in 0..16usize {
+        if (ctrl.add(lane).read() & 0x80) != 0 {
+            mask |= 1u32 << lane;
+        }
+    }
+    mask
+}
+
 // evidence=native-neighbor | addr=0xbd5130 | size=281B | source=crates/kr-render/src/canvas_text.rs:? | panic_locs=0
-pub fn sub_bd5130() {
-    todo!()
+#[allow(unused_variables, unused_assignments, unused_mut)]
+pub unsafe fn sub_bd5130(a1: *mut u64) {
+    let mut remaining = a1.add(3).read_unaligned() as usize;
+    if remaining == 0 {
+        return;
+    }
+    let ctrl_start = a1.read_unaligned() as *mut u8;
+    let mut entry_base = ctrl_start;
+    let mut ctrl_cursor = ctrl_start.add(16);
+    let mut mask = (!canvas_movemask_high_bit(ctrl_start)) & 0xFFFF;
+
+    loop {
+        while (mask as u16) == 0 {
+            let next_mask = canvas_movemask_high_bit(ctrl_cursor);
+            entry_base = entry_base.sub(512);
+            ctrl_cursor = ctrl_cursor.add(16);
+            mask = (!next_mask) & 0xFFFF;
+        }
+        let bit = (mask as u16).trailing_zeros() as usize;
+        let slot = entry_base.sub(32 * bit);
+        let key_cap = (slot.sub(32) as *const usize).read_unaligned();
+        if key_cap != 0 {
+            let key_ptr = (slot.sub(24) as *const *mut u8).read_unaligned();
+            if !key_ptr.is_null() {
+                let layout = std::alloc::Layout::from_size_align_unchecked(key_cap, 1);
+                std::alloc::dealloc(key_ptr, layout);
+            }
+        }
+        let rc_ptr = (slot.sub(8) as *const *mut core::sync::atomic::AtomicI64).read_unaligned();
+        if !rc_ptr.is_null() {
+            let prev = (*rc_ptr).fetch_sub(1, core::sync::atomic::Ordering::Release);
+            if prev == 1 {
+                core::sync::atomic::fence(core::sync::atomic::Ordering::Acquire);
+                let rc_layout = std::alloc::Layout::from_size_align_unchecked(24, 8);
+                std::alloc::dealloc(rc_ptr as *mut u8, rc_layout);
+            }
+        }
+        mask &= mask - 1;
+        remaining -= 1;
+        if remaining == 0 {
+            break;
+        }
+    }
+
+    let bucket_mask = a1.add(1).read_unaligned() as usize;
+    let growth_left = if bucket_mask != 0 {
+        core::ptr::write_bytes(ctrl_start, 0xFF, bucket_mask + 17);
+        if bucket_mask < 8 {
+            bucket_mask
+        } else {
+            ((bucket_mask + 1) & !7usize) - ((bucket_mask + 1) >> 3)
+        }
+    } else {
+        0
+    };
+    a1.add(3).write_unaligned(0);
+    a1.add(2).write_unaligned(growth_left as u64);
+}
+
+#[cfg(test)]
+mod canvas_text_lift_tests {
+    use super::*;
+
+    #[test]
+    fn canvas_text_blit_source_over_rgba() {
+        let mut dst_buf = [0u64; 8]; // 64 bytes = 4x4 RGBA
+        let dst_ptr = dst_buf.as_mut_ptr() as *mut u8;
+        let mut canvas_hdr: [u64; 4] = [4 * 4 * 4, dst_ptr as u64, 4 * 4 * 4, 0];
+        let hb = canvas_hdr.as_mut_ptr() as *mut u8;
+        unsafe {
+            (hb.add(24) as *mut i32).write_unaligned(4);
+            (hb.add(28) as *mut i32).write_unaligned(4);
+        }
+        let mask: [u8; 4] = [255, 128, 0, 255];
+        let mut glyph_hdr: [u64; 6] = [4, mask.as_ptr() as u64, 4, 0, 0, 0];
+        unsafe {
+            let gb = glyph_hdr.as_mut_ptr() as *mut u8;
+            (gb.add(24) as *mut i32).write_unaligned(1); // bearing_x
+            (gb.add(28) as *mut i32).write_unaligned(0); // bearing_y
+            (gb.add(32) as *mut i32).write_unaligned(2); // width
+            (gb.add(36) as *mut i32).write_unaligned(2); // height
+            gb.add(40).write(0); // alpha mask
+
+            let color = 0xFF00_00FFu32; // opaque red (R=255, G=0, B=0, A=255)
+            sub_bd5250(hb, gb, 0, 1, color);
+
+            // Pixel (1, 1) has full coverage -> opaque red.
+            let p11 = (dst_ptr.add(4 * (1 * 4 + 1)) as *const u32).read_unaligned();
+            assert_eq!(p11, 0xFF00_00FF);
+            // Pixel (2, 1) has 128/255 alpha coverage.
+            let p21_a = dst_ptr.add(4 * (1 * 4 + 2) + 3).read();
+            assert!((p21_a as i32 - 128).abs() <= 1);
+            // Pixel (1, 2) has 0 coverage -> untouched.
+            let p12 = (dst_ptr.add(4 * (2 * 4 + 1)) as *const u32).read_unaligned();
+            assert_eq!(p12, 0);
+        }
+    }
+
+    #[test]
+    fn canvas_text_table_clear_drops_keys_and_resets_ctrl() {
+        let mut backing = [0u64; 68]; // 512 bytes for 16*32B entries + 32B ctrl
+        let ctrl = unsafe { (backing.as_mut_ptr() as *mut u8).add(512) };
+        unsafe {
+            core::ptr::write_bytes(ctrl, 0xFF, 32);
+            // Allocate one owned key buffer and one refcount block (refcount = 1).
+            let key_layout = std::alloc::Layout::from_size_align(8, 1).unwrap();
+            let key_ptr = std::alloc::alloc(key_layout);
+            core::ptr::copy_nonoverlapping(b"glyphkey".as_ptr(), key_ptr, 8);
+
+            let rc_layout = std::alloc::Layout::from_size_align(24, 8).unwrap();
+            let rc_ptr = std::alloc::alloc_zeroed(rc_layout) as *mut core::sync::atomic::AtomicI64;
+            (*rc_ptr).store(1, core::sync::atomic::Ordering::Relaxed);
+
+            let idx = 3usize;
+            ctrl.add(idx).write(0x2A);
+            let slot = ctrl.sub(32 * idx);
+            (slot.sub(32) as *mut usize).write_unaligned(8);
+            (slot.sub(24) as *mut usize).write_unaligned(key_ptr as usize);
+            (slot.sub(16) as *mut usize).write_unaligned(8);
+            (slot.sub(8) as *mut usize).write_unaligned(rc_ptr as usize);
+
+            let mut table: [u64; 4] = [ctrl as u64, 15, 13, 1];
+            sub_bd5130(table.as_mut_ptr());
+            assert_eq!(table[3], 0);
+            assert_eq!(table[2], 14);
+            assert_eq!(ctrl.add(idx).read(), 0xFF);
+        }
+    }
 }

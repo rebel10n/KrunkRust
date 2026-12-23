@@ -59,6 +59,10 @@ pub const CROUCH_EYE_HEIGHT: f64 = 6.5;
 pub const SPATIAL_CELL_SIZE: f64 = 64.0;
 pub const GRAVITY: f64 = 150.0;
 pub const JUMP_VELOCITY: f64 = 72.0;
+pub const JUMP_PUSH: f64 = 0.1;
+pub const CROUCH_JUMP: f64 = 0.25;
+pub const JUMP_AIM_SLOW: f64 = 0.85;
+pub const VERTICAL_DECEL: f64 = 0.9993;
 pub const MOVE_SPEED: f64 = 65.0;
 pub const GROUND_ACCEL: f64 = 420.0;
 pub const AIR_ACCEL: f64 = 47.0;
@@ -1822,6 +1826,7 @@ pub fn step_vertical(player: &mut PlayerSim, world: &SpatialWorld, dt: f64) -> b
     let prev_vy = player.vel_y;
     if !player.on_ground {
         player.vel_y -= GRAVITY * dt;
+        player.vel_y *= VERTICAL_DECEL.powf(dt * 1000.0);
     }
     let mut new_y = player.y + (prev_vy + player.vel_y) * 0.5 * dt;
     match support {
@@ -1829,7 +1834,6 @@ pub fn step_vertical(player: &mut PlayerSim, world: &SpatialWorld, dt: f64) -> b
             new_y = top;
             player.vel_y = 0.0;
             player.on_ground = true;
-            player.did_jump = false;
         }
         _ => player.on_ground = false,
     }
@@ -1874,7 +1878,11 @@ pub fn proc_inputs_step(
     }
     let dt = dt.clamp(0.0, 0.1);
     player.last_input_seq = input.seq;
+    let prev_yaw = player.yaw;
     player.yaw = wrap_yaw(input.yaw as f64);
+    let yaw_delta = ((player.yaw - prev_yaw + std::f64::consts::PI)
+        .rem_euclid(std::f64::consts::TAU))
+        - std::f64::consts::PI;
     player.pitch = (input.pitch as f64).clamp(-FRAC_PI_2, FRAC_PI_2);
     player.crouching = input.crouch;
     player.height = if player.crouching {
@@ -2016,6 +2024,18 @@ pub fn proc_inputs_step(
     player.vel_x += move_x * accel;
     player.vel_z += move_z * accel;
 
+    // Real v10 airStrf (`player.c:2598-2607`): rotate horizontal air velocity by yaw_delta.
+    if !player.on_ground && yaw_delta != 0.0 {
+        let strafe_right = input.forward > 0.1 && input.right >= -0.1 && yaw_delta > 0.0;
+        let strafe_left = input.right < -0.1 && input.forward >= -0.1 && yaw_delta < 0.0;
+        if strafe_right || strafe_left {
+            let vel = player.vel_x.hypot(player.vel_z);
+            let dir = (-player.vel_z).atan2(-player.vel_x) + yaw_delta;
+            player.vel_x = vel * (dir + std::f64::consts::PI).cos();
+            player.vel_z = vel * (dir + std::f64::consts::PI).sin();
+        }
+    }
+
     // Axis-separated horizontal move using exact exponential decay integral (`fixMov`)
     // so speed is tickrate-independent and walls slide cleanly.
     let dt_ms = dt * 1000.0;
@@ -2057,11 +2077,23 @@ pub fn proc_inputs_step(
         player.vel_z = 0.0;
     }
 
-    if input.jump && player.on_ground {
-        player.vel_y = JUMP_VELOCITY;
+    // Real v10 movement_try_jump + player_jump (`player.c:1457-1510`).
+    if player.did_jump && !input.jump {
+        player.did_jump = false;
+    }
+    if !player.did_jump && input.jump && player.on_ground {
+        let crouch_val = if player.crouching { 1.0 } else { 0.0 };
+        let is_ads = player.aim_val <= 0.0;
+        let up = (JUMP_VELOCITY - JUMP_VELOCITY * (CROUCH_JUMP * crouch_val))
+            * weapon_spd
+            * if is_ads { JUMP_AIM_SLOW } else { 1.0 };
+        player.vel_y += up;
         player.on_ground = false;
         player.did_jump = true;
         player.slide_timer = 0.0;
+        let vel = player.vel_x.hypot(player.vel_z);
+        player.vel_x -= JUMP_PUSH * vel * sin_y;
+        player.vel_z -= JUMP_PUSH * vel * cos_y;
     }
 
     if step_vertical(player, world, dt) {
@@ -2511,8 +2543,8 @@ mod tests {
             max_y = max_y.max(p.y);
         }
         assert!(
-            (17.0..=17.5).contains(&max_y),
-            "expected v10 jump apex ~17.28u (not 7.5u), got {max_y}"
+            (14.0..=14.6).contains(&max_y),
+            "expected v10 jump apex ~14.25u with VERTICAL_DECEL=0.9993, got {max_y}"
         );
         assert!(p.on_ground && p.y.abs() < 1e-6);
     }
@@ -2655,6 +2687,119 @@ mod tests {
             "Run N Gun + SMG ({}) must be significantly faster than Spray N Pray + LMG ({})",
             fast.vel_z.abs(),
             slow.vel_z.abs()
+        );
+    }
+
+    #[test]
+    fn air_strafe_rotates_air_velocity_on_turning() {
+        let w = empty_world();
+        let wt = default_weapon_table();
+        let mut p = PlayerSim::new(1, "strafer".into(), 0, [0.0, 20.0, 0.0]);
+        p.on_ground = false;
+        p.vel_x = 0.0;
+        p.vel_z = -50.0;
+        p.yaw = 0.0;
+
+        let yaw_step = 0.25_f32;
+        proc_inputs_step(
+            &mut p,
+            &PlayerInputStep {
+                forward: 1.0,
+                right: 0.0,
+                yaw: yaw_step,
+                ..Default::default()
+            },
+            &w,
+            &wt,
+            1.0 / 60.0,
+        );
+
+        assert!(
+            p.vel_x.abs() > 10.0,
+            "expected airStrf to rotate air velocity into X, got vel=({}, {})",
+            p.vel_x,
+            p.vel_z
+        );
+    }
+
+    #[test]
+    fn jump_push_boosts_horizontal_speed_on_jump() {
+        let mut w = empty_world();
+        w.colliders.push(WorldCollider {
+            x: 0.0,
+            y: -1.0,
+            z: 0.0,
+            half_x: 500.0,
+            half_y: 1.0,
+            half_z: 500.0,
+            ..Default::default()
+        });
+        w.insert_collider_into_grid(0, SPATIAL_CELL_SIZE);
+        let wt = default_weapon_table();
+        let mut p = PlayerSim::new(1, "jumper".into(), 0, [0.0, 0.0, 0.0]);
+        let dt = 1.0 / 60.0;
+
+        for _ in 0..20 {
+            proc_inputs_step(
+                &mut p,
+                &PlayerInputStep {
+                    forward: 1.0,
+                    ..Default::default()
+                },
+                &w,
+                &wt,
+                dt,
+            );
+        }
+        let speed_before = p.vel_x.hypot(p.vel_z);
+        proc_inputs_step(
+            &mut p,
+            &PlayerInputStep {
+                forward: 1.0,
+                jump: true,
+                ..Default::default()
+            },
+            &w,
+            &wt,
+            dt,
+        );
+        let speed_after = p.vel_x.hypot(p.vel_z);
+        assert!(
+            speed_after > speed_before * 1.05,
+            "expected jump_push to boost horizontal speed: before={speed_before}, after={speed_after}"
+        );
+    }
+
+    #[test]
+    fn spawn_on_burg_and_walk_60_frames_moves_freely() {
+        let w = SpatialWorld::load_default_burg();
+        let wt = default_weapon_table();
+        let (spawn, yaw) = w.spawn_with_yaw_for_index(0);
+        let mut p = PlayerSim::new_with_yaw(1, "walker".into(), 0, spawn, yaw);
+        let start = [p.x, p.y, p.z];
+        let dt = 1.0 / 60.0;
+
+        for seq in 1..=60 {
+            proc_inputs_step(
+                &mut p,
+                &PlayerInputStep {
+                    seq,
+                    forward: 1.0,
+                    yaw: yaw as f32,
+                    ..Default::default()
+                },
+                &w,
+                &wt,
+                dt,
+            );
+        }
+        let dist = ((p.x - start[0]).powi(2) + (p.z - start[2]).powi(2)).sqrt();
+        assert!(
+            dist > 10.0,
+            "expected player on Burg to walk > 10.0u in 60 frames, got {dist:.3} (start={start:?}, end=({}, {}, {}))",
+            p.x,
+            p.y,
+            p.z
         );
     }
 }

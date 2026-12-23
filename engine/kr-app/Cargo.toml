@@ -30,3 +30,8 @@ kr-services = { path = "../kr-services" }
 kr-sim = { path = "../kr-sim" }
 kr-ui = { path = "../kr-ui" }
 kr-uijs = { path = "../kr-uijs" }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+js-sys = "0.3"
+kr-patch = { path = "../kr-patch" }
+wasm-bindgen = "0.2"

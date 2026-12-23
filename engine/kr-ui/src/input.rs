@@ -4758,66 +4758,67 @@ pub fn sub_10c6aa0(a1: i64, a2: i64, a3: i64, a4: i64) -> i64 {
     l._ret
 }
 
-// evidence=retdec-exact | addr=0x10c48a0 | size=205B | source=crates/kr-ui/src/input.rs:211
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens)]
+// evidence=ida-hexrays | addr=0x10c48a0 | size=205B | source=crates/kr-ui/src/input.rs:211
 pub fn sub_10c48a0(a1: i64, a2: i64) -> i64 {
-    let mut dest_mem: i64 = 0_i64;
-    let mut mem: Vec<u8> = Vec::new();
-    let mut size: i32 = 0_i32;
-    let mut v1: u64 = 0_u64;
-    let mut v2: u64 = 0_u64;
-    let mut v3: i64 = 0_i64;
-    let mut v4: i64 = 0_i64;
-    let mut v5: i64 = 0_i64;
-    let mut v6: u64 = 0_u64;
-    let mut v7: i64 = 0_i64;
-    let mut v8: i64 = 0_i64;
-    let mut v9: i64 = 0_i64;
-    v1 = (0_i64 as u64);
-    v2 = (0_i64 as u64);
-    v3 = 0_i64;
-    v4 = 0_i64;
-    v5 = 0_i64;
-    v6 = (0_i64 as u64);
-    if (v4 > (v6 as i64)) {
-        // function_1726a0(v5, v6, (int32_t)v3, v4, &g389);
-        panic!("allocation failed");
+    extern "C" {
+        fn malloc(size: usize) -> *mut core::ffi::c_void;
+        fn memcpy(
+            dest: *mut core::ffi::c_void,
+            src: *const core::ffi::c_void,
+            n: usize,
+        ) -> *mut core::ffi::c_void;
     }
-    if (v3 != (v6 as i64)) {
-        if (v3 != 0_i64) {
-            if (0_i64 < -64_i64) {
-                // function_1726a0(v5, v6, (int32_t)v3, v4, &g389);
-                panic!("allocation failed");
+    #[allow(non_snake_case)]
+    let sub_1726a0 = |_ptr: i64, len: u64, start: u64, end: u64| -> ! {
+        panic!("slice index {start}..{end} out of bounds or not char boundary for len {len}")
+    };
+    #[allow(non_snake_case)]
+    let sub_16c9a0 = || -> ! { panic!("capacity overflow") };
+    #[allow(non_snake_case)]
+    let sub_16c973 = |align: usize, size: usize| -> ! {
+        use std::alloc::{handle_alloc_error, Layout};
+        handle_alloc_error(Layout::from_size_align(size, align).expect("invalid layout"));
+    };
+    let out = a1 as usize as *mut i64;
+    let state = a2 as usize as *const u64;
+    unsafe {
+        let mut result: i64 = core::ptr::read_unaligned(state.add(190)) as i64;
+        let v5: i64 = core::ptr::read_unaligned(state.add(191)) as i64;
+        let v6: i64 = if v5 < result { v5 } else { result };
+        let v7: i64 = if v5 > result { v5 } else { result };
+        let v8: i64 = core::ptr::read_unaligned(state.add(182)) as i64;
+        let v9: i64 = core::ptr::read_unaligned(state.add(183)) as i64;
+        let base_ptr = v8 as usize as *const i8;
+        if (v7 as u64) > (v9 as u64)
+            || v6 != v9
+                && ((v6 != 0 && *base_ptr.add(v6 as usize) <= -65)
+                    || (v7 != v9 && *base_ptr.add(v7 as usize) <= -65))
+        {
+            sub_1726a0(v8, v9 as u64, v6 as u64, v7 as u64);
+        }
+        let v10: i64 = v7.wrapping_sub(v6);
+        if v10 < 0 {
+            sub_16c9a0();
+        }
+        let mut v11: i64 = 1;
+        if v5 != result {
+            let v13 = malloc(v10 as usize);
+            if v13.is_null() {
+                sub_16c973(1, v10 as usize);
             }
+            v11 = v13 as usize as i64;
+            result = memcpy(
+                v13,
+                base_ptr.add(v6 as usize) as *const core::ffi::c_void,
+                v10 as usize,
+            ) as usize as i64;
         }
-        if (v4 != (v6 as i64)) {
-            if (0_i64 < -64_i64) {
-                // function_1726a0(v5, v6, (int32_t)v3, v4, &g389);
-                panic!("allocation failed");
-            }
-        }
+        core::ptr::write_unaligned(out, v10);
+        core::ptr::write_unaligned(out.add(1), v11);
+        core::ptr::write_unaligned(out.add(2), v10);
+        let _ = sub_10c4970;
+        result
     }
-    v7 = (v4.wrapping_sub(v3));
-    v8 = (v1 as i64);
-    if (v7 < 0_i64) {
-        panic!("capacity overflow");
-    }
-    dest_mem = (v2 as i64);
-    v9 = 1_i64;
-    if ((v2 as i64) != v8) {
-        size = (v7 as i32);
-        mem = vec![0u8; ((size as i64) as usize).min(65536)];
-        if mem.is_empty() {
-            panic!("allocation failed");
-        }
-        dest_mem = 0_i64;
-        v9 = (mem.len() as i64);
-    }
-    // *(int64_t *)a1 = v7;
-    // *(int64_t *)(a1 + 8) = v9;
-    // *(int64_t *)(a1 + 16) = v7;
-    return dest_mem;
-    0_i64
 }
 
 // evidence=retdec-exact | addr=0x10c8300 | size=369B | source=crates/kr-ui/src/input.rs:217
@@ -8651,467 +8652,145 @@ pub fn sub_10c6a10(a1: i64) -> i64 {
     0_i64
 }
 
-// split-locals | addr=0x10c4010 | source=crates/kr-ui/src/input.rs:480 | blocks=87 | chunks=3
-#[allow(dead_code)]
-struct Locals10C4010 {
-    a1: i64,
-    result: i64,
-    result2: i64,
-    v1: u64,
-    v10: u64,
-    v11: i64,
-    v12: i8,
-    v13: i64,
-    v14: u64,
-    v15: i64,
-    v16: i64,
-    v17: i64,
-    v18: i64,
-    v19: i64,
-    v2: i64,
-    v20: i64,
-    v21: i64,
-    v22: i64,
-    v23: i64,
-    v24: i64,
-    v25: u64,
-    v26: i64,
-    v27: i64,
-    v28: i64,
-    v29: i64,
-    v3: bool,
-    v30: i64,
-    v31: i64,
-    v32: i64,
-    v33: i64,
-    v34: i64,
-    v35: i64,
-    v36: i64,
-    v4: bool,
-    v5: i8,
-    v6: i64,
-    v7: i64,
-    v8: u64,
-    v9: u64,
-    _ret: i64,
-}
-
-// split-helper 1/3 | addr=0x10c4010 | source=crates/kr-ui/src/input.rs:480 | blocks=0..40
-#[inline(never)]
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens)]
-fn sub_10c4010_part0(l: &mut Locals10C4010, pc: usize) -> Option<usize> {
-    match pc {
-        0 => {
-            l.v1 = (0_i64 as u64);
-            l.v2 = 0_i64;
-            l.result = 0_i64;
-            return Some(if ((l.v1 as i64) == 0_i64) { 1 } else { 3 });
-        }
-        1 => {
-            return Some(44);
-        }
-        2 => {
-            return Some(13);
-        }
-        3 => {
-            l.v4 = (0_i64 != 0_i64);
-            return Some(if (l.result > (l.v1 as i64)) { 4 } else { 10 });
-        }
-        4 => {
-            l.v5 = (0_i64 as i8);
-            l.v3 = (0_i64 != 0_i64);
-            return Some(if ((l.v5 as i64) > -65_i64) { 5 } else { 7 });
-        }
-        5 => {
-            return Some(44);
-        }
-        6 => {
-            return Some(9);
-        }
-        7 => {
-            return Some(85);
-        }
-        8 => {
-            return Some(9);
-        }
-        9 => {
-            return Some(12);
-        }
-        10 => {
-            return Some(79);
-        }
-        11 => {
-            return Some(12);
-        }
-        12 => {
-            return Some(13);
-        }
-        13 => {
-            return Some(14);
-        }
-        14 => {
-            l.v8 = ((l.v7.wrapping_add(l.v6)) as u64);
-            l.v9 = (((l.v8 as i64).wrapping_add(1_i64)) as u64);
-            return Some(if ((l.v8 as i64) >= (l.v10 as i64)) { 15 } else { 19 });
-        }
-        15 => {
-            return Some(if ((l.v9 as i64) > (l.v10 as i64)) { 16 } else { 18 });
-        }
-        16 => {
-            l._ret = l.result;
-            return None;
-        }
-        17 => {
-            return Some(18);
-        }
-        18 => {
-            return Some(23);
-        }
-        19 => {
-            l.v12 = (0_i64 as i8);
-            return Some(if (0_i64 != 0_i64) { 20 } else { 22 });
-        }
-        20 => {
-            l.result2 = (0_i64.wrapping_add(0_i64));
-            l._ret = l.result2;
-            return None;
-        }
-        21 => {
-            return Some(22);
-        }
-        22 => {
-            return Some(23);
-        }
-        23 => {
-            l.v13 = (l.v9 as i64);
-            return Some(47);
-        }
-        24 => {
-            return Some(25);
-        }
-        25 => {
-            l.v25 = (l.v23 as u64);
-            l.v26 = l.v24;
-            l.v27 = (l.v26.wrapping_add(l.v15));
-            l.v28 = 0_i64;
-            l.v29 = 0_i64;
-            l.v30 = l.v26;
-            return Some(26);
-        }
-        26 => {
-            return Some(if (0_i64 == -9187201950435737472_i64) { 27 } else { 31 });
-        }
-        27 => {
-            l.v31 = (l.v26.wrapping_add(16_i64));
-            l.v32 = l.v31;
-            l.v30 = l.v31;
-            return Some(if (l.v31 > (l.v25 as i64)) { 28 } else { 30 });
-        }
-        28 => {
-            return Some(31);
-        }
-        29 => {
-            return Some(30);
-        }
-        30 => {
-            l.v26 = l.v32;
-            l.v27 = (l.v26.wrapping_add(l.v15));
-            l.v28 = 0_i64;
-            l.v29 = 0_i64;
-            l.v30 = l.v26;
-            return Some(26);
-        }
-        31 => {
-            return Some(33);
-        }
-        32 => {
-            return Some(33);
-        }
-        33 => {
-            return Some(if ((l.v14 as i64) == l.v30) { 34 } else { 36 });
-        }
-        34 => {
-            return Some(77);
-        }
-        35 => {
-            return Some(36);
-        }
-        36 => {
-            l.v33 = ((l.v14 as i64).wrapping_sub(l.v30));
-            l.v34 = 0_i64;
-            l.v35 = (l.v34.wrapping_add(l.v30));
-            l.v7 = l.v35;
-            return Some(37);
-        }
-        37 => {
-            return Some(if (0_i64 != 10_i64) { 38 } else { 42 });
-        }
-        38 => {
-            l.v36 = (l.v34.wrapping_add(1_i64));
-            l.result2 = l.result;
-            return Some(if (l.v33 == l.v36) { 39 } else { 41 });
-        }
-        39 => {
-            return Some(77);
-        }
-        _ => None,
-    }
-}
-
-// split-helper 2/3 | addr=0x10c4010 | source=crates/kr-ui/src/input.rs:480 | blocks=40..80
-#[inline(never)]
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens)]
-fn sub_10c4010_part1(l: &mut Locals10C4010, pc: usize) -> Option<usize> {
-    match pc {
-        40 => {
-            return Some(41);
-        }
-        41 => {
-            l.v34 = l.v36;
-            l.v35 = (l.v34.wrapping_add(l.v30));
-            l.v7 = l.v35;
-            return Some(37);
-        }
-        42 => {
-            return Some(14);
-        }
-        43 => {
-            return Some(44);
-        }
-        44 => {
-            l.v10 = ((l.result.wrapping_sub((l.v1 as i64))) as u64);
-            l.v11 = (l.v2.wrapping_add((l.v1 as i64)));
-            l.v13 = 0_i64;
-            return Some(45);
-        }
-        45 => {
-            return Some(if true { 46 } else { 76 });
-        }
-        46 => {
-            return Some(47);
-        }
-        47 => {
-            l.v6 = l.v13;
-            l.v14 = (((l.v10 as i64).wrapping_sub(l.v6)) as u64);
-            l.v15 = (l.v6.wrapping_add(l.v11));
-            return Some(if ((l.v14 as i64) < 16_i64) { 48 } else { 59 });
-        }
-        48 => {
-            l.result2 = l.result;
-            return Some(if ((l.v10 as i64) == l.v6) { 49 } else { 51 });
-        }
-        49 => {
-            return Some(76);
-        }
-        50 => {
-            return Some(51);
-        }
-        51 => {
-            l.v16 = 0_i64;
-            l.v7 = l.v16;
-            return Some(52);
-        }
-        52 => {
-            return Some(if (0_i64 != 10_i64) { 53 } else { 57 });
-        }
-        53 => {
-            l.v17 = (l.v16.wrapping_add(1_i64));
-            l.result2 = l.result;
-            return Some(if ((l.v14 as i64) == l.v17) { 54 } else { 56 });
-        }
-        54 => {
-            return Some(77);
-        }
-        55 => {
-            return Some(56);
-        }
-        56 => {
-            l.v16 = l.v17;
-            l.v7 = l.v16;
-            return Some(52);
-        }
-        57 => {
-            return Some(14);
-        }
-        58 => {
-            return Some(75);
-        }
-        59 => {
-            l.v18 = 0_i64;
-            return Some(if (l.v18 != 0_i64) { 60 } else { 72 });
-        }
-        60 => {
-            l.v19 = 0_i64;
-            l.v7 = l.v19;
-            return Some(61);
-        }
-        61 => {
-            return Some(if (0_i64 != 10_i64) { 62 } else { 70 });
-        }
-        62 => {
-            l.v20 = (l.v19.wrapping_add(1_i64));
-            l.v21 = l.v20;
-            return Some(if (l.v18 == l.v20) { 63 } else { 69 });
-        }
-        63 => {
-            l.v22 = ((l.v14 as i64).wrapping_sub(16_i64));
-            l.v23 = l.v22;
-            l.v24 = l.v18;
-            return Some(if (l.v18 > l.v22) { 64 } else { 66 });
-        }
-        64 => {
-            return Some(33);
-        }
-        65 => {
-            return Some(68);
-        }
-        66 => {
-            return Some(25);
-        }
-        67 => {
-            return Some(68);
-        }
-        68 => {
-            return Some(69);
-        }
-        69 => {
-            l.v19 = l.v21;
-            l.v7 = l.v19;
-            return Some(61);
-        }
-        70 => {
-            return Some(14);
-        }
-        71 => {
-            return Some(74);
-        }
-        72 => {
-            l.v23 = ((l.v14 as i64).wrapping_sub(16_i64));
-            l.v24 = 0_i64;
-            return Some(25);
-        }
-        73 => {
-            return Some(74);
-        }
-        74 => {
-            return Some(75);
-        }
-        75 => {
-            return Some(45);
-        }
-        76 => {
-            return Some(77);
-        }
-        77 => {
-            l._ret = l.result2;
-            return None;
-        }
-        78 => {
-            return Some(79);
-        }
-        79 => {
-            l.v3 = (0_i64 != 0_i64);
-            return Some(if (0_i64 != 0_i64) { 80 } else { 82 });
-        }
-        _ => None,
-    }
-}
-
-// split-helper 3/3 | addr=0x10c4010 | source=crates/kr-ui/src/input.rs:480 | blocks=80..87
-#[inline(never)]
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens)]
-fn sub_10c4010_part2(l: &mut Locals10C4010, pc: usize) -> Option<usize> {
-    match pc {
-        80 => {
-            return Some(85);
-        }
-        81 => {
-            return Some(84);
-        }
-        82 => {
-            return Some(44);
-        }
-        83 => {
-            return Some(84);
-        }
-        84 => {
-            return Some(85);
-        }
-        85 => {
-            // function_1726a0(v2, result, (int32_t)v1, result, &g394);
-            l.v4 = ((l.v3 as i64) != 0_i64);
-            return Some(79);
-        }
-        86 => {
-            return None;
-        }
-        _ => None,
-    }
-}
-
-// evidence=retdec-exact | addr=0x10c4010 | size=514B | source=crates/kr-ui/src/input.rs:480
+// evidence=ida-hexrays | addr=0x10c4010 | size=514B | source=crates/kr-ui/src/input.rs:480
 // attributed_module=kr_ui::input | attr_crate=kr-ui | attr_source=crates/kr-ui/src/input.rs:480 | confidence=high
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens)]
 pub fn sub_10c4010(a1: i64) -> i64 {
-    let mut l = Locals10C4010 {
-        a1,
-        result: 0_i64,
-        result2: 0_i64,
-        v1: 0_u64,
-        v10: 0_u64,
-        v11: 0_i64,
-        v12: 0_i8,
-        v13: 0_i64,
-        v14: 0_u64,
-        v15: 0_i64,
-        v16: 0_i64,
-        v17: 0_i64,
-        v18: 0_i64,
-        v19: 0_i64,
-        v2: 0_i64,
-        v20: 0_i64,
-        v21: 0_i64,
-        v22: 0_i64,
-        v23: 0_i64,
-        v24: 0_i64,
-        v25: 0_u64,
-        v26: 0_i64,
-        v27: 0_i64,
-        v28: 0_i64,
-        v29: 0_i64,
-        v3: false,
-        v30: 0_i64,
-        v31: 0_i64,
-        v32: 0_i64,
-        v33: 0_i64,
-        v34: 0_i64,
-        v35: 0_i64,
-        v36: 0_i64,
-        v4: false,
-        v5: 0_i8,
-        v6: 0_i64,
-        v7: 0_i64,
-        v8: 0_u64,
-        v9: 0_u64,
-        _ret: 0_i64,
+    #[allow(non_snake_case)]
+    let sub_1726a0 = |_ptr: i64, len: u64, start: u64, end: u64| -> ! {
+        panic!("slice index {start}..{end} out of bounds or not char boundary for len {len}")
     };
-    let mut _pc: usize = 0;
-    let mut _steps: u32 = 0;
-    'cfg: loop {
-        _steps = _steps.wrapping_add(1);
-        if _steps > 100_000 { break 'cfg; }
-        let next = match _pc / 40 {
-            0 => sub_10c4010_part0(&mut l, _pc),
-            1 => sub_10c4010_part1(&mut l, _pc),
-            2 => sub_10c4010_part2(&mut l, _pc),
-            _ => None,
-        };
-        match next {
-            Some(n) => _pc = n,
-            None => break 'cfg,
+    let state = a1 as usize as *const u64;
+    unsafe {
+        let v3: u64 = core::ptr::read_unaligned(state.add(190));
+        let v4: i64 = core::ptr::read_unaligned(state.add(182)) as i64;
+        let v5: u64 = core::ptr::read_unaligned(state.add(183));
+        let buf = v4 as usize as *const u8;
+        if v3 != 0 {
+            if v5 <= v3 {
+                if v5 != v3 {
+                    sub_1726a0(v4, v5, v3, v5);
+                }
+            } else if (*buf.add(v3 as usize) as i8) < -64 {
+                sub_1726a0(v4, v5, v3, v5);
+            }
+        }
+        let v6: u64 = v5.wrapping_sub(v3);
+        let v7: *const u8 = buf.add(v3 as usize);
+        let mut v8: u64 = 0;
+        let mut v17: u64;
+        let mut v18: u8;
+        loop {
+            let v9: u64 = v6.wrapping_sub(v8);
+            let v10: *const u8 = v7.add(v8 as usize);
+            let mut v11: u64;
+            if v9 > 0xF {
+                let addr = v10 as usize as u64;
+                let mut v12: u64 = ((addr.wrapping_add(7)) & 0xFFFF_FFFF_FFFF_FFF8_u64).wrapping_sub(addr);
+                if v12 != 0 {
+                    v11 = 0;
+                    loop {
+                        if *v10.add(v11 as usize) == 10 {
+                            break;
+                        }
+                        v11 += 1;
+                        if v12 == v11 {
+                            let v13 = v9.wrapping_sub(16);
+                            if v12 <= v13 {
+                                while v12 <= v13 {
+                                    let w0 = core::ptr::read_unaligned(v7.add((v8 + v12) as usize) as *const u64);
+                                    let w1 = core::ptr::read_unaligned(v7.add((v8 + v12 + 8) as usize) as *const u64);
+                                    let x1 = w1 ^ 0x0A0A_0A0A_0A0A_0A0A_u64;
+                                    let x0 = w0 ^ 0x0A0A_0A0A_0A0A_0A0A_u64;
+                                    let mask = (x1 | 0x0101_0101_0101_0100_u64.wrapping_sub(x1))
+                                        & (x0 | 0x0101_0101_0101_0100_u64.wrapping_sub(x0))
+                                        & 0x8080_8080_8080_8080_u64;
+                                    if mask != 0x8080_8080_8080_8080_u64 {
+                                        break;
+                                    }
+                                    v12 += 16;
+                                }
+                            }
+                            if v9 == v12 {
+                                return v5 as i64;
+                            }
+                            let v14 = v10.add(v12 as usize);
+                            let mut v15: u64 = 0;
+                            while *v14.add(v15 as usize) != 10 {
+                                v15 += 1;
+                                if v6.wrapping_sub(v12).wrapping_sub(v8) == v15 {
+                                    return v5 as i64;
+                                }
+                            }
+                            v11 = v12.wrapping_add(v15);
+                            break;
+                        }
+                    }
+                } else {
+                    let v13 = v9.wrapping_sub(16);
+                    v12 = 0;
+                    while v12 <= v13 {
+                        let w0 = core::ptr::read_unaligned(v7.add((v8 + v12) as usize) as *const u64);
+                        let w1 = core::ptr::read_unaligned(v7.add((v8 + v12 + 8) as usize) as *const u64);
+                        let x1 = w1 ^ 0x0A0A_0A0A_0A0A_0A0A_u64;
+                        let x0 = w0 ^ 0x0A0A_0A0A_0A0A_0A0A_u64;
+                        let mask = (x1 | 0x0101_0101_0101_0100_u64.wrapping_sub(x1))
+                            & (x0 | 0x0101_0101_0101_0100_u64.wrapping_sub(x0))
+                            & 0x8080_8080_8080_8080_u64;
+                        if mask != 0x8080_8080_8080_8080_u64 {
+                            break;
+                        }
+                        v12 += 16;
+                    }
+                    if v9 == v12 {
+                        return v5 as i64;
+                    }
+                    let v14 = v10.add(v12 as usize);
+                    let mut v15: u64 = 0;
+                    while *v14.add(v15 as usize) != 10 {
+                        v15 += 1;
+                        if v6.wrapping_sub(v12).wrapping_sub(v8) == v15 {
+                            return v5 as i64;
+                        }
+                    }
+                    v11 = v12.wrapping_add(v15);
+                }
+            } else {
+                if v6 == v8 {
+                    return v5 as i64;
+                }
+                v11 = 0;
+                while *v10.add(v11 as usize) != 10 {
+                    v11 += 1;
+                    if v9 == v11 {
+                        return v5 as i64;
+                    }
+                }
+            }
+            let v16 = v11.wrapping_add(v8).wrapping_add(1);
+            v17 = v8.wrapping_add(v11);
+            if v17 < v6 {
+                v18 = *v7.add(v17 as usize);
+                if v16 > v6 {
+                    break;
+                }
+                v8 = v16;
+                if v18 == 10 {
+                    break;
+                }
+            } else {
+                v8 = v16;
+                if v16 > v6 {
+                    return v5 as i64;
+                }
+            }
+        }
+        let v19 = v3.wrapping_add(v17);
+        if v18 == 10 {
+            v19 as i64
+        } else {
+            v5 as i64
         }
     }
-    l._ret
 }
 
 // evidence=retdec-exact | addr=0x10c2a30 | size=2234B | source=crates/kr-ui/src/input.rs:503
@@ -9879,9 +9558,95 @@ pub fn sub_10c32f0() {
     todo!()
 }
 
-// evidence=native-neighbor | addr=0x10c38a0 | size=596B | source=crates/kr-ui/src/input.rs:? | panic_locs=0
-pub fn sub_10c38a0() {
-    todo!()
+// RawVec::grow_amortized helper matching Rust alloc layout [cap, ptr, len].
+unsafe fn grow_input_vec(vec: *mut u64, len: usize, additional: usize, align: usize, elem_size: usize) {
+    use std::alloc::{alloc, handle_alloc_error, realloc, Layout};
+    let old_cap = *vec as usize;
+    let required = len.checked_add(additional).expect("capacity overflow");
+    let min_cap = if elem_size == 1 {
+        8
+    } else if elem_size <= 1024 {
+        4
+    } else {
+        1
+    };
+    let new_cap = old_cap.saturating_mul(2).max(required).max(min_cap);
+    let new_size = new_cap.checked_mul(elem_size).expect("capacity overflow");
+    let new_layout = Layout::from_size_align(new_size, align).expect("capacity overflow");
+    let new_ptr = if old_cap == 0 {
+        alloc(new_layout)
+    } else {
+        let old_size = old_cap.checked_mul(elem_size).expect("capacity overflow");
+        let old_layout = Layout::from_size_align(old_size, align).expect("capacity overflow");
+        let old_ptr = *vec.add(1) as usize as *mut u8;
+        realloc(old_ptr, old_layout, new_size)
+    };
+    if new_ptr.is_null() {
+        handle_alloc_error(new_layout);
+    }
+    *vec = new_cap as u64;
+    *vec.add(1) = new_ptr as usize as u64;
+}
+
+// evidence=ida-hexrays | addr=0x10c38a0 | size=596B | source=crates/kr-ui/src/input.rs:?
+pub unsafe fn sub_10c38a0(a1: *mut u64, a2: *const u8, a3: usize) -> *mut u64 {
+    let mut out = [0_u64, 1_u64, 0_u64];
+    let mut pos: usize = 0;
+    let mut span_start: usize = 0;
+    while pos < a3 {
+        let step_start = pos;
+        let b0 = *a2.add(pos) as u32;
+        let (ch, width) = if (b0 & 0x80) != 0 {
+            let low = b0 & 0x1F;
+            let b1 = (*a2.add(pos + 1) & 0x3F) as u32;
+            if b0 <= 0xDF {
+                (b1 | (low << 6), 2_usize)
+            } else {
+                let b12 = (b1 << 6) | ((*a2.add(pos + 2) & 0x3F) as u32);
+                if b0 < 0xF0 {
+                    ((low << 12) | b12, 3_usize)
+                } else {
+                    (((b0 & 7) << 18) | (b12 << 6) | ((*a2.add(pos + 3) & 0x3F) as u32), 4_usize)
+                }
+            }
+        } else {
+            (b0, 1_usize)
+        };
+        pos += width;
+        if ch == 13 || ch == 10 {
+            let chunk_len = step_start - span_start;
+            let cur_len = out[2] as usize;
+            if chunk_len > (out[0] as usize).wrapping_sub(cur_len) {
+                grow_input_vec(out.as_mut_ptr(), cur_len, chunk_len, 1, 1);
+            }
+            if chunk_len != 0 {
+                let dst = (out[1] as usize as *mut u8).add(out[2] as usize);
+                core::ptr::copy_nonoverlapping(a2.add(span_start), dst, chunk_len);
+            }
+            let after_chunk = (out[2] as usize) + chunk_len;
+            out[2] = after_chunk as u64;
+            if out[0] as usize == after_chunk {
+                grow_input_vec(out.as_mut_ptr(), out[0] as usize, 1, 1, 1);
+            }
+            *(out[1] as usize as *mut u8).add(after_chunk) = b' ';
+            out[2] = (after_chunk + 1) as u64;
+            span_start = pos;
+        }
+    }
+    let tail_len = a3 - span_start;
+    let cur_len = out[2] as usize;
+    if tail_len > (out[0] as usize).wrapping_sub(cur_len) {
+        grow_input_vec(out.as_mut_ptr(), cur_len, tail_len, 1, 1);
+    }
+    if tail_len != 0 {
+        let dst = (out[1] as usize as *mut u8).add(out[2] as usize);
+        core::ptr::copy_nonoverlapping(a2.add(span_start), dst, tail_len);
+    }
+    out[2] = (cur_len + tail_len) as u64;
+    *a1 = out[0];
+    *a1.add(1) = out[1];
+    *a1.add(2) = out[2];
+    a1
 }
 
 // evidence=native-neighbor | addr=0x10c3b00 | size=431B | source=crates/kr-ui/src/input.rs:? | panic_locs=0
@@ -9889,9 +9654,79 @@ pub fn sub_10c3b00() {
     todo!()
 }
 
-// evidence=native-neighbor | addr=0x10c3cb0 | size=653B | source=crates/kr-ui/src/input.rs:? | panic_locs=0
-pub fn sub_10c3cb0() {
-    todo!()
+// evidence=ida-hexrays | addr=0x10c3cb0 | size=653B | source=crates/kr-ui/src/input.rs:?
+pub unsafe fn sub_10c3cb0(a1: *mut u64, a2: *const u64) -> *mut u8 {
+    let mut out = [0_u64, 1_u64, 0_u64];
+    let mut limit = *a2.add(2) as usize;
+    if limit != 0 {
+        let mut ptr = *a2 as usize as *const u8;
+        let end = *a2.add(1) as usize as *const u8;
+        let byte_len = (end as usize).wrapping_sub(ptr as usize);
+        if byte_len != 0 {
+            let est = (byte_len + 3) / 4;
+            let reserve = if limit < est { limit } else { est };
+            grow_input_vec(out.as_mut_ptr(), 0, reserve, 1, 1);
+        }
+        while limit != 0 && ptr != end {
+            let b0 = *ptr as u32;
+            let (cp, is_ascii, enc_len) = if (b0 & 0x80) == 0 {
+                ptr = ptr.add(1);
+                (b0, true, 1_usize)
+            } else {
+                let low = b0 & 0x1F;
+                let b1 = (*ptr.add(1) & 0x3F) as u32;
+                let val = if b0 <= 0xDF {
+                    ptr = ptr.add(2);
+                    b1 | (low << 6)
+                } else {
+                    let b12 = (b1 << 6) | ((*ptr.add(2) & 0x3F) as u32);
+                    if b0 < 0xF0 {
+                        ptr = ptr.add(3);
+                        (low << 12) | b12
+                    } else {
+                        let b3 = (*ptr.add(3) & 0x3F) as u32;
+                        ptr = ptr.add(4);
+                        ((b0 & 7) << 18) | (b12 << 6) | b3
+                    }
+                };
+                if val < 0x80 {
+                    (val, true, 1_usize)
+                } else if val < 0x800 {
+                    (val, false, 2_usize)
+                } else if val < 0x10000 {
+                    (val, false, 3_usize)
+                } else {
+                    (val, false, 4_usize)
+                }
+            };
+            let cur_len = out[2] as usize;
+            if enc_len > (out[0] as usize).wrapping_sub(cur_len) {
+                grow_input_vec(out.as_mut_ptr(), cur_len, enc_len, 1, 1);
+            }
+            let dst = (out[1] as usize as *mut u8).add(cur_len);
+            if is_ascii {
+                *dst = cp as u8;
+            } else if cp < 0x800 {
+                *dst = ((cp >> 6) | 0xC0) as u8;
+                *dst.add(1) = ((cp & 0x3F) | 0x80) as u8;
+            } else if cp <= 0xFFFF {
+                *dst = ((cp >> 12) | 0xE0) as u8;
+                *dst.add(1) = (((cp >> 6) & 0x3F) | 0x80) as u8;
+                *dst.add(2) = ((cp & 0x3F) | 0x80) as u8;
+            } else {
+                *dst = ((cp >> 18) | 0xF0) as u8;
+                *dst.add(1) = (((cp >> 12) & 0x3F) | 0x80) as u8;
+                *dst.add(2) = (((cp >> 6) & 0x3F) | 0x80) as u8;
+                *dst.add(3) = ((cp & 0x3F) | 0x80) as u8;
+            }
+            out[2] = (cur_len + enc_len) as u64;
+            limit -= 1;
+        }
+    }
+    *a1 = out[0];
+    *a1.add(1) = out[1];
+    *a1.add(2) = out[2];
+    out[1] as usize as *mut u8
 }
 
 // evidence=ida-hexrays | addr=0x10c4970 | size=857B | source=crates/kr-ui/src/input.rs:?
@@ -10138,9 +9973,39 @@ pub unsafe fn sub_10c4970(a1: *const u8, mut a2: i64, a3: u64) -> u64 {
     result
 }
 
-// evidence=native-neighbor | addr=0x10c4cd0 | size=194B | source=crates/kr-ui/src/input.rs:? | panic_locs=0
-pub fn sub_10c4cd0() {
-    todo!()
+// evidence=ida-hexrays | addr=0x10c4cd0 | size=194B | source=crates/kr-ui/src/input.rs:?
+pub unsafe fn sub_10c4cd0(a1: *mut u8, a2: *const u8, a3: usize) {
+    use std::alloc::{alloc, dealloc, handle_alloc_error, Layout};
+    let cur_len = *(a1.add(1464) as *const u64) as usize;
+    let cur_ptr = *(a1.add(1456) as *const u64) as usize as *mut u8;
+    let same = cur_len == a3
+        && (a3 == 0
+            || core::slice::from_raw_parts(cur_ptr, cur_len)
+                == core::slice::from_raw_parts(a2, a3));
+    if !same {
+        assert!(a3 <= isize::MAX as usize, "capacity overflow");
+        let new_ptr = if a3 != 0 {
+            let layout = Layout::from_size_align(a3, 1).expect("capacity overflow");
+            let p = alloc(layout);
+            if p.is_null() {
+                handle_alloc_error(layout);
+            }
+            core::ptr::copy_nonoverlapping(a2, p, a3);
+            p
+        } else {
+            1_usize as *mut u8
+        };
+        let old_cap = *(a1.add(1448) as *const u64) as usize;
+        if old_cap != 0 {
+            let old_layout = Layout::from_size_align(old_cap, 1).expect("invalid old layout");
+            dealloc(cur_ptr, old_layout);
+        }
+        *(a1.add(1448) as *mut u64) = a3 as u64;
+        *(a1.add(1456) as *mut u64) = new_ptr as usize as u64;
+        *(a1.add(1464) as *mut u64) = a3 as u64;
+        *(a1.add(1520) as *mut u64) = a3 as u64;
+        *(a1.add(1528) as *mut u64) = a3 as u64;
+    }
 }
 
 // evidence=native-neighbor | addr=0x10c4da0 | size=112B | source=crates/kr-ui/src/input.rs:? | panic_locs=0
@@ -10148,14 +10013,73 @@ pub fn sub_10c4da0() {
     todo!()
 }
 
-// evidence=native-neighbor | addr=0x10c4e10 | size=370B | source=crates/kr-ui/src/input.rs:? | panic_locs=0
-pub fn sub_10c4e10() {
-    todo!()
+// Shared undo/redo stack transfer matching sub_10c4e10 and sub_10c4f90.
+unsafe fn transfer_history_entry(a1: *mut u8, pop_off: usize, push_off: usize) -> u8 {
+    use std::alloc::{alloc, dealloc, handle_alloc_error, Layout};
+    let pop_len = *(a1.add(pop_off + 16) as *const u64) as usize;
+    if pop_len == 0 {
+        return 0;
+    }
+    let new_pop_len = pop_len - 1;
+    *(a1.add(pop_off + 16) as *mut u64) = new_pop_len as u64;
+    let pop_ptr = *(a1.add(pop_off + 8) as *const u64) as usize as *const u64;
+    let entry = pop_ptr.add(new_pop_len * 4);
+    let saved_cap = *entry;
+    let saved_ptr = *entry.add(1);
+    let saved_len = *entry.add(2);
+    let saved_cursor = *entry.add(3);
+
+    let cur_len = *(a1.add(1464) as *const u64) as usize;
+    let cur_cursor = *(a1.add(1520) as *const u64);
+    let clone_ptr = if cur_len == 0 {
+        1_usize as *mut u8
+    } else {
+        let src = *(a1.add(1456) as *const u64) as usize as *const u8;
+        let layout = Layout::from_size_align(cur_len, 1).expect("capacity overflow");
+        let dst = alloc(layout);
+        if dst.is_null() {
+            handle_alloc_error(layout);
+        }
+        core::ptr::copy_nonoverlapping(src, dst, cur_len);
+        dst
+    };
+
+    let push_vec = a1.add(push_off) as *mut u64;
+    let push_len = *push_vec.add(2) as usize;
+    if push_len == *push_vec as usize {
+        grow_input_vec(push_vec, push_len, 1, 8, 32);
+    }
+    let push_buf = *push_vec.add(1) as usize as *mut u64;
+    let slot = push_buf.add(push_len * 4);
+    *slot = cur_len as u64;
+    *slot.add(1) = clone_ptr as usize as u64;
+    *slot.add(2) = cur_len as u64;
+    *slot.add(3) = cur_cursor;
+    *push_vec.add(2) = (push_len + 1) as u64;
+
+    let old_cap = *(a1.add(1448) as *const u64) as usize;
+    if old_cap != 0 {
+        let old_ptr = *(a1.add(1456) as *const u64) as usize as *mut u8;
+        let old_layout = Layout::from_size_align(old_cap, 1).expect("invalid old layout");
+        dealloc(old_ptr, old_layout);
+    }
+    *(a1.add(1448) as *mut u64) = saved_cap;
+    *(a1.add(1456) as *mut u64) = saved_ptr;
+    *(a1.add(1464) as *mut u64) = saved_len;
+    let clamped = if saved_len < saved_cursor { saved_len } else { saved_cursor };
+    *(a1.add(1520) as *mut u64) = clamped;
+    *(a1.add(1528) as *mut u64) = clamped;
+    2
 }
 
-// evidence=native-neighbor | addr=0x10c4f90 | size=370B | source=crates/kr-ui/src/input.rs:? | panic_locs=0
-pub fn sub_10c4f90() {
-    todo!()
+// evidence=ida-hexrays | addr=0x10c4e10 | size=370B | source=crates/kr-ui/src/input.rs:?
+pub unsafe fn sub_10c4e10(a1: *mut u8) -> u8 {
+    transfer_history_entry(a1, 1496, 1472)
+}
+
+// evidence=ida-hexrays | addr=0x10c4f90 | size=370B | source=crates/kr-ui/src/input.rs:?
+pub unsafe fn sub_10c4f90(a1: *mut u8) -> u8 {
+    transfer_history_entry(a1, 1472, 1496)
 }
 
 // evidence=native-neighbor | addr=0x10c5950 | size=129B | source=crates/kr-ui/src/input.rs:? | panic_locs=0
@@ -10207,6 +10131,136 @@ mod input_lifted_tests {
             // Password mask mode: each character shown as 3-byte bullet; col 6 -> 2 chars -> 2 bytes
             *state.add(1561) = 1;
             assert_eq!(sub_10c4970(state, 0, 6), 2);
+        }
+    }
+
+    #[test]
+    fn test_10c48a0_and_10c4010_selection_and_eol() {
+        extern "C" {
+            fn free(ptr: *mut core::ffi::c_void);
+        }
+        let mut words = [0_u64; 200];
+        let text = b"hello world 0123456789\nsecond line";
+        words[182] = text.as_ptr() as usize as u64;
+        words[183] = text.len() as u64;
+        words[190] = 6;
+        words[191] = 11;
+        let mut out = [0_i64; 3];
+        sub_10c48a0(out.as_mut_ptr() as usize as i64, words.as_ptr() as usize as i64);
+        assert_eq!(out[0], 5);
+        assert_eq!(out[2], 5);
+        unsafe {
+            let slice = core::slice::from_raw_parts(out[1] as usize as *const u8, 5);
+            assert_eq!(slice, b"world");
+            free(out[1] as usize as *mut core::ffi::c_void);
+        }
+        // Empty selection does not allocate.
+        words[191] = 6;
+        sub_10c48a0(out.as_mut_ptr() as usize as i64, words.as_ptr() as usize as i64);
+        assert_eq!(out, [0, 1, 0]);
+
+        // End of line from index 6 finds '\n' at index 22.
+        assert_eq!(sub_10c4010(words.as_ptr() as usize as i64), 22);
+        // End of line from index 23 (no trailing newline) returns len 34.
+        words[190] = 23;
+        assert_eq!(sub_10c4010(words.as_ptr() as usize as i64), text.len() as i64);
+    }
+
+    #[test]
+    fn test_10c38a0_replaces_newlines_with_spaces() {
+        use std::alloc::{dealloc, Layout};
+        let input = "hi\nthere\r\n\u{00e9}!\n";
+        let mut out = [0_u64; 3];
+        unsafe {
+            sub_10c38a0(out.as_mut_ptr(), input.as_ptr(), input.len());
+            let slice = core::slice::from_raw_parts(out[1] as usize as *const u8, out[2] as usize);
+            assert_eq!(slice, "hi there  \u{00e9}! ".as_bytes());
+            dealloc(out[1] as usize as *mut u8, Layout::from_size_align(out[0] as usize, 1).unwrap());
+        }
+    }
+
+    #[test]
+    fn test_10c3cb0_truncates_by_codepoints() {
+        use std::alloc::{dealloc, Layout};
+        let input = "a\u{00e9}\u{4e2d}\u{1f600}z";
+        let desc = [
+            input.as_ptr() as usize as u64,
+            (input.as_ptr() as usize + input.len()) as u64,
+            3_u64,
+        ];
+        let mut out = [0_u64; 3];
+        unsafe {
+            sub_10c3cb0(out.as_mut_ptr(), desc.as_ptr());
+            let slice = core::slice::from_raw_parts(out[1] as usize as *const u8, out[2] as usize);
+            assert_eq!(slice, "a\u{00e9}\u{4e2d}".as_bytes());
+            dealloc(out[1] as usize as *mut u8, Layout::from_size_align(out[0] as usize, 1).unwrap());
+        }
+    }
+
+    #[test]
+    fn test_10c4cd0_10c4e10_10c4f90_set_undo_redo() {
+        use std::alloc::{dealloc, Layout};
+        let mut buf = vec![0_u8; 1600];
+        let base = buf.as_mut_ptr();
+        unsafe {
+            // Undo/redo on empty stacks return 0.
+            assert_eq!(sub_10c4f90(base), 0);
+            assert_eq!(sub_10c4e10(base), 0);
+
+            // Set initial text "abc".
+            sub_10c4cd0(base, b"abc".as_ptr(), 3);
+            assert_eq!(*(base.add(1464) as *const u64), 3);
+            assert_eq!(*(base.add(1520) as *const u64), 3);
+
+            // Seed undo stack with "abcdef" (cursor=99 -> clamped to 6).
+            let mut undo = [0_u64; 3];
+            grow_input_vec(undo.as_mut_ptr(), 0, 1, 8, 32);
+            let old_layout = Layout::from_size_align(6, 1).unwrap();
+            let old_ptr = std::alloc::alloc(old_layout);
+            core::ptr::copy_nonoverlapping(b"abcdef".as_ptr(), old_ptr, 6);
+            let slot = undo[1] as usize as *mut u64;
+            *slot = 6;
+            *slot.add(1) = old_ptr as usize as u64;
+            *slot.add(2) = 6;
+            *slot.add(3) = 99;
+            undo[2] = 1;
+            core::ptr::copy_nonoverlapping(undo.as_ptr() as *const u8, base.add(1472), 24);
+
+            // Undo swaps in "abcdef" and clamps cursor to 6; pushes "abc" to redo.
+            assert_eq!(sub_10c4f90(base), 2);
+            let cur_ptr = *(base.add(1456) as *const u64) as usize as *const u8;
+            let cur_len = *(base.add(1464) as *const u64) as usize;
+            assert_eq!(core::slice::from_raw_parts(cur_ptr, cur_len), b"abcdef");
+            assert_eq!(*(base.add(1520) as *const u64), 6);
+            assert_eq!(*(base.add(1512) as *const u64), 1);
+
+            // Redo restores "abc" with cursor 3.
+            assert_eq!(sub_10c4e10(base), 2);
+            let cur_ptr2 = *(base.add(1456) as *const u64) as usize as *const u8;
+            let cur_len2 = *(base.add(1464) as *const u64) as usize;
+            assert_eq!(core::slice::from_raw_parts(cur_ptr2, cur_len2), b"abc");
+            assert_eq!(*(base.add(1520) as *const u64), 3);
+
+            // Cleanup allocations.
+            let c_cap = *(base.add(1448) as *const u64) as usize;
+            if c_cap != 0 {
+                dealloc(*(base.add(1456) as *const u64) as usize as *mut u8, Layout::from_size_align(c_cap, 1).unwrap());
+            }
+            for off in [1472_usize, 1496_usize] {
+                let cap = *(base.add(off) as *const u64) as usize;
+                let ptr = *(base.add(off + 8) as *const u64) as usize as *mut u64;
+                let len = *(base.add(off + 16) as *const u64) as usize;
+                for i in 0..len {
+                    let e = ptr.add(i * 4);
+                    let e_cap = *e as usize;
+                    if e_cap != 0 {
+                        dealloc(*e.add(1) as usize as *mut u8, Layout::from_size_align(e_cap, 1).unwrap());
+                    }
+                }
+                if cap != 0 {
+                    dealloc(ptr as *mut u8, Layout::from_size_align(cap * 32, 8).unwrap());
+                }
+            }
         }
     }
 }

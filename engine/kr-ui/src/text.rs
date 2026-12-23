@@ -13036,9 +13036,65 @@ pub fn sub_10cf120() {
     todo!()
 }
 
-// evidence=native-neighbor | addr=0x10cf500 | size=341B | source=crates/kr-ui/src/text.rs:? | panic_locs=0
-pub fn sub_10cf500() {
-    todo!()
+// evidence=ida-hexrays | addr=0x10cf500 | size=341B | source=crates/kr-ui/src/text.rs:?
+pub unsafe fn sub_10cf500(a1: *mut u64, mut a2: *const u8, a3: *const u8) {
+    use std::alloc::{alloc, handle_alloc_error, realloc, Layout};
+    let (v7, v8, v20) = loop {
+        if a2 == a3 {
+            *a1 = 0;
+            *a1.add(1) = 8;
+            *a1.add(2) = 0;
+            return;
+        }
+        let weight = core::ptr::read_unaligned(a2.add(16) as *const f32);
+        let cur = a2;
+        a2 = a2.add(24);
+        if weight != 0.0 {
+            break (
+                core::ptr::read_unaligned(cur as *const u64),
+                *cur.add(12),
+                weight,
+            );
+        }
+    };
+    let init_layout = Layout::from_size_align(64, 8).expect("capacity overflow");
+    let mut ptr = alloc(init_layout);
+    if ptr.is_null() {
+        handle_alloc_error(init_layout);
+    }
+    let mut cap: usize = 4;
+    let mut len: usize = 1;
+    core::ptr::write_unaligned(ptr as *mut u64, v7);
+    *ptr.add(8) = v8;
+    core::ptr::write_unaligned(ptr.add(12) as *mut f32, v20);
+    while a2 != a3 {
+        let weight = core::ptr::read_unaligned(a2.add(16) as *const f32);
+        let cur = a2;
+        a2 = a2.add(24);
+        if weight != 0.0 {
+            let val = core::ptr::read_unaligned(cur as *const u64);
+            let flag = *cur.add(12);
+            if len == cap {
+                let new_cap = cap.saturating_mul(2).max(len + 1).max(4);
+                let old_layout = Layout::from_size_align(cap * 16, 8).expect("capacity overflow");
+                let new_layout = Layout::from_size_align(new_cap * 16, 8).expect("capacity overflow");
+                let grown = realloc(ptr, old_layout, new_layout.size());
+                if grown.is_null() {
+                    handle_alloc_error(new_layout);
+                }
+                ptr = grown;
+                cap = new_cap;
+            }
+            let dst = ptr.add(len * 16);
+            core::ptr::write_unaligned(dst as *mut u64, val);
+            *dst.add(8) = flag;
+            core::ptr::write_unaligned(dst.add(12) as *mut f32, weight);
+            len += 1;
+        }
+    }
+    *a1 = cap as u64;
+    *a1.add(1) = ptr as usize as u64;
+    *a1.add(2) = len as u64;
 }
 
 // evidence=native-neighbor | addr=0x10cf660 | size=758B | source=crates/kr-ui/src/text.rs:? | panic_locs=0
@@ -13114,6 +13170,39 @@ mod text_lifted_tests {
             *(state.add(8) as *mut u64) = 0x1000;
             sub_1294ee0(state);
             assert_eq!(*state.add(40), 2);
+        }
+    }
+
+    #[test]
+    fn test_10cf500_filters_nonzero_weights() {
+        use std::alloc::{dealloc, Layout};
+        let mut src = [0_u8; 24 * 6];
+        let mut set_entry = |i: usize, id: u64, flag: u8, weight: f32| unsafe {
+            let p = src.as_mut_ptr().add(i * 24);
+            core::ptr::write_unaligned(p as *mut u64, id);
+            *p.add(12) = flag;
+            core::ptr::write_unaligned(p.add(16) as *mut f32, weight);
+        };
+        set_entry(0, 10, 1, 0.0);
+        set_entry(1, 20, 2, 1.5);
+        set_entry(2, 30, 3, 2.5);
+        set_entry(3, 40, 4, 0.0);
+        set_entry(4, 50, 5, 3.5);
+        set_entry(5, 60, 6, 4.5);
+        let mut out = [0_u64; 3];
+        unsafe {
+            sub_10cf500(out.as_mut_ptr(), src.as_ptr(), src.as_ptr().add(src.len()));
+            assert_eq!(out[2], 4);
+            let p = out[1] as usize as *const u8;
+            assert_eq!(core::ptr::read_unaligned(p as *const u64), 20);
+            assert_eq!(*p.add(8), 2);
+            assert_eq!(core::ptr::read_unaligned(p.add(12) as *const f32), 1.5);
+            assert_eq!(core::ptr::read_unaligned(p.add(48) as *const u64), 60);
+            dealloc(p as *mut u8, Layout::from_size_align(out[0] as usize * 16, 8).unwrap());
+
+            // All-zero input returns empty vec [0, 8, 0].
+            sub_10cf500(out.as_mut_ptr(), src.as_ptr(), src.as_ptr().add(24));
+            assert_eq!(out, [0, 8, 0]);
         }
     }
 }

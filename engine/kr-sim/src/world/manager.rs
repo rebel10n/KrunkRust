@@ -9817,13 +9817,24 @@ pub fn sub_faf460(mut a1: i64, mut a2: i64, mut a3: u64, mut a4: f64, mut a5: f6
             need_round = true;
         }
 
+        let mut v22: f64 = 0.0;
         let v23: usize;
         if need_round {
             let v26 = sub_1fa2550(v49);
-            let v22 = fmin(10.0, fmax(1.0, v26));
-            let tmp: u64 = if v22 < 0.0 { 0 } else { (v22 as i32) as u32 as u64 };
-            let v27: u64 = if v22 <= 1.844674407370955e19 { tmp } else { u64::MAX };
-            v25 = if v27 == 0 { 0 } else { v27 - 1 };
+            v22 = fmin(10.0, fmax(1.0, v26));
+            let mut tmp: u64 = (v22 as i32) as u32 as u64;
+            if v22 < 0.0 {
+                tmp = 0;
+            }
+            let mut v27: i64 = -1;
+            if v22 <= 1.844674407370955e19 {
+                v27 = tmp as i64;
+            }
+            let v28 = v27 == 0;
+            v25 = (v27 as u64).wrapping_sub(1);
+            if v28 {
+                v25 = 0;
+            }
             v23 = (ctx.add(256) as *const u64).read_unaligned() as usize;
         } else {
             let count = (ctx.add(256) as *const u64).read_unaligned() as usize;
@@ -9832,22 +9843,53 @@ pub fn sub_faf460(mut a1: i64, mut a2: i64, mut a3: u64, mut a4: f64, mut a5: f6
                 v25 = 0;
             } else {
                 let mut p = (ctx.add(248) as *const u64).read_unaligned() as *const u8;
-                let mut found_any = false;
+                let mut v24: u8 = 0;
                 let mut next_idx: u64 = 0;
-                for i in 0..count {
-                    let v30 = (p.add(8) as *const u64).read_unaligned();
-                    let cand = if v30 > next_idx {
-                        found_any = true;
-                        v30 + 1
-                    } else if v30 == next_idx {
-                        next_idx + 1
-                    } else {
-                        next_idx
-                    };
+                if (80usize.wrapping_mul(count).wrapping_sub(80)) >= 0x50 {
+                    let pairs_m1 = (80usize.wrapping_mul(count).wrapping_sub(80)) / 0x50;
+                    let mut v29 = (pairs_m1 + 1) & (-2i64 as usize);
+                    while v29 != 0 {
+                        let v30 = (p.add(8) as *const u64).read_unaligned();
+                        let mut v31 = next_idx + u64::from(v30 == next_idx);
+                        let v33 = v30 > next_idx;
+                        let v34 = v30 + 1;
+                        if v33 {
+                            v31 = v34;
+                        }
+                        let v35 = (p.add(88) as *const u64).read_unaligned();
+                        next_idx = v31 + u64::from(v35 == v31);
+                        let v36 = v35 > v31;
+                        let v37 = v35 + 1;
+                        if v36 {
+                            next_idx = v37;
+                        }
+                        p = p.add(160);
+                        v24 |= u8::from(v36 || v33);
+                        v29 -= 2;
+                    }
+                    if (pairs_m1 & 1) == 0 {
+                        let v39 = (p.add(8) as *const u64).read_unaligned();
+                        let mut cand = next_idx + u64::from(v39 == next_idx);
+                        if v39 > next_idx {
+                            cand = v39 + 1;
+                        }
+                        v24 |= u8::from(v39 > next_idx);
+                        next_idx = cand;
+                    }
+                } else {
+                    let v39 = (p.add(8) as *const u64).read_unaligned();
+                    let mut cand = next_idx + u64::from(v39 == next_idx);
+                    if v39 > next_idx {
+                        cand = v39 + 1;
+                    }
+                    v24 |= u8::from(v39 > next_idx);
                     next_idx = cand;
-                    p = p.add(80);
                 }
-                v25 = if found_any { next_idx } else { count as u64 };
+                v25 = if (v24 & 1) == 0 {
+                    (ctx.add(256) as *const u64).read_unaligned()
+                } else {
+                    next_idx
+                };
             }
         }
 
@@ -18802,19 +18844,23 @@ pub fn sub_109bf40(mut a1: i64, mut a2: i64, mut a3: i64, mut a4: i64, mut a5: i
             result = (((v17 as i64 & 0x1FFFFF) as u64) << 42)
                 | (((v25 as i64 & 0x1FFFFF) as u64) << 21)
                 | (result & 0x1FFFFF);
-            const HASH_MUL: u64 = 0x517cc1b727220a95;
-            let hash = result.wrapping_mul(HASH_MUL);
-            let mut probe: usize = hash as usize;
+            let mut probe: usize = result.wrapping_mul(0x517cc1b727220a95u64) as usize;
             let ctrl = (ctx.add(936) as *const u64).read_unaligned() as *const u8;
             let mask = (ctx.add(944) as *const u64).read_unaligned() as usize;
-            let h2 = ((hash >> 32) as u32 >> 25) as u8;
+            let h2_seed = ((result.wrapping_mul(0x517cc1b727220a95u64) >> 32) as u32) >> 25;
+            let h2_b = h2_seed as u8;
+            let h2_lo = u16::from_le_bytes([h2_b, h2_b]) as u64;
+            let h2_q = h2_lo * 0x0001_0001_0001_0001u64;
+            // Equivalent to _mm_shuffle_epi32(_mm_shufflelo_epi16(_mm_unpacklo_epi8(v32, v32), 0), 68)
+            let h2_vec = [h2_q, h2_q];
+            let h2 = h2_vec[0] as u8;
             let mut stride: usize = 0;
 
             let matched_entry: *const u8 = 'search: loop {
                 let pos = probe & mask;
                 let mut match_mask: u16 = 0;
                 let mut empty_mask: u16 = 0;
-                for lane in 0..0x10usize {
+                for lane in 0..16usize {
                     let b = *ctrl.add(pos + lane);
                     if b == h2 {
                         match_mask |= 1u16 << lane;
@@ -18835,23 +18881,27 @@ pub fn sub_109bf40(mut a1: i64, mut a2: i64, mut a3: i64, mut a4: i64, mut a5: i
                 if empty_mask != 0 {
                     return result;
                 }
-                probe = pos.wrapping_add(stride).wrapping_add(0x10);
-                stride = stride.wrapping_add(0x10);
+                probe = pos.wrapping_add(stride).wrapping_add(16);
+                stride = stride.wrapping_add(16);
             };
 
             let v40 = (matched_entry.sub(8) as *const u64).read_unaligned() as usize;
             if v40 != 0 {
                 let v41 = (matched_entry.sub(16) as *const u64).read_unaligned() as *const u64;
-                for idx in 0..v40 {
-                    let val = v41.add(idx).read_unaligned();
+                let mut v42 = 8 * v40;
+                let mut v43 = 0usize;
+                while v42 != 0 {
+                    let val = v41.add(v43).read_unaligned();
                     let cap = (out_vec as *const u64).read_unaligned() as usize;
-                    if idx == cap {
+                    if v43 == cap {
                         sub_1ca4b0(out_vec, 8, 8);
                     }
                     let dst = (out_vec.add(8) as *const u64).read_unaligned() as *mut u64;
-                    dst.add(idx).write_unaligned(val);
-                    (out_vec.add(16) as *mut u64).write_unaligned((idx + 1) as u64);
+                    dst.add(v43).write_unaligned(val);
+                    v43 += 1;
+                    (out_vec.add(16) as *mut u64).write_unaligned(v43 as u64);
                     result = dst as u64;
+                    v42 -= 8;
                 }
             }
         }

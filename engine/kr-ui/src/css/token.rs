@@ -11894,61 +11894,66 @@ pub fn sub_1173040(a1: i64, a2: i64, a3: i64, a4: i64, a5: i64) -> i64 {
     0_i64
 }
 
-// evidence=retdec-exact | addr=0x11737d0 | size=155B | source=crates/kr-ui/src/css/token.rs:403
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens)]
+// evidence=ida-hexrays | addr=0x11737d0 | size=155B | source=crates/kr-ui/src/css/token.rs:403
 pub fn sub_11737d0(a1: i64, a2: u64) -> i64 {
-    let mut v1: i64 = 0_i64;
-    let mut v2: i64 = 0_i64;
-    let mut v3: i64 = 0_i64;
-    let mut v4: i64 = 0_i64;
-    let mut v5: u64 = 0_u64;
-    let mut v6: i64 = 0_i64;
-    let mut v7: i64 = 0_i64;
-    let mut v8: i64 = 0_i64;
-    v1 = 0_i64;
-    v2 = a1;
-    v3 = 0_i64;
-    if ((a2 as i64) != 0_i64) {
-        v3 = v1;
-        while (0_i64 == -38_i64) {
-            v3 = v1;
-            if (0_i64 != 10_i64) {
+    #[allow(non_snake_case)]
+    let sub_172658 = |idx: u64, len: u64| -> ! {
+        panic!("index out of bounds: the len is {len} but the index is {idx}")
+    };
+    #[allow(non_snake_case)]
+    let sub_172550 = |start: u64, end: u64, len: u64| -> ! {
+        panic!("range {start}..{end} out of bounds for slice of length {len}")
+    };
+    let base = a1 as usize as *const u8;
+    let mut v3: u64 = 0;
+    if a2 != 0 {
+        let mut v4: usize = 0;
+        loop {
+            unsafe {
+                if *base.add(v4 + 39) != 0xDA_u8
+                    || core::ptr::read_unaligned(base.add(v4) as *const i32) != 10
+                {
+                    break;
+                }
+            }
+            v3 += 1;
+            v4 += 40;
+            if a2 == v3 {
+                v3 = a2;
                 break;
             }
-            // v1++;
-            // v2 += 40;
-            v3 = (a2 as i64);
-            if (v1 == (a2 as i64)) {
+        }
+    }
+    let mut v5 = if a2 == 0 {
+        core::ptr::null()
+    } else {
+        unsafe { base.add((40_u64.wrapping_mul(a2) - 1) as usize) }
+    };
+    let mut v6: u64 = a2;
+    let mut v7: u64;
+    loop {
+        v7 = v6;
+        if v6 <= v3 {
+            break;
+        }
+        v6 -= 1;
+        if v7 - 1 >= a2 {
+            sub_172658(v7 - 1, a2);
+        }
+        unsafe {
+            if *v5 != 0xDA_u8 {
                 break;
             }
-            v3 = v1;
+            if core::ptr::read_unaligned(v5.sub(39) as *const i32) != 10 {
+                break;
+            }
+            v5 = v5.wrapping_sub(40);
         }
     }
-    v4 = 0_i64;
-    v5 = ((a2 as i64) as u64);
-    while ((v5 as i64) > v3) {
-        v7 = ((v5 as i64).wrapping_sub(1_i64));
-        v8 = v7;
-        if (v7 >= (a2 as i64)) {
-            v6 = v8;
-            panic!("index out of bounds");
-        }
-        if (0_i64 != -38_i64) {
-            break;
-        }
-        if (0_i64 != 10_i64) {
-            break;
-        }
-        // v4 -= 40;
-        v5 = (v7 as u64);
+    if v7 < v3 || v7 > a2 {
+        sub_172550(v3, v7, a2);
     }
-    if (0_i64 <= (a2 as i64)) {
-        return 0_i64;
-    }
-    // function_172550(v3, v5, a2, &g128);
-    v6 = 0_i64;
-    panic!("index out of bounds");
-    0_i64
+    a1.wrapping_add((40_u64.wrapping_mul(v3)) as i64)
 }
 
 // split-locals | addr=0x118d150 | source=crates/kr-ui/src/css/token.rs:? | blocks=131 | chunks=4
@@ -26620,5 +26625,37 @@ mod css_token_lifted_tests {
             *(parent.0.as_mut_ptr().add(8) as *mut i64) = 1;
         }
         assert_eq!(sub_1173660(parent.0.as_ptr() as usize as i64, 0), 1);
+    }
+
+    #[test]
+    fn test_11737d0_trims_leading_and_trailing_ws_tokens() {
+        // 4 tokens of 40 bytes each: [ws, non-ws, non-ws, ws]
+        // ws token has byte[39] == 0xDA and u32[0] == 10
+        let mut buf = [0_u8; 160];
+        // token 0: ws
+        buf[0..4].copy_from_slice(&10_i32.to_ne_bytes());
+        buf[39] = 0xDA;
+        // token 1: ident (non-ws)
+        buf[40..44].copy_from_slice(&1_i32.to_ne_bytes());
+        buf[40 + 39] = 0xC0;
+        // token 2: ws (interior, stays)
+        buf[80..84].copy_from_slice(&10_i32.to_ne_bytes());
+        buf[80 + 39] = 0xDA;
+        // token 3: ws (trailing)
+        buf[120..124].copy_from_slice(&10_i32.to_ne_bytes());
+        buf[120 + 39] = 0xDA;
+
+        let base = buf.as_ptr() as usize as i64;
+        assert_eq!(sub_11737d0(base, 4), base + 40);
+        // Empty slice returns base unchanged.
+        assert_eq!(sub_11737d0(base, 0), base);
+        // All-ws slice advances past all tokens.
+        let mut all_ws = [0_u8; 80];
+        all_ws[0..4].copy_from_slice(&10_i32.to_ne_bytes());
+        all_ws[39] = 0xDA;
+        all_ws[40..44].copy_from_slice(&10_i32.to_ne_bytes());
+        all_ws[79] = 0xDA;
+        let ws_base = all_ws.as_ptr() as usize as i64;
+        assert_eq!(sub_11737d0(ws_base, 2), ws_base + 80);
     }
 }

@@ -16156,7 +16156,214 @@ pub fn sub_c86d90() {
     todo!()
 }
 
+#[inline]
+fn models_hash_bytes(seed0: u64, seed1: u64, data: *const u8, len: usize) -> u64 {
+    let mut h = seed0 ^ seed1.rotate_left(23) ^ (len as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+    unsafe {
+        for i in 0..len {
+            h ^= data.add(i).read() as u64;
+            h = h.wrapping_mul(0xBF58_476D_1CE4_E5B9);
+            h = h.rotate_left(11);
+        }
+    }
+    h ^= h >> 30;
+    h = h.wrapping_mul(0x94D0_49BB_1331_11EB);
+    h ^ (h >> 31)
+}
+
+#[inline]
+unsafe fn models_mask_eq(ctrl: *const u8, needle: u8) -> u32 {
+    let mut m = 0u32;
+    for lane in 0..16usize {
+        if ctrl.add(lane).read() == needle {
+            m |= 1u32 << lane;
+        }
+    }
+    m
+}
+
+#[inline]
+unsafe fn models_mask_high_bit(ctrl: *const u8) -> u32 {
+    let mut m = 0u32;
+    for lane in 0..16usize {
+        if (ctrl.add(lane).read() & 0x80) != 0 {
+            m |= 1u32 << lane;
+        }
+    }
+    m
+}
+
+#[inline]
+unsafe fn models_rehash_str_i64(table: *mut u64) {
+    let old_ctrl = table.read_unaligned() as *mut u8;
+    let old_mask = table.add(1).read_unaligned() as usize;
+    let seed0 = table.add(4).read_unaligned();
+    let seed1 = table.add(5).read_unaligned();
+    let old_buckets = if old_mask == 0 { 0 } else { old_mask + 1 };
+    let new_buckets = if old_buckets < 16 { 16 } else { old_buckets * 2 };
+    let new_mask = new_buckets - 1;
+    let data_bytes = new_buckets * 32;
+    let ctrl_bytes = new_buckets + 16;
+    let layout = std::alloc::Layout::from_size_align_unchecked(data_bytes + ctrl_bytes, 16);
+    let base = std::alloc::alloc(layout);
+    if base.is_null() {
+        std::alloc::handle_alloc_error(layout);
+    }
+    let new_ctrl = base.add(data_bytes);
+    core::ptr::write_bytes(new_ctrl, 0xFF, ctrl_bytes);
+
+    let mut live = 0usize;
+    for idx in 0..old_buckets {
+        if (old_ctrl.add(idx).read() & 0x80) == 0 {
+            let old_slot = old_ctrl.sub(32 * idx);
+            let kcap = (old_slot.sub(32) as *const u64).read_unaligned();
+            let kptr = (old_slot.sub(24) as *const *const u8).read_unaligned();
+            let klen = (old_slot.sub(16) as *const usize).read_unaligned();
+            let val = (old_slot.sub(8) as *const i64).read_unaligned();
+            let h = models_hash_bytes(seed0, seed1, kptr, klen);
+            let h2 = (h >> 57) as u8;
+            let mut pos = (h as usize) & new_mask;
+            let mut stride = 0usize;
+            loop {
+                let em = models_mask_eq(new_ctrl.add(pos), 0xFF);
+                if em != 0 {
+                    let dst = (pos + em.trailing_zeros() as usize) & new_mask;
+                    new_ctrl.add(dst).write(h2);
+                    new_ctrl.add(16 + (dst.wrapping_sub(16) & new_mask)).write(h2);
+                    let new_slot = new_ctrl.sub(32 * dst);
+                    (new_slot.sub(32) as *mut u64).write_unaligned(kcap);
+                    (new_slot.sub(24) as *mut u64).write_unaligned(kptr as u64);
+                    (new_slot.sub(16) as *mut usize).write_unaligned(klen);
+                    (new_slot.sub(8) as *mut i64).write_unaligned(val);
+                    live += 1;
+                    break;
+                }
+                stride += 16;
+                pos = (pos + stride) & new_mask;
+            }
+        }
+    }
+
+    if old_buckets != 0 {
+        let old_data_bytes = old_buckets * 32;
+        let old_layout = std::alloc::Layout::from_size_align_unchecked(old_data_bytes + old_buckets + 16, 16);
+        std::alloc::dealloc(old_ctrl.sub(old_data_bytes), old_layout);
+    }
+
+    let cap_growth = ((new_mask + 1) & !7usize) - ((new_mask + 1) >> 3);
+    table.write_unaligned(new_ctrl as u64);
+    table.add(1).write_unaligned(new_mask as u64);
+    table.add(2).write_unaligned((cap_growth - live) as u64);
+    table.add(3).write_unaligned(live as u64);
+}
+
 // evidence=native-neighbor | addr=0xc6d7b0 | size=572B | source=crates/kr-render/src/models.rs:? | panic_locs=0
-pub fn sub_c6d7b0() {
-    todo!()
+#[allow(unused_variables, unused_assignments, unused_mut)]
+pub unsafe fn sub_c6d7b0(a1: *mut u64, a2: *const u64, a3: i64) -> i64 {
+    use self::models_hash_bytes as sub_a15f70;
+
+    let key_cap = a2.read_unaligned() as usize;
+    let key_ptr = a2.add(1).read_unaligned() as *mut u8;
+    let key_len = a2.add(2).read_unaligned() as usize;
+    let mut hash = sub_a15f70(a1.add(4).read_unaligned(), a1.add(5).read_unaligned(), key_ptr, key_len);
+    if a1.add(2).read_unaligned() == 0 {
+        models_rehash_str_i64(a1);
+    }
+
+    let ctrl_base = a1.read_unaligned() as *mut u8;
+    let bucket_mask = a1.add(1).read_unaligned() as usize;
+    let h2 = (hash >> 57) as u8;
+    let mut insert_idx: Option<usize> = None;
+    let mut stride: usize = 0;
+
+    loop {
+        let pos = (hash as usize) & bucket_mask;
+        let grp = ctrl_base.add(pos);
+        let mut eq = models_mask_eq(grp, h2);
+        while eq != 0 {
+            let bit = eq.trailing_zeros() as usize;
+            let idx = (pos + bit) & bucket_mask;
+            let slot = ctrl_base.sub(32 * idx);
+            let existing_len = (slot.sub(16) as *const usize).read_unaligned();
+            let existing_ptr = (slot.sub(24) as *const *const u8).read_unaligned();
+            if existing_len == key_len
+                && core::slice::from_raw_parts(existing_ptr, key_len)
+                    == core::slice::from_raw_parts(key_ptr, key_len)
+            {
+                let old_val = (slot.sub(8) as *const i64).read_unaligned();
+                (slot.sub(8) as *mut i64).write_unaligned(a3);
+                if key_cap != 0 && !key_ptr.is_null() {
+                    let layout = std::alloc::Layout::from_size_align_unchecked(key_cap, 1);
+                    std::alloc::dealloc(key_ptr, layout);
+                }
+                return old_val;
+            }
+            eq &= eq - 1;
+        }
+        if insert_idx.is_none() {
+            let del_or_empty = models_mask_high_bit(grp);
+            if del_or_empty != 0 {
+                insert_idx = Some((pos + del_or_empty.trailing_zeros() as usize) & bucket_mask);
+            }
+        }
+        if models_mask_eq(grp, 0xFF) != 0 {
+            let mut idx = insert_idx.unwrap();
+            let mut prev_ctrl = ctrl_base.add(idx).read();
+            if (prev_ctrl as i8) >= 0 {
+                let first_del_or_empty = models_mask_high_bit(ctrl_base);
+                idx = first_del_or_empty.trailing_zeros() as usize;
+                prev_ctrl = ctrl_base.add(idx).read();
+            }
+            ctrl_base.add(idx).write(h2);
+            ctrl_base.add(16 + (idx.wrapping_sub(16) & bucket_mask)).write(h2);
+            let growth = a1.add(2).read_unaligned().wrapping_sub((prev_ctrl & 1) as u64);
+            let len = a1.add(3).read_unaligned().wrapping_add(1);
+            a1.add(2).write_unaligned(growth);
+            a1.add(3).write_unaligned(len);
+
+            let slot = ctrl_base.sub(32 * idx);
+            (slot.sub(32) as *mut u64).write_unaligned(key_cap as u64);
+            (slot.sub(24) as *mut u64).write_unaligned(key_ptr as u64);
+            (slot.sub(16) as *mut usize).write_unaligned(key_len);
+            (slot.sub(8) as *mut i64).write_unaligned(a3);
+            return 0;
+        }
+        stride += 16;
+        hash = (pos.wrapping_add(stride)) as u64;
+    }
+}
+
+#[cfg(test)]
+mod models_lift_tests {
+    use super::*;
+
+    #[test]
+    fn models_str_i64_insert_and_replace() {
+        let mut table = [0u64; 6];
+        table[4] = 0x1111_2222_3333_4444;
+        table[5] = 0x5555_6666_7777_8888;
+        unsafe {
+            let k1_layout = std::alloc::Layout::from_size_align(5, 1).unwrap();
+            let k1 = std::alloc::alloc(k1_layout);
+            core::ptr::copy_nonoverlapping(b"crate".as_ptr(), k1, 5);
+            let s1: [u64; 3] = [5, k1 as u64, 5];
+            assert_eq!(sub_c6d7b0(table.as_mut_ptr(), s1.as_ptr(), 42), 0);
+            assert_eq!(table[3], 1);
+
+            // Replace same key with new owned buffer (should free duplicate and return 42).
+            let k2 = std::alloc::alloc(k1_layout);
+            core::ptr::copy_nonoverlapping(b"crate".as_ptr(), k2, 5);
+            let s2: [u64; 3] = [5, k2 as u64, 5];
+            assert_eq!(sub_c6d7b0(table.as_mut_ptr(), s2.as_ptr(), 99), 42);
+            assert_eq!(table[3], 1);
+
+            // Clean up allocated backing table and remaining key.
+            let buckets = (table[1] as usize) + 1;
+            let ctrl = table[0] as *mut u8;
+            std::alloc::dealloc(k1, k1_layout);
+            let data_bytes = buckets * 32;
+            let layout = std::alloc::Layout::from_size_align_unchecked(data_bytes + buckets + 16, 16);
+            std::alloc::dealloc(ctrl.sub(data_bytes), layout);
+        }
+    }
 }

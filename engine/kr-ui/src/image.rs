@@ -20051,94 +20051,65 @@ pub fn sub_11368a0() {
     todo!()
 }
 
-// evidence=retdec-exact | addr=0x1304840 | size=231B | source=crates/kr-ui/src/image.rs:1518
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens)]
+// evidence=ida-hexrays | addr=0x1304840 | size=231B | source=crates/kr-ui/src/image.rs:1518
 pub fn sub_1304840(a1: i64) -> i64 {
-    let mut v1: i64 = 0_i64;
-    let mut v10: i64 = 0_i64;
-    let mut v11: i64 = 0_i64;
-    let mut v12: i64 = 0_i64;
-    let mut v13: i64 = 0_i64;
-    let mut v14: i64 = 0_i64;
-    let mut v15: i64 = 0_i64;
-    let mut v16: i64 = 0_i64;
-    let mut v17: i64 = 0_i64;
-    let mut v18: i64 = 0_i64;
-    let mut v19: i64 = 0_i64;
-    let mut v2: u64 = 0_u64;
-    let mut v20: i64 = 0_i64;
-    let mut v21: i64 = 0_i64;
-    let mut v22: i32 = 0_i32;
-    let mut v23: u16 = 0_u16;
-    let mut v24: i64 = 0_i64;
-    let mut v25: i64 = 0_i64;
-    let mut v26: i64 = 0_i64;
-    let mut v27: i32 = 0_i32;
-    let mut v28: u32 = 0_u32;
-    let mut v3: i64 = 0_i64;
-    let mut v4: i64 = 0_i64;
-    let mut v5: i64 = 0_i64;
-    let mut v6: i64 = 0_i64;
-    let mut v7: i64 = 0_i64;
-    let mut v8: i128 = 0_i128;
-    let mut v9: i64 = 0_i64;
-    v1 = (a1.wrapping_add(280_i64));
-    v2 = (0_i64 as u64);
-    if ((v2 as i64) >= 9223372036854775807_i64) {
-        return 0_i64;
-    }
-    v4 = 0_i64;
-    v5 = 0_i64;
-    v6 = 0_i64;
-    // *v1 = v2 + 1;
-    v7 = 0_i64;
-    v8 = (0_i64 as i128);
-    v9 = (v7.wrapping_add(16_i64));
-    v10 = 0_i64;
-    v11 = v7;
-    v12 = 0_i64;
-    v13 = 0_i64;
-    loop {
-        v15 = v12;
-        v16 = v11;
-        v14 = v10;
-        v17 = v9;
-        v9 = v17;
-        v18 = v16;
-        v19 = v13;
-        if (v13 == 0_i64) {
-            if (v15 == 0_i64) {
-                break;
-            }
-            v20 = (v16.wrapping_sub(512_i64));
-            v21 = (v17.wrapping_add(16_i64));
-            v22 = (0_i64 as i32);
-            v23 = (0_i64 as u16);
-            v24 = v21;
-            v25 = v20;
-            while ((v23 as i64) == 0_i64) {
-                v20 = (v25.wrapping_sub(512_i64));
-                v21 = (v24.wrapping_add(16_i64));
-                v22 = (0_i64 as i32);
-                v23 = (0_i64 as u16);
-                v24 = v21;
-                v25 = v20;
-            }
-            v9 = v21;
-            v18 = v20;
-            v19 = 0_i64;
+    #[allow(non_snake_case)]
+    let sub_172700 = || -> ! { panic!("RefCell already mutably borrowed") };
+    let p = a1 as usize as *mut u64;
+    unsafe {
+        let v1 = core::ptr::read_unaligned(p.add(35));
+        if v1 >= 0x7FFF_FFFF_FFFF_FFFF_u64 {
+            sub_172700();
         }
-        v26 = v19;
-        v11 = v18;
-        v27 = (0_i64 as i32);
-        v28 = (0_i64 as u32);
-        v10 = 0_i64;
-        v12 = (v15.wrapping_sub(1_i64));
-        v13 = 0_i64;
+        let v2 = core::ptr::read_unaligned(p.add(22)) as i64;
+        let v3 = core::ptr::read_unaligned(p.add(6)) as i64;
+        let v4 = core::ptr::read_unaligned(p.add(9)) as i64;
+        let v5 = core::ptr::read_unaligned(p.add(50)) as i64;
+        core::ptr::write_unaligned(p.add(35), v1.wrapping_add(1));
+        let mut v6 = core::ptr::read_unaligned(p.add(36)) as usize as *const u8;
+        let mut v7 = core::ptr::read_unaligned(p.add(39)) as i64;
+        let mut v8 = v6.add(16);
+        let load_mask = |ptr: *const u8| -> u16 {
+            let mut m = 0_u16;
+            for bit in 0..16_usize {
+                if (*ptr.add(bit) & 0x80) != 0 {
+                    m |= 1_u16 << bit;
+                }
+            }
+            !m
+        };
+        let mut r14 = load_mask(v6);
+        let mut v10: i64 = 0;
+        loop {
+            if r14 == 0 {
+                if v7 == 0 {
+                    break;
+                }
+                loop {
+                    let m = load_mask(v8);
+                    v6 = (v6 as *const [u8; 16]).wrapping_sub(32) as *const u8;
+                    v8 = v8.add(16);
+                    r14 = m;
+                    if r14 != 0 {
+                        break;
+                    }
+                }
+            }
+            let r15 = r14.trailing_zeros() as usize;
+            let base_m1 = (v6 as *const [u8; 16]).wrapping_sub(1) as *const u8;
+            let val_ptr = base_m1.wrapping_sub(32 * r15) as *const u32;
+            if core::ptr::read_unaligned(val_ptr) < 6 {
+                v10 = v10.wrapping_add(1);
+            }
+            v7 = v7.wrapping_sub(1);
+            r14 &= r14.wrapping_sub(1);
+        }
+        core::ptr::write_unaligned(p.add(35), v1);
+        v10.wrapping_add(v4)
+            .wrapping_add(v5)
+            .wrapping_add(v2)
+            .wrapping_add(v3)
     }
-    // *v1 = v2;
-    return 0_i64;
-    0_i64
 }
 
 // evidence=native-exact | addr=0x11366e0 | size=445B | source=crates/kr-ui/src/image.rs:1522 | panic_locs=1
@@ -20158,9 +20129,25 @@ pub fn sub_115c750() {
     todo!()
 }
 
-// evidence=native-neighbor | addr=0x115d300 | size=101B | source=crates/kr-ui/src/image.rs:? | panic_locs=0
-pub fn sub_115d300() {
-    todo!()
+// evidence=ida-hexrays | addr=0x115d300 | size=101B | source=crates/kr-ui/src/image.rs:?
+pub unsafe fn sub_115d300(a1: *mut u64, a2: usize, a3: *const u8) -> *mut u8 {
+    use std::alloc::{alloc, handle_alloc_error, Layout};
+    const NUDGE_PATH: &[u8; 29] = b"./img/frvr-ui/nudge-image.png";
+    if a2 != 0 {
+        let cb: unsafe extern "C" fn(*mut u64, usize, *const u8, usize) -> *mut u8 =
+            core::ptr::read_unaligned(a3.add(40) as *const _);
+        return cb(a1, a2, NUDGE_PATH.as_ptr(), NUDGE_PATH.len());
+    }
+    let layout = Layout::from_size_align(NUDGE_PATH.len(), 1).expect("capacity overflow");
+    let ptr = alloc(layout);
+    if ptr.is_null() {
+        handle_alloc_error(layout);
+    }
+    core::ptr::copy_nonoverlapping(NUDGE_PATH.as_ptr(), ptr, NUDGE_PATH.len());
+    *a1 = NUDGE_PATH.len() as u64;
+    *a1.add(1) = ptr as usize as u64;
+    *a1.add(2) = NUDGE_PATH.len() as u64;
+    ptr
 }
 
 // evidence=ida-hexrays | addr=0x115d370 | size=635B | source=crates/kr-ui/src/image.rs:?
@@ -20638,6 +20625,68 @@ mod image_lifted_tests {
             let mut miss_out = [0_u8; 112];
             sub_115f090(miss_out.as_mut_ptr(), table.as_mut_ptr(), key.as_ptr(), key.len());
             assert_eq!(core::ptr::read_unaligned(miss_out.as_ptr() as *const i64), -2);
+        }
+    }
+
+    #[test]
+    fn test_1304840_counts_entries_and_restores_borrow_flag() {
+        let mut state = [0_u64; 52];
+        // Base counters: a1[6]=1, a1[9]=2, a1[22]=3, a1[50]=4 => sum = 10
+        state[6] = 1;
+        state[9] = 2;
+        state[22] = 3;
+        state[50] = 4;
+        state[35] = 7; // initial borrow count
+        // Backing buffer: 2 entries of 32 bytes right before ctrl bytes (16 bytes)
+        let mut backing = [0_u8; 64 + 32];
+        // Ctrl bytes at offset 64: slot 0 & slot 1 occupied (0x00), rest empty (0xFF)
+        for b in &mut backing[64..80] {
+            *b = 0xFF;
+        }
+        backing[64] = 0x00; // entry at ctrl - 16 - 32*0 = offset 16 (u32 = 3 < 6 -> +1)
+        backing[65] = 0x00; // wait: offset 16 - 32 underflows; use larger backing
+        let mut big = [0_u8; 1024];
+        let ctrl_off = 512;
+        for b in &mut big[ctrl_off..ctrl_off + 32] {
+            *b = 0xFF;
+        }
+        big[ctrl_off] = 0x00; // slot 0 -> ctrl - 16 - 0 = 496
+        big[ctrl_off + 1] = 0x00; // slot 1 -> ctrl - 16 - 32 = 464
+        unsafe {
+            core::ptr::write_unaligned(big.as_mut_ptr().add(496) as *mut u32, 3); // < 6 -> count
+            core::ptr::write_unaligned(big.as_mut_ptr().add(464) as *mut u32, 8); // >= 6 -> skip
+            state[36] = big.as_ptr().add(ctrl_off) as usize as u64;
+        }
+        state[39] = 2;
+        let _ = backing;
+        assert_eq!(sub_1304840(state.as_mut_ptr() as usize as i64), 11);
+        assert_eq!(state[35], 7); // borrow count restored
+    }
+
+    #[test]
+    fn test_115d300_default_path_and_callback() {
+        use std::alloc::{dealloc, Layout};
+        let mut out = [0_u64; 3];
+        unsafe {
+            let p = sub_115d300(out.as_mut_ptr(), 0, core::ptr::null());
+            assert_eq!(out[0], 29);
+            assert_eq!(out[2], 29);
+            assert_eq!(core::slice::from_raw_parts(p, 29), b"./img/frvr-ui/nudge-image.png");
+            dealloc(p, Layout::from_size_align(29, 1).unwrap());
+
+            unsafe extern "C" fn mock_cb(dst: *mut u64, ctx: usize, s: *const u8, len: usize) -> *mut u8 {
+                *dst = ctx as u64;
+                *dst.add(1) = s as usize as u64;
+                *dst.add(2) = len as u64;
+                s as *mut u8
+            }
+            let mut vtable = [0_u8; 64];
+            let fn_ptr: unsafe extern "C" fn(*mut u64, usize, *const u8, usize) -> *mut u8 = mock_cb;
+            core::ptr::write_unaligned(vtable.as_mut_ptr().add(40) as *mut _, fn_ptr);
+            let res = sub_115d300(out.as_mut_ptr(), 77, vtable.as_ptr());
+            assert_eq!(out[0], 77);
+            assert_eq!(out[2], 29);
+            assert_eq!(core::slice::from_raw_parts(res, 29), b"./img/frvr-ui/nudge-image.png");
         }
     }
 }

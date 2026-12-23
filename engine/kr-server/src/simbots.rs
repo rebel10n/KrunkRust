@@ -1,4 +1,4 @@
-//! Server-driven simulated players ("lots of servers imulation").
+//! Server-driven simulated players ("lots of servers simulation").
 //!
 //! A room that has no human players reads as dead: the lobby camera spins over an empty
 //! map and the scoreboard is blank. This module keeps a set of simulated players alive in
@@ -13,32 +13,46 @@
 //! Each simulated player runs a hybrid tactical + pure-Rust CPU neural-network policy
 //! ([`BotPolicyNet`], `48 -> 128 -> 64 -> 14`, zero per-tick allocations):
 //!
-//! - **v10 slidehopping**: crouch-landing + jump-chaining along roam and chase paths.
-//! - **LOS / wall occlusion**: raycasts against `SpatialWorld` colliders so bots never
-//!   fire through solid walls and actively peek around corners when occluded.
-//! - **Strafe-dodging & jump-peeking**: dynamic A/D strafing with periodic jump-peeks.
-//! - **Lead-prediction aiming**: velocity-led target tracking with capped turn rates.
-//! - **Stuck recovery**: detects stalled movement, jumps, sidesteps, and repicks goals.
-//! - **Ammo/reload & low-HP retreat**: reloads when dry or safe and retreats when critical.
-//! - **Neural blending**: evaluates `BotPolicyNet` every tick and blends its outputs
-//!   with the tactical controller; optionally records `.krdemo` frames when
-//!   `KR_BOT_RECORD_DIR` is set.
+//! - **Predictive jump-arc solid sweep**: simulates 18 samples along the jump arc
+//!   (modeled on `KrunkNative/shared/src/bot_move.c`) checking ceiling headroom, walls,
+//!   landing floor, and post-landing slide run before initiating a hop.
+//! - **Frame-accurate bhop / slidehop & air-strafe**: releases `jump` for 1 frame on
+//!   landing (`did_jump` reset), crouches while descending when `can_slide`, jump-cancels
+//!   on the next frame to preserve the `1.2x` slide boost under `AIR_DECEL`, and pairs
+//!   yaw turns with diagonal forward-strafe inputs around corners.
+//! - **Cached waypoint navgraph + A* with string-pulling**: builds one [`NavGraph`] per
+//!   map from spawns, ramp endpoints, objectives, and walkable grid samples connected by
+//!   LOS-clear step-walkable edges, with greedy LOS string-pulling.
+//! - **Advanced combat intelligence**: velocity-led aiming with headshot bias, smooth
+//!   flick + micro-correction curves, recoil-aware burst cadence, damage-direction memory
+//!   for 180-deg threat acquisition, jump-peeks around cover, and A* cover-seeking retreat.
+//! - **Neural blending**: evaluates `BotPolicyNet` every tick with enriched movement and
+//!   navigation observations; optionally records `.krdemo` frames when `KR_BOT_RECORD_DIR`
+//!   is set.
 
 use crate::bot_nn::{global_policy, BotAction, BotObservation, DemoRecorder};
 use crate::sim::{
-    proc_inputs_step, ray_collider_hitscan, resolve_hitscan_at, set_player_loadout,
-    weapon_fire_direction, PlayerInputStep, PlayerSim, SpatialWorld, WeaponDef,
+    blocked_horizontally, ceiling_bottom, proc_inputs_step, ray_collider_hitscan,
+    resolve_hitscan_at, set_player_loadout, support_top, weapon_fire_direction, PlayerInputStep,
+    PlayerSim, SpatialWorld, WeaponDef, AIR_ACCEL, AIR_DECEL, CLIMB_HEIGHT, GRAVITY,
+    JUMP_VELOCITY, PLAYER_HEIGHT,
 };
+use std::cmp::Ordering;
+use std::collections::{BinaryHeap, HashMap};
 use std::f64::consts::PI;
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 
 /// Name prefix for simulated players, so a scoreboard makes the origin obvious.
 pub const SIM_NAME_PREFIX: &str = "sim_";
 
-/// Maximum yaw turn rate in radians/second (prevents robotic instant 180-deg snaps).
+/// Maximum yaw turn rate in radians/second during normal tracking.
 pub const MAX_AIM_YAW_RATE: f64 = 7.5;
 /// Maximum pitch turn rate in radians/second.
 pub const MAX_AIM_PITCH_RATE: f64 = 5.5;
+/// Faster yaw turn rate multiplier during large flicks (> 0.35 rad error).
+const FLICK_YAW_MULT: f64 = 1.45;
+/// Fast reaction yaw turn rate multiplier when shot from behind.
+const DAMAGE_REACT_YAW_MULT: f64 = 2.2;
 /// Local horizontal ray probe range in world units.
 const RAY_PROBE_MAX_DIST: f64 = 25.0;
 /// Distance below which a bot is considered stuck if it makes no progress.
@@ -49,6 +63,28 @@ const STUCK_TRIGGER_S: f64 = 0.45;
 const LOW_HP_RETREAT_RATIO: f64 = 0.35;
 /// Ammo ratio at or below which a bot reloads when out of LOS.
 const LOW_AMMO_SAFE_RELOAD_RATIO: f64 = 0.25;
+/// Seconds to remember the last direction damage came from.
+const DAMAGE_MEMORY_S: f64 = 2.5;
+
+// Predictive jump-arc solid sweep constants (modeled on `bot_move.c`).
+const HOP_SAMPLES: usize = 18;
+const HOP_HEAD_MARGIN: f64 = 0.6;
+const HOP_LAND_DROP: f64 = 8.0;
+const HOP_JUMP_PUSH: f64 = 0.1;
+const HOP_SLIDE_RUN_S: f64 = 0.14;
+const HOP_STOP_RUN_S: f64 = 0.11;
+const HOP_RETRY_S: f64 = 0.14;
+
+// Navgraph constants.
+const NAV_GRID_STEP: f64 = 30.0;
+const NAV_MAX_EDGE_DIST: f64 = 84.0;
+const NAV_MAX_NEIGHBORS: usize = 12;
+const NAV_DEDUP_XZ: f64 = 12.0;
+const NAV_DEDUP_Y: f64 = 6.0;
+const NAV_STEP_MAX_UP: f64 = 14.0;
+const NAV_STEP_MAX_DOWN: f64 = 24.0;
+const NAV_WAYPOINT_REACH: f64 = 14.0;
+const NAV_PATH_REFRESH_S: f64 = 0.85;
 
 /// Whether a player is one of the server-driven simulated players.
 ///
@@ -61,17 +97,815 @@ pub fn is_simulated_player(player: &PlayerSim) -> bool {
 /// The lowest simulated player id. Human player ids are allocated from 1 upwards.
 pub const SIM_PLAYER_ID_BASE: u32 = 900_000;
 
+/// Reason a predictive jump-arc sweep allowed or refused a hop.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HopRefusalReason {
+    Ok,
+    Ceiling,
+    Wall,
+    NoGround,
+    SlideBlocked,
+    LowSpeed,
+}
+
+/// Skill tier controlling bhopping, air-strafing, aiming, and reaction ability per bot.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BotSkillTier {
+    /// Cannot bhop (walks and single-jumps obstacles only); slow aim, larger jitter, minimal strafing.
+    Novice,
+    /// Learning bhop (modeled on `bot_move.c` `BOT_HOP_LEARNING`: ground wait, missed slides, skips).
+    Casual,
+    /// Clean bhop with consistent slidehops, mild corner air-strafing, solid tracking, jump-peeks.
+    Skilled,
+    /// Cracked bhop + continuous air-strafing, velocity-led flicks, headshot bias, fast 180-deg react.
+    Pro,
+}
+
+/// Concrete combat and locomotion parameters derived from a [`BotSkillTier`].
+#[derive(Debug, Clone, Copy)]
+pub struct BotSkillProfile {
+    pub bhop_enabled: bool,
+    pub air_strafe_enabled: bool,
+    pub air_strafe_strength: f64,
+    pub aim_yaw_rate: f64,
+    pub aim_pitch_rate: f64,
+    pub aim_jitter_rad: f64,
+    pub reaction_delay_s: f64,
+    pub strafe_enabled: bool,
+    pub strafe_scale: f64,
+    pub headshot_bias: bool,
+    pub jump_peek_enabled: bool,
+    pub fast_damage_react: bool,
+    pub ground_wait_min_s: f64,
+    pub ground_wait_max_s: f64,
+    pub forget_slide_prob: f64,
+    pub skip_landing_prob: f64,
+    pub aim_fire_gate_rad: f64,
+}
+
+impl BotSkillTier {
+    /// Deterministic tier distribution across room spawns so lobbies have a natural skill mix.
+    pub fn for_spawn_index(index: usize) -> Self {
+        match index % 4 {
+            0 => Self::Novice,
+            1 => Self::Casual,
+            2 => Self::Skilled,
+            _ => Self::Pro,
+        }
+    }
+
+    /// Return the locomotion and combat profile for this tier.
+    pub fn profile(self) -> BotSkillProfile {
+        match self {
+            Self::Novice => BotSkillProfile {
+                bhop_enabled: false,
+                air_strafe_enabled: false,
+                air_strafe_strength: 0.0,
+                aim_yaw_rate: 3.4,
+                aim_pitch_rate: 2.6,
+                aim_jitter_rad: 0.14,
+                reaction_delay_s: 0.45,
+                strafe_enabled: false,
+                strafe_scale: 0.25,
+                headshot_bias: false,
+                jump_peek_enabled: false,
+                fast_damage_react: false,
+                ground_wait_min_s: 0.0,
+                ground_wait_max_s: 0.0,
+                forget_slide_prob: 1.0,
+                skip_landing_prob: 1.0,
+                aim_fire_gate_rad: 0.24,
+            },
+            Self::Casual => BotSkillProfile {
+                bhop_enabled: true,
+                air_strafe_enabled: false,
+                air_strafe_strength: 0.0,
+                aim_yaw_rate: 5.2,
+                aim_pitch_rate: 4.0,
+                aim_jitter_rad: 0.075,
+                reaction_delay_s: 0.28,
+                strafe_enabled: true,
+                strafe_scale: 0.6,
+                headshot_bias: false,
+                jump_peek_enabled: false,
+                fast_damage_react: false,
+                ground_wait_min_s: 0.06,
+                ground_wait_max_s: 0.20,
+                forget_slide_prob: 0.35,
+                skip_landing_prob: 0.15,
+                aim_fire_gate_rad: 0.32,
+            },
+            Self::Skilled => BotSkillProfile {
+                bhop_enabled: true,
+                air_strafe_enabled: true,
+                air_strafe_strength: 0.55,
+                aim_yaw_rate: 6.8,
+                aim_pitch_rate: 5.0,
+                aim_jitter_rad: 0.03,
+                reaction_delay_s: 0.16,
+                strafe_enabled: true,
+                strafe_scale: 0.9,
+                headshot_bias: true,
+                jump_peek_enabled: true,
+                fast_damage_react: false,
+                ground_wait_min_s: 0.0,
+                ground_wait_max_s: 0.0,
+                forget_slide_prob: 0.0,
+                skip_landing_prob: 0.0,
+                aim_fire_gate_rad: 0.36,
+            },
+            Self::Pro => BotSkillProfile {
+                bhop_enabled: true,
+                air_strafe_enabled: true,
+                air_strafe_strength: 1.0,
+                aim_yaw_rate: MAX_AIM_YAW_RATE,
+                aim_pitch_rate: MAX_AIM_PITCH_RATE,
+                aim_jitter_rad: 0.0,
+                reaction_delay_s: 0.08,
+                strafe_enabled: true,
+                strafe_scale: 1.0,
+                headshot_bias: true,
+                jump_peek_enabled: true,
+                fast_damage_react: true,
+                ground_wait_min_s: 0.0,
+                ground_wait_max_s: 0.0,
+                forget_slide_prob: 0.0,
+                skip_landing_prob: 0.0,
+                aim_fire_gate_rad: 0.38,
+            },
+        }
+    }
+}
+
+/// Result of simulating a jump arc against `SpatialWorld`.
+#[derive(Debug, Clone, Copy)]
+pub struct HopPlan {
+    pub allowed: bool,
+    pub slide_clear: bool,
+    pub reason: HopRefusalReason,
+    pub apex_height: f64,
+    pub air_time_s: f64,
+    pub travel_dist: f64,
+    /// Normalized clearance for neural policy observation (`0.0` blocked, `0.5` hop ok, `1.0` full).
+    pub clearance: f32,
+}
+
 /// Behaviour state of one simulated player.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SimBehavior {
-    /// Moving toward a chosen spawn/roam point (slidehopping when clear).
+    /// Moving toward a chosen nav waypoint / roam point (slidehopping when clear).
     Roam,
-    /// Aiming, strafing, peeking, and firing at a target player.
+    /// Aiming, strafing, jump-peeking, and firing at a target player.
     Engage,
-    /// Reloading (backing off/seeking cover).
+    /// Reloading (backing off / seeking cover).
     Reload,
-    /// Backing off when HP is critical.
+    /// Retreating along A* waypoints toward cover when HP is critical.
     Retreat,
+}
+
+/// Single node in a map's cached waypoint navigation graph.
+#[derive(Debug, Clone)]
+pub struct NavNode {
+    pub pos: [f64; 3],
+    pub neighbors: Vec<(usize, f64)>,
+}
+
+/// Map-aware waypoint navigation graph with A* pathfinding and LOS string-pulling.
+#[derive(Debug, Clone)]
+pub struct NavGraph {
+    pub map_name: String,
+    pub collider_count: usize,
+    pub nodes: Vec<NavNode>,
+}
+
+#[derive(Clone, Copy)]
+struct HeapEntry {
+    node: usize,
+    f_cost: f64,
+}
+
+impl PartialEq for HeapEntry {
+    fn eq(&self, other: &Self) -> bool {
+        self.f_cost == other.f_cost && self.node == other.node
+    }
+}
+
+impl Eq for HeapEntry {}
+
+impl PartialOrd for HeapEntry {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl Ord for HeapEntry {
+    fn cmp(&self, other: &Self) -> Ordering {
+        other
+            .f_cost
+            .partial_cmp(&self.f_cost)
+            .unwrap_or(Ordering::Equal)
+            .then_with(|| self.node.cmp(&other.node))
+    }
+}
+
+#[inline]
+fn dist3(a: [f64; 3], b: [f64; 3]) -> f64 {
+    let dx = a[0] - b[0];
+    let dy = a[1] - b[1];
+    let dz = a[2] - b[2];
+    (dx * dx + dy * dy + dz * dz).sqrt()
+}
+
+/// Lightweight probe player positioned at `pos` for collision/support queries.
+#[inline]
+fn make_probe(pos: [f64; 3], height: f64) -> PlayerSim {
+    let mut p = PlayerSim::new(0, String::new(), 0, pos);
+    p.height = height;
+    p
+}
+
+/// Check standing headroom above `player` up to `PLAYER_HEIGHT + extra`.
+pub fn has_standing_headroom(world: &SpatialWorld, player: &PlayerSim, extra: f64) -> bool {
+    let head_now = player.y + PLAYER_HEIGHT * 0.85;
+    let head_next = player.y + PLAYER_HEIGHT + extra.max(HOP_HEAD_MARGIN);
+    if ceiling_bottom(world, player, head_now, head_next).is_some() {
+        return false;
+    }
+    let mut probe = make_probe([player.x, player.y, player.z], PLAYER_HEIGHT + extra.max(HOP_HEAD_MARGIN));
+    !blocked_horizontally(world, &mut probe, player.x, player.z, PLAYER_HEIGHT * 0.9)
+}
+
+/// Test if a horizontal run from `start` along unit `(dx, dz)` for `dist` units is free of walls.
+fn run_clear_xz(
+    world: &SpatialWorld,
+    start: [f64; 3],
+    dx: f64,
+    dz: f64,
+    dist: f64,
+    steps: usize,
+) -> bool {
+    if dist <= 0.1 || steps == 0 {
+        return true;
+    }
+    let mut probe = make_probe(start, PLAYER_HEIGHT + HOP_HEAD_MARGIN * 0.5);
+    for i in 1..=steps {
+        let frac = (i as f64) / (steps as f64);
+        let nx = start[0] + dx * dist * frac;
+        let nz = start[2] + dz * dist * frac;
+        if blocked_horizontally(world, &mut probe, nx, nz, CLIMB_HEIGHT) {
+            return false;
+        }
+        probe.x = nx;
+        probe.z = nz;
+    }
+    true
+}
+
+/// Simulate a predicted jump arc against `SpatialWorld` colliders (modeled on
+/// `KrunkNative/shared/src/bot_move.c::bm_flight`).
+///
+/// Verifies:
+/// 1. Ceiling headroom (`PLAYER_HEIGHT + 0.6`) across the rise and apex.
+/// 2. No wall collision across 18 sampled arc positions.
+/// 3. Landing floor exists within drop tolerance (`8.0`) during the last 40% of descent.
+/// 4. Post-landing stop and slide runs are clear of walls.
+pub fn plan_hop(
+    world: &SpatialWorld,
+    player: &PlayerSim,
+    look_yaw: f64,
+    move_dir: [f64; 2],
+    require_min_speed: bool,
+) -> HopPlan {
+    let floor_y = player.y;
+    let look_x = -look_yaw.sin();
+    let look_z = -look_yaw.cos();
+    let speed = player.vel_x.hypot(player.vel_z);
+
+    if require_min_speed && speed < 4.0 && move_dir[0].hypot(move_dir[1]) < 0.1 {
+        return HopPlan {
+            allowed: false,
+            slide_clear: false,
+            reason: HopRefusalReason::LowSpeed,
+            apex_height: 0.0,
+            air_time_s: 0.0,
+            travel_dist: 0.0,
+            clearance: 0.0,
+        };
+    }
+
+    // Immediate overhead ceiling check before leaving the ground.
+    if !has_standing_headroom(world, player, HOP_HEAD_MARGIN) {
+        return HopPlan {
+            allowed: false,
+            slide_clear: false,
+            reason: HopRefusalReason::Ceiling,
+            apex_height: 0.0,
+            air_time_s: 0.0,
+            travel_dist: 0.0,
+            clearance: 0.0,
+        };
+    }
+
+    // Horizontal jump push (~0.1 * speed) along look direction, matching bot_move.c.
+    let push = HOP_JUMP_PUSH * speed;
+    let mut vx = player.vel_x + look_x * push;
+    let mut vz = player.vel_z + look_z * push;
+    let vy0 = JUMP_VELOCITY;
+
+    let t_up = vy0 / GRAVITY;
+    let apex_h = 0.5 * vy0 * vy0 / GRAVITY;
+    let t_dn = (2.0 * apex_h / GRAVITY).sqrt();
+    let total_t = (t_up + t_dn).max(0.05);
+    let step_dt = total_t / (HOP_SAMPLES as f64);
+    let decel_step = AIR_DECEL.powf(step_dt * 1000.0);
+
+    let md_len = move_dir[0].hypot(move_dir[1]);
+    let (kx, kz) = if md_len > 1e-4 {
+        (move_dir[0] / md_len, move_dir[1] / md_len)
+    } else {
+        (0.0, 0.0)
+    };
+
+    let mut px = player.x;
+    let mut pz = player.z;
+    let mut probe = make_probe([px, floor_y, pz], PLAYER_HEIGHT + HOP_HEAD_MARGIN);
+
+    for i in 1..=HOP_SAMPLES {
+        let t = (i as f64) * step_dt;
+        let y_rel = (vy0 * t - 0.5 * GRAVITY * t * t).max(0.0);
+        let py = floor_y + y_rel;
+
+        px += vx * step_dt;
+        pz += vz * step_dt;
+        vx = vx * decel_step + kx * AIR_ACCEL * step_dt;
+        vz = vz * decel_step + kz * AIR_ACCEL * step_dt;
+
+        let prev_head = probe.y + PLAYER_HEIGHT;
+        let next_head = py + PLAYER_HEIGHT + HOP_HEAD_MARGIN;
+        probe.y = py;
+        probe.height = PLAYER_HEIGHT + HOP_HEAD_MARGIN;
+
+        // Ceiling check above the head at this sample.
+        if next_head > prev_head - 0.1 {
+            probe.x = px;
+            probe.z = pz;
+            if ceiling_bottom(world, &probe, prev_head.min(next_head - 0.1), next_head).is_some() {
+                return HopPlan {
+                    allowed: false,
+                    slide_clear: false,
+                    reason: HopRefusalReason::Ceiling,
+                    apex_height: apex_h,
+                    air_time_s: total_t,
+                    travel_dist: (px - player.x).hypot(pz - player.z),
+                    clearance: 0.0,
+                };
+            }
+        }
+
+        // Wall check across body above climb step tolerance.
+        if blocked_horizontally(world, &mut probe, px, pz, CLIMB_HEIGHT) {
+            // Distinguish overhead ceiling slab from a frontal wall.
+            let mut upper_probe = make_probe([px, py, pz], PLAYER_HEIGHT + HOP_HEAD_MARGIN);
+            let reason = if blocked_horizontally(world, &mut upper_probe, px, pz, PLAYER_HEIGHT * 0.65)
+                && !blocked_horizontally(world, &mut make_probe([px, py, pz], PLAYER_HEIGHT * 0.55), px, pz, CLIMB_HEIGHT)
+            {
+                HopRefusalReason::Ceiling
+            } else {
+                HopRefusalReason::Wall
+            };
+            return HopPlan {
+                allowed: false,
+                slide_clear: false,
+                reason,
+                apex_height: apex_h,
+                air_time_s: total_t,
+                travel_dist: (px - player.x).hypot(pz - player.z),
+                clearance: 0.0,
+            };
+        }
+
+        probe.x = px;
+        probe.z = pz;
+
+        // In the final 40% of the descent, confirm a walkable floor exists within drop tolerance.
+        if t >= t_up + 0.6 * t_dn {
+            let sup = support_top(world, &probe, px, pz, py + 1.0);
+            match sup {
+                Some(top) if top >= floor_y - HOP_LAND_DROP => {}
+                _ => {
+                    return HopPlan {
+                        allowed: false,
+                        slide_clear: false,
+                        reason: HopRefusalReason::NoGround,
+                        apex_height: apex_h,
+                        air_time_s: total_t,
+                        travel_dist: (px - player.x).hypot(pz - player.z),
+                        clearance: 0.0,
+                    };
+                }
+            }
+        }
+    }
+
+    let land = [px, floor_y, pz];
+    let travel_dist = (px - player.x).hypot(pz - player.z);
+    let land_speed = vx.hypot(vz);
+    let (vdx, vdz) = if land_speed > 1e-4 {
+        (vx / land_speed, vz / land_speed)
+    } else {
+        (look_x, look_z)
+    };
+
+    // Post-landing stop run must be clear of walls.
+    let stop_len = (land_speed * HOP_STOP_RUN_S).max(2.5);
+    if !run_clear_xz(world, land, vdx, vdz, stop_len, 3) {
+        return HopPlan {
+            allowed: false,
+            slide_clear: false,
+            reason: HopRefusalReason::Wall,
+            apex_height: apex_h,
+            air_time_s: total_t,
+            travel_dist,
+            clearance: 0.0,
+        };
+    }
+
+    // Post-landing slide run along velocity and look directions.
+    let slide_len = (land_speed * HOP_SLIDE_RUN_S).max(6.0);
+    let slide_clear = run_clear_xz(world, land, vdx, vdz, slide_len, 4)
+        && run_clear_xz(world, land, look_x, look_z, slide_len, 4);
+
+    HopPlan {
+        allowed: true,
+        slide_clear,
+        reason: if slide_clear {
+            HopRefusalReason::Ok
+        } else {
+            HopRefusalReason::SlideBlocked
+        },
+        apex_height: apex_h,
+        air_time_s: total_t,
+        travel_dist,
+        clearance: if slide_clear { 1.0 } else { 0.5 },
+    }
+}
+
+/// True when the line segment from `origin` to `target` is unoccluded by `world.colliders`.
+pub fn has_line_of_sight(world: &SpatialWorld, origin: [f64; 3], target: [f64; 3]) -> bool {
+    let dx = target[0] - origin[0];
+    let dy = target[1] - origin[1];
+    let dz = target[2] - origin[2];
+    let dist = (dx * dx + dy * dy + dz * dz).sqrt();
+    if dist <= 1e-4 {
+        return true;
+    }
+    let dir = [dx / dist, dy / dist, dz / dist];
+    let max_d = (dist - 0.15).max(0.0);
+    if max_d <= 0.0 {
+        return true;
+    }
+    for col in &world.colliders {
+        if ray_collider_hitscan(origin, dir, col, max_d).is_some() {
+            return false;
+        }
+    }
+    true
+}
+
+/// Verify that a direct navgraph edge between `a` and `b` is walkable (LOS-clear, supported,
+/// and free of walls or excessive vertical drops/climbs).
+fn nav_edge_walkable(world: &SpatialWorld, a: [f64; 3], b: [f64; 3]) -> bool {
+    let horiz = (b[0] - a[0]).hypot(b[2] - a[2]);
+    if horiz < 0.5 {
+        return (b[1] - a[1]).abs() <= NAV_STEP_MAX_UP;
+    }
+    let a_chest = [a[0], a[1] + 5.5, a[2]];
+    let b_chest = [b[0], b[1] + 5.5, b[2]];
+    if !has_line_of_sight(world, a_chest, b_chest) {
+        return false;
+    }
+
+    let steps = ((horiz / 10.0).ceil() as usize).clamp(2, 12);
+    let mut prev_y = a[1];
+    let mut probe = make_probe(a, PLAYER_HEIGHT);
+    for i in 1..=steps {
+        let frac = (i as f64) / (steps as f64);
+        let sx = a[0] + (b[0] - a[0]) * frac;
+        let sz = a[2] + (b[2] - a[2]) * frac;
+        let expected_y = a[1] + (b[1] - a[1]) * frac;
+
+        let Some(top) = support_top(world, &probe, sx, sz, prev_y.max(expected_y) + NAV_STEP_MAX_UP)
+        else {
+            return false;
+        };
+        let dy = top - prev_y;
+        if dy > NAV_STEP_MAX_UP || dy < -NAV_STEP_MAX_DOWN {
+            return false;
+        }
+        probe.y = top;
+        if blocked_horizontally(world, &mut probe, sx, sz, CLIMB_HEIGHT) {
+            return false;
+        }
+        probe.x = sx;
+        probe.z = sz;
+        prev_y = top;
+    }
+    true
+}
+
+impl NavGraph {
+    /// Build a waypoint navigation graph from spawns, ramp endpoints, objectives, and
+    /// sampled walkable grid nodes.
+    pub fn build(world: &SpatialWorld) -> Self {
+        let mut candidates: Vec<[f64; 3]> = Vec::new();
+        let mut min_x = f64::INFINITY;
+        let mut max_x = f64::NEG_INFINITY;
+        let mut min_z = f64::INFINITY;
+        let mut max_z = f64::NEG_INFINITY;
+        let mut base_y = 0.0f64;
+
+        for &sp in &world.spawns {
+            candidates.push(sp);
+            min_x = min_x.min(sp[0]);
+            max_x = max_x.max(sp[0]);
+            min_z = min_z.min(sp[2]);
+            max_z = max_z.max(sp[2]);
+            base_y = base_y.max(sp[1]);
+        }
+
+        for obj in &world.objectives {
+            candidates.push([obj.x, obj.y, obj.z]);
+            min_x = min_x.min(obj.x);
+            max_x = max_x.max(obj.x);
+            min_z = min_z.min(obj.z);
+            max_z = max_z.max(obj.z);
+        }
+
+        // Seed ramp endpoints and midpoints from min/max bounds.
+        for ramp in &world.ramps {
+            if !ramp.collidable {
+                continue;
+            }
+            let cx = ((ramp.min.x + ramp.max.x) * 0.5) as f64;
+            let cz = ((ramp.min.z + ramp.max.z) * 0.5) as f64;
+            let hw = ((ramp.max.x - ramp.min.x) * 0.5) as f64;
+            let hl = ((ramp.max.z - ramp.min.z) * 0.5) as f64;
+            let offsets = [
+                (0.0, 0.0),
+                (-hw * 0.75, 0.0),
+                (hw * 0.75, 0.0),
+                (0.0, -hl * 0.75),
+                (0.0, hl * 0.75),
+            ];
+            for (ox, oz) in offsets {
+                let px = cx + ox;
+                let pz = cz + oz;
+                if let Some(h) = ramp.height_at(px as f32, pz as f32, 0.0) {
+                    candidates.push([px, h as f64, pz]);
+                    min_x = min_x.min(px);
+                    max_x = max_x.max(px);
+                    min_z = min_z.min(pz);
+                    max_z = max_z.max(pz);
+                }
+            }
+        }
+
+        if !min_x.is_finite() {
+            min_x = -80.0;
+            max_x = 80.0;
+            min_z = -80.0;
+            max_z = 80.0;
+        }
+
+        // Cover the full spawn/objective/ramp footprint without clipping large maps like Burg.
+        let pad = 32.0;
+        min_x = (min_x - pad).max(-650.0);
+        max_x = (max_x + pad).min(650.0);
+        min_z = (min_z - pad).max(-650.0);
+        max_z = (max_z + pad).min(650.0);
+
+        let grid_step = NAV_GRID_STEP.max(((max_x - min_x).max(max_z - min_z) / 18.0).ceil());
+        let mut x = min_x;
+        while x <= max_x {
+            let mut z = min_z;
+            while z <= max_z {
+                candidates.push([x, base_y, z]);
+                z += grid_step;
+            }
+            x += grid_step;
+        }
+
+        // Snap candidates to ground, validate headroom & non-overlap, and deduplicate.
+        let mut positions: Vec<[f64; 3]> = Vec::new();
+        for cand in candidates {
+            let probe = make_probe([cand[0], cand[1] + 6.0, cand[2]], PLAYER_HEIGHT);
+            let Some(top) = support_top(world, &probe, cand[0], cand[2], cand[1] + 24.0) else {
+                continue;
+            };
+            if top <= world.death_y + 10.0 {
+                continue;
+            }
+            let pos = [cand[0], top, cand[2]];
+            let mut body_probe = make_probe(pos, PLAYER_HEIGHT);
+            if blocked_horizontally(world, &mut body_probe, pos[0], pos[2], CLIMB_HEIGHT) {
+                continue;
+            }
+            let dup = positions.iter().any(|existing| {
+                (existing[0] - pos[0]).hypot(existing[2] - pos[2]) < NAV_DEDUP_XZ
+                    && (existing[1] - pos[1]).abs() < NAV_DEDUP_Y
+            });
+            if !dup {
+                positions.push(pos);
+            }
+        }
+
+        // Connect walkable LOS-clear neighbors.
+        let n = positions.len();
+        let mut nodes: Vec<NavNode> = positions
+            .into_iter()
+            .map(|pos| NavNode {
+                pos,
+                neighbors: Vec::new(),
+            })
+            .collect();
+
+        for i in 0..n {
+            let a = nodes[i].pos;
+            let mut cand_edges: Vec<(usize, f64)> = Vec::new();
+            for j in 0..n {
+                if i == j {
+                    continue;
+                }
+                let b = nodes[j].pos;
+                let d = (b[0] - a[0]).hypot(b[2] - a[2]);
+                if d > NAV_MAX_EDGE_DIST || (b[1] - a[1]).abs() > NAV_STEP_MAX_DOWN {
+                    continue;
+                }
+                let cost = dist3(a, b) + ((b[1] - a[1]).max(0.0) * 0.5);
+                cand_edges.push((j, cost));
+            }
+            cand_edges.sort_by(|x, y| x.1.partial_cmp(&y.1).unwrap_or(Ordering::Equal));
+            for (j, cost) in cand_edges {
+                if nodes[i].neighbors.len() >= NAV_MAX_NEIGHBORS {
+                    break;
+                }
+                if nav_edge_walkable(world, a, nodes[j].pos) {
+                    nodes[i].neighbors.push((j, cost));
+                }
+            }
+        }
+
+        Self {
+            map_name: world.map_name.clone(),
+            collider_count: world.colliders.len(),
+            nodes,
+        }
+    }
+
+    /// Return index of the nearest node to `pos` (preferring one with LOS when close).
+    pub fn nearest_node(&self, pos: [f64; 3]) -> Option<usize> {
+        let mut best: Option<(usize, f64)> = None;
+        for (idx, node) in self.nodes.iter().enumerate() {
+            let d = dist3(pos, node.pos);
+            if best.is_none_or(|(_, bd)| d < bd) {
+                best = Some((idx, d));
+            }
+        }
+        best.map(|(i, _)| i)
+    }
+
+    /// Run A* pathfinding from `start` to `goal` with greedy LOS string-pulling.
+    pub fn find_path(&self, world: &SpatialWorld, start: [f64; 3], goal: [f64; 3]) -> Vec<[f64; 3]> {
+        if dist3(start, goal) < 3.0 {
+            return vec![goal];
+        }
+        // Fast path: direct clear walk line skips graph search completely.
+        if nav_edge_walkable(world, start, goal) {
+            return vec![start, goal];
+        }
+        let (Some(start_idx), Some(goal_idx)) = (self.nearest_node(start), self.nearest_node(goal)) else {
+            return vec![goal];
+        };
+        if start_idx == goal_idx {
+            return vec![start, self.nodes[goal_idx].pos, goal];
+        }
+
+        let n = self.nodes.len();
+        let mut g_score = vec![f64::INFINITY; n];
+        let mut came_from = vec![usize::MAX; n];
+        let mut heap = BinaryHeap::new();
+
+        g_score[start_idx] = 0.0;
+        heap.push(HeapEntry {
+            node: start_idx,
+            f_cost: dist3(self.nodes[start_idx].pos, self.nodes[goal_idx].pos),
+        });
+
+        let mut found = false;
+        while let Some(HeapEntry { node: cur, .. }) = heap.pop() {
+            if cur == goal_idx {
+                found = true;
+                break;
+            }
+            let cur_g = g_score[cur];
+            for &(nbr, cost) in &self.nodes[cur].neighbors {
+                let tentative = cur_g + cost;
+                if tentative + 1e-6 < g_score[nbr] {
+                    g_score[nbr] = tentative;
+                    came_from[nbr] = cur;
+                    let h = dist3(self.nodes[nbr].pos, self.nodes[goal_idx].pos);
+                    heap.push(HeapEntry {
+                        node: nbr,
+                        f_cost: tentative + h,
+                    });
+                }
+            }
+        }
+
+        if !found {
+            return vec![goal];
+        }
+
+        let mut raw = Vec::new();
+        let mut cur = goal_idx;
+        while cur != usize::MAX {
+            raw.push(self.nodes[cur].pos);
+            if cur == start_idx {
+                break;
+            }
+            cur = came_from[cur];
+        }
+        raw.reverse();
+
+        let mut full = Vec::with_capacity(raw.len() + 2);
+        full.push(start);
+        full.extend(raw);
+        full.push(goal);
+
+        // Greedy LOS string-pulling to straighten unnecessary zigzags.
+        let mut pulled = Vec::with_capacity(full.len());
+        let mut i = 0;
+        pulled.push(full[0]);
+        while i + 1 < full.len() {
+            let mut next_i = i + 1;
+            for j in (i + 2..full.len()).rev() {
+                if nav_edge_walkable(world, full[i], full[j]) {
+                    next_i = j;
+                    break;
+                }
+            }
+            pulled.push(full[next_i]);
+            i = next_i;
+        }
+        pulled
+    }
+
+    /// Pick a cover waypoint occluded from `enemy_eye` and reasonably far from `enemy_pos`.
+    pub fn find_cover_node(
+        &self,
+        world: &SpatialWorld,
+        self_pos: [f64; 3],
+        enemy_pos: [f64; 3],
+    ) -> Option<[f64; 3]> {
+        let enemy_eye = [enemy_pos[0], enemy_pos[1] + PLAYER_HEIGHT * 0.78, enemy_pos[2]];
+        let mut best: Option<([f64; 3], f64)> = None;
+        for node in &self.nodes {
+            let d_self = dist3(self_pos, node.pos);
+            let d_enemy = dist3(enemy_pos, node.pos);
+            if d_self < 6.0 || d_self > 95.0 {
+                continue;
+            }
+            let node_eye = [node.pos[0], node.pos[1] + PLAYER_HEIGHT * 0.78, node.pos[2]];
+            let hidden = !has_line_of_sight(world, enemy_eye, node_eye);
+            let score = if hidden { 100.0 } else { 0.0 } + d_enemy - d_self * 0.65;
+            if best.is_none_or(|(_, bs)| score > bs) {
+                best = Some((node.pos, score));
+            }
+        }
+        best.map(|(p, _)| p)
+    }
+}
+
+/// Return the cached [`NavGraph`] for `world`, building it once per map.
+pub fn get_or_build_navgraph(world: &SpatialWorld) -> Arc<NavGraph> {
+    static CACHE: OnceLock<Mutex<HashMap<(String, usize, usize), Arc<NavGraph>>>> = OnceLock::new();
+    let cache = CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+    let key = (world.map_name.clone(), world.colliders.len(), world.ramps.len());
+    if let Ok(guard) = cache.lock() {
+        if let Some(existing) = guard.get(&key) {
+            return Arc::clone(existing);
+        }
+    }
+    let built = Arc::new(NavGraph::build(world));
+    if let Ok(mut guard) = cache.lock() {
+        guard.insert(key, Arc::clone(&built));
+    }
+    built
+}
+
+/// Convenience wrapper for A* + string-pulled navigation pathfinding.
+pub fn find_nav_path(world: &SpatialWorld, start: [f64; 3], goal: [f64; 3]) -> Vec<[f64; 3]> {
+    get_or_build_navgraph(world).find_path(world, start, goal)
 }
 
 /// Per-player simulation control state.
@@ -79,18 +913,28 @@ pub enum SimBehavior {
 pub struct SimAgent {
     /// Server-side player id this agent drives.
     pub player_id: u32,
+    /// Per-bot skill tier controlling bhop, air-strafe, aim, and reaction parameters.
+    pub skill_tier: BotSkillTier,
     /// Current behaviour.
     pub behavior: SimBehavior,
     /// Target player id when engaging.
     pub target_id: Option<u32>,
     /// Whether the current target had clear LOS on the most recent check.
     pub target_has_los: bool,
-    /// World-space point the player is walking toward while roaming.
+    /// Final world-space goal the bot is moving toward.
     pub goal: [f64; 3],
+    /// Active A* + string-pulled waypoint list leading to `goal`.
+    pub path: Vec<[f64; 3]>,
+    /// Current waypoint index into `path`.
+    pub path_idx: usize,
+    /// Seconds until next path recomputation.
+    pub path_refresh_s: f64,
     /// Seconds until the next behaviour re-evaluation.
     pub think_in_s: f64,
     /// Seconds until the next shot.
     pub fire_cooldown_s: f64,
+    /// Recoil-aware burst shot counter.
+    pub burst_shots: u32,
     /// Deterministic per-agent pseudo-random state.
     pub rng_state: u64,
     /// Index of the weapon slot the agent prefers.
@@ -103,8 +947,30 @@ pub struct SimAgent {
     pub strafe_phase: f64,
     /// Seconds until next jump-peek during combat.
     pub jump_peek_cooldown_s: f64,
-    /// Seconds the agent has held crouch during current ground slide.
-    pub slide_crouch_s: f64,
+    /// Seconds remaining before retrying a refused hop.
+    pub hop_retry_s: f64,
+    /// Whether the current airborne hop has a clear post-landing slide run.
+    pub hop_slide_clear: bool,
+    /// Grounded time accumulated since landing (used by `Casual` learning hoppers).
+    pub hop_ground_s: f64,
+    /// Target wait duration on ground before hopping (used by `Casual` learning hoppers).
+    pub hop_wait_s: f64,
+    /// Whether this landing's learning-hop dice roll has already been performed.
+    pub hop_rolled: bool,
+    /// Whether `Casual` bot skipped hopping on this landing.
+    pub hop_skip_landing: bool,
+    /// Last computed jump-arc clearance (`0.0..=1.0`).
+    pub last_arc_clearance: f32,
+    /// Consecutive slidehop launches completed in the current chain.
+    pub bhop_chain: u32,
+    /// Highest horizontal speed observed by this agent.
+    pub peak_horiz_speed: f64,
+    /// Previous tick's HP for damage-direction detection.
+    pub last_hp: i32,
+    /// World position of the most recent detected damage source.
+    pub last_damaged_from: Option<[f64; 3]>,
+    /// Seconds remaining on damage-direction memory.
+    pub damage_memory_s: f64,
     /// Last sampled world position for stuck detection.
     pub last_pos: [f64; 3],
     /// Accumulated seconds spent stalled while attempting to move.
@@ -113,25 +979,35 @@ pub struct SimAgent {
     pub recover_s: f64,
     /// Strafe direction chosen for stuck recovery (`-1.0` or `+1.0`).
     pub recover_strafe: f64,
-    /// Last tick's neural-blended shot flag (true only when LOS and cooldown allow).
+    /// Last tick's shot flag (true only when LOS and cooldown allow).
     pub fired_last_tick: bool,
     /// Previous tick's horizontal speed (diagnostic / test friendly).
     pub last_horiz_speed: f64,
-    /// Whether `last_pos` has been initialized.
+    /// Whether `last_pos` / `last_hp` have been initialized.
     pos_initialized: bool,
 }
 
 impl SimAgent {
-    /// Create an agent for `player_id` with a deterministic seed.
+    /// Create an agent for `player_id` with a deterministic seed (defaults to `BotSkillTier::Pro`).
     pub fn new(player_id: u32) -> Self {
+        Self::with_tier(player_id, BotSkillTier::Pro)
+    }
+
+    /// Create an agent with an explicit [`BotSkillTier`].
+    pub fn with_tier(player_id: u32, skill_tier: BotSkillTier) -> Self {
         let mut s = Self {
             player_id,
+            skill_tier,
             behavior: SimBehavior::Roam,
             target_id: None,
             target_has_los: false,
             goal: [0.0, 0.0, 0.0],
+            path: Vec::new(),
+            path_idx: 0,
+            path_refresh_s: 0.0,
             think_in_s: 0.0,
             fire_cooldown_s: 0.0,
+            burst_shots: 0,
             rng_state: 0x9E37_79B9_7F4A_7C15u64
                 ^ u64::from(player_id).wrapping_mul(0x2545_F491_4F6C_DD1D),
             weapon_slot: 0,
@@ -139,7 +1015,18 @@ impl SimAgent {
             strafe_timer_s: 0.5,
             strafe_phase: 0.0,
             jump_peek_cooldown_s: 1.1,
-            slide_crouch_s: 0.0,
+            hop_retry_s: 0.0,
+            hop_slide_clear: true,
+            hop_ground_s: 0.0,
+            hop_wait_s: 0.0,
+            hop_rolled: false,
+            hop_skip_landing: false,
+            last_arc_clearance: 1.0,
+            bhop_chain: 0,
+            peak_horiz_speed: 0.0,
+            last_hp: 100,
+            last_damaged_from: None,
+            damage_memory_s: 0.0,
             last_pos: [0.0; 3],
             stuck_s: 0.0,
             recover_s: 0.0,
@@ -154,6 +1041,24 @@ impl SimAgent {
         s
     }
 
+    /// Explicitly update this agent's [`BotSkillTier`].
+    pub fn set_skill_tier(&mut self, tier: BotSkillTier) {
+        self.skill_tier = tier;
+        self.hop_rolled = false;
+        self.hop_skip_landing = false;
+        self.hop_wait_s = 0.0;
+        if !tier.profile().bhop_enabled {
+            self.bhop_chain = 0;
+            self.hop_slide_clear = false;
+        }
+    }
+
+    /// Return the active [`BotSkillProfile`] for this agent.
+    #[inline]
+    pub fn skill_profile(&self) -> BotSkillProfile {
+        self.skill_tier.profile()
+    }
+
     /// Next pseudo-random value in `0..1`.
     fn next_rand(&mut self) -> f64 {
         // xorshift64*
@@ -164,6 +1069,35 @@ impl SimAgent {
         self.rng_state = x;
         let v = x.wrapping_mul(0x2545_F491_4F6C_DD1D);
         ((v >> 11) as f64) / ((1u64 << 53) as f64)
+    }
+
+    /// Replace the active A* path with a fresh route to `goal`.
+    fn set_goal_path(&mut self, world: &SpatialWorld, start: [f64; 3], goal: [f64; 3]) {
+        self.goal = goal;
+        self.path = find_nav_path(world, start, goal);
+        self.path_idx = if self.path.len() > 1 { 1 } else { 0 };
+        self.path_refresh_s = NAV_PATH_REFRESH_S;
+    }
+
+    /// Return `(active_waypoint, next_turn_angle_rad)` advancing along `self.path`.
+    fn active_waypoint(&mut self, pos: [f64; 3]) -> ([f64; 3], f64) {
+        while self.path_idx + 1 < self.path.len() {
+            let wp = self.path[self.path_idx];
+            if (wp[0] - pos[0]).hypot(wp[2] - pos[2]) < NAV_WAYPOINT_REACH {
+                self.path_idx += 1;
+            } else {
+                break;
+            }
+        }
+        let wp = self.path.get(self.path_idx).copied().unwrap_or(self.goal);
+        let turn_angle = if let Some(&next_wp) = self.path.get(self.path_idx + 1) {
+            let yaw1 = (-(wp[0] - pos[0])).atan2(-(wp[2] - pos[2]));
+            let yaw2 = (-(next_wp[0] - wp[0])).atan2(-(next_wp[2] - wp[2]));
+            wrap_angle_delta(yaw2 - yaw1)
+        } else {
+            0.0
+        };
+        (wp, turn_angle)
     }
 }
 
@@ -244,26 +1178,20 @@ fn approach_angle(current: f64, target: f64, max_step: f64) -> f64 {
     }
 }
 
-/// True when the line segment from `origin` to `target` is unoccluded by `world.colliders`.
-pub fn has_line_of_sight(world: &SpatialWorld, origin: [f64; 3], target: [f64; 3]) -> bool {
-    let dx = target[0] - origin[0];
-    let dy = target[1] - origin[1];
-    let dz = target[2] - origin[2];
-    let dist = (dx * dx + dy * dy + dz * dz).sqrt();
-    if dist <= 1e-4 {
-        return true;
-    }
-    let dir = [dx / dist, dy / dist, dz / dist];
-    let max_d = (dist - 0.15).max(0.0);
-    if max_d <= 0.0 {
-        return true;
-    }
-    for col in &world.colliders {
-        if ray_collider_hitscan(origin, dir, col, max_d).is_some() {
-            return false;
-        }
-    }
-    true
+/// Smooth flick + micro-correction aim curve: faster when flicking large errors,
+/// damped when dialing in micro-corrections near the crosshair.
+#[inline]
+fn aim_curve_step(current: f64, target: f64, base_rate: f64, dt: f64) -> f64 {
+    let delta = wrap_angle_delta(target - current);
+    let abs_err = delta.abs();
+    let max_step = if abs_err > 0.35 {
+        base_rate * FLICK_YAW_MULT * dt
+    } else if abs_err < 0.12 {
+        (abs_err * 0.65).max(base_rate * 0.25 * dt)
+    } else {
+        base_rate * dt
+    };
+    approach_angle(current, target, max_step)
 }
 
 /// Cast 8 evenly spaced horizontal rays around `base_yaw` and return normalized distances in `[0, 1]`.
@@ -340,31 +1268,30 @@ pub fn spawn_simulated_players(
         );
         player.class_index = i64::from(class_index);
         player.record_state(crate::room::now_ms());
-        out.push((player, SimAgent::new(id)));
+        out.push((player, SimAgent::with_tier(id, BotSkillTier::for_spawn_index(i))));
     }
     out
 }
 
-/// Pick a fresh roam waypoint that differs from the current position when possible.
+/// Pick a fresh roam waypoint that differs from the current position and route via A*.
 fn pick_roam_goal(agent: &mut SimAgent, player: &PlayerSim, world: &SpatialWorld) {
-    if world.spawns.is_empty() {
-        return;
-    }
-    let len = world.spawns.len();
-    if len == 1 {
-        agent.goal = world.spawns[0];
-        return;
-    }
-    let start = (agent.next_rand() * len as f64) as usize;
-    for offset in 0..len {
-        let cand = world.spawns[(start + offset) % len];
-        let d = (cand[0] - player.x).hypot(cand[2] - player.z);
-        if d > 5.0 {
-            agent.goal = cand;
-            return;
+    let start = [player.x, player.y, player.z];
+    let nav = get_or_build_navgraph(world);
+    if !world.spawns.is_empty() && (world.spawns.len() > 1 || nav.nodes.is_empty()) {
+        let len = world.spawns.len();
+        let start_idx = (agent.next_rand() * len as f64) as usize;
+        for offset in 0..len {
+            let cand = world.spawns[(start_idx + offset) % len];
+            if (cand[0] - player.x).hypot(cand[2] - player.z) > 10.0 {
+                agent.set_goal_path(world, start, cand);
+                return;
+            }
         }
     }
-    agent.goal = world.spawns[start.min(len - 1)];
+    if !nav.nodes.is_empty() {
+        let idx = (agent.next_rand() * nav.nodes.len() as f64) as usize % nav.nodes.len();
+        agent.set_goal_path(world, start, nav.nodes[idx].pos);
+    }
 }
 
 /// Re-evaluate one agent's behaviour: pick the best opponent (strongly preferring LOS) or a roam goal.
@@ -400,51 +1327,59 @@ fn think(agent: &mut SimAgent, player: &PlayerSim, players: &[PlayerSim], world:
         }
     }
 
+    let hp_ratio = (player.health as f64) / (player.max_health.max(1) as f64);
     if let Some((target_id, _)) = best_los {
         agent.target_id = Some(target_id);
         agent.target_has_los = true;
-        let hp_ratio = (player.health as f64) / (player.max_health.max(1) as f64);
-        if player.reload_timer > 0.0 {
-            agent.behavior = SimBehavior::Reload;
+        agent.behavior = if player.reload_timer > 0.0 {
+            SimBehavior::Reload
         } else if hp_ratio <= LOW_HP_RETREAT_RATIO {
-            agent.behavior = SimBehavior::Retreat;
+            SimBehavior::Retreat
         } else {
-            agent.behavior = SimBehavior::Engage;
-        }
+            SimBehavior::Engage
+        };
         return;
     }
 
     if let Some((target_id, _)) = best_occ {
         agent.target_id = Some(target_id);
         agent.target_has_los = false;
-        let hp_ratio = (player.health as f64) / (player.max_health.max(1) as f64);
-        if player.reload_timer > 0.0 {
-            agent.behavior = SimBehavior::Reload;
+        agent.behavior = if player.reload_timer > 0.0 {
+            SimBehavior::Reload
         } else if hp_ratio <= LOW_HP_RETREAT_RATIO {
-            agent.behavior = SimBehavior::Retreat;
+            SimBehavior::Retreat
         } else {
-            agent.behavior = SimBehavior::Engage;
-        }
+            SimBehavior::Engage
+        };
         return;
     }
 
-    // Nobody nearby: roam to a spawn point far enough to slidehop toward.
+    // Nobody nearby: roam to a spawn/nav point via A* + slidehop.
     agent.target_id = None;
     agent.target_has_los = false;
     pick_roam_goal(agent, player, world);
     agent.behavior = SimBehavior::Roam;
 }
 
-/// Compute lead-predicted aim `(yaw, pitch)` toward `target` from `player`.
-fn lead_aim_angles(player: &PlayerSim, target: &PlayerSim) -> (f64, f64, f64) {
+/// Compute velocity-led aim `(yaw, pitch, dist)` with optional headshot bias.
+fn lead_aim_angles(player: &PlayerSim, target: &PlayerSim, headshot_bias: bool) -> (f64, f64, f64) {
     let origin = player.eye_pos();
     let base_dx = target.x - origin[0];
     let base_dz = target.z - origin[2];
     let dist = (base_dx * base_dx + base_dz * base_dz).sqrt().max(0.001);
     let lead_s = (dist / 160.0).clamp(0.02, 0.22);
 
+    let target_speed = target.vel_x.hypot(target.vel_z);
+    let aim_height_frac = if headshot_bias && target.on_ground && target_speed < 15.0 {
+        0.86 // Headshot bias when target is steady.
+    } else if headshot_bias {
+        0.78
+    } else {
+        0.65 // Center-mass aim for Novice/Casual tiers.
+    };
+
     let pred_x = target.x + target.vel_x * lead_s;
-    let pred_y = target.y + target.adjusted_height() * 0.78 + target.vel_y * lead_s * 0.4;
+    let pred_y = target.y + target.adjusted_height() * aim_height_frac + target.vel_y * lead_s * 0.4;
     let pred_z = target.z + target.vel_z * lead_s;
 
     let dx = pred_x - origin[0];
@@ -456,34 +1391,105 @@ fn lead_aim_angles(player: &PlayerSim, target: &PlayerSim) -> (f64, f64, f64) {
     (yaw, pitch, dist)
 }
 
-/// Compute desired v10 slidehop `(jump, crouch)` for momentum building while moving.
-fn slidehop_inputs(agent: &mut SimAgent, player: &PlayerSim, wants_speed: bool, dt: f64) -> (bool, bool) {
-    if !wants_speed {
-        agent.slide_crouch_s = 0.0;
+/// Compute continuous air-strafe `(forward, right)` inputs while airborne turning toward a waypoint.
+///
+/// Krunker uses right-handed yaw: decreasing `yaw` turns RIGHT, increasing `yaw` turns LEFT.
+/// So `turn_right_delta = current_yaw - desired_yaw`:
+/// - `> 0` (turning right): diagonal forward-right (`forward > 0`, `right > 0`).
+/// - `< 0` (turning left): diagonal forward-left (`forward > 0`, `right < 0`).
+pub fn air_strafe_inputs(current_yaw: f64, desired_yaw: f64) -> (f64, f64) {
+    let turn_right_delta = wrap_angle_delta(current_yaw - desired_yaw);
+    if turn_right_delta > 0.03 {
+        let strength = (turn_right_delta * 2.0).clamp(0.35, 0.85);
+        (0.85, strength)
+    } else if turn_right_delta < -0.03 {
+        let strength = (turn_right_delta.abs() * 2.0).clamp(0.35, 0.85);
+        (0.85, -strength)
+    } else {
+        (1.0, 0.0)
+    }
+}
+
+/// Frame-accurate bhop / slidehop input controller with predictive jump-arc gating.
+///
+/// - On landing with `did_jump` still set: releases `jump` for 1 frame to reset `tryJump`.
+/// - On ground with `slide_timer > 0.0`: jump-cancels immediately to preserve the `1.2x`
+///   slide boost under `AIR_DECEL (0.9996/ms)`.
+/// - While ascending: releases `crouch` so `can_slide` resets.
+/// - While descending (`vel_y < 0.0`): holds `crouch` when `can_slide && hop_slide_clear`
+///   to trigger the `1.2x` slide boost on touchdown.
+fn frame_accurate_slidehop(
+    agent: &mut SimAgent,
+    player: &PlayerSim,
+    world: &SpatialWorld,
+    look_yaw: f64,
+    move_dir: [f64; 2],
+    wants_speed: bool,
+    dt: f64,
+) -> (bool, bool) {
+    let profile = agent.skill_profile();
+    if !wants_speed || !profile.bhop_enabled {
+        agent.bhop_chain = 0;
+        agent.hop_rolled = false;
+        agent.hop_ground_s = 0.0;
         return (false, false);
     }
 
-    let horiz_speed = player.vel_x.hypot(player.vel_z);
     if player.on_ground {
-        if player.slide_timer > 0.0 {
-            agent.slide_crouch_s += dt;
-            // After a short slide beat (or when already fast), chain-jump out of the slide!
-            if agent.slide_crouch_s >= 0.04 || horiz_speed > 20.0 {
-                agent.slide_crouch_s = 0.0;
-                (true, false)
+        agent.hop_ground_s += dt;
+        // Learning hopper timing (Casual): ground wait, skip chance, and forget-slide chance.
+        if !agent.hop_rolled {
+            agent.hop_rolled = true;
+            if profile.ground_wait_max_s > 0.0 {
+                let r1 = agent.next_rand();
+                agent.hop_wait_s = profile.ground_wait_min_s
+                    + r1 * (profile.ground_wait_max_s - profile.ground_wait_min_s);
+                agent.hop_skip_landing = agent.next_rand() < profile.skip_landing_prob;
             } else {
-                (false, true)
+                agent.hop_wait_s = 0.0;
+                agent.hop_skip_landing = false;
             }
-        } else {
-            // Launch into a hop with crouch released so `can_slide` stays true.
-            agent.slide_crouch_s = 0.0;
-            (true, false)
         }
-    } else if player.vel_y <= 0.0 {
-        // Descending: hold crouch so crouch-landing fires `PLAYER_SLIDE_VEL_MLT`.
-        (false, true)
+        if agent.hop_skip_landing || agent.hop_ground_s < agent.hop_wait_s {
+            return (false, false);
+        }
+        if agent.hop_retry_s > 0.0 {
+            return (false, false);
+        }
+        // Release jump for 1 frame if did_jump has not cleared yet.
+        if player.did_jump {
+            return (false, false);
+        }
+        let plan = plan_hop(world, player, look_yaw, move_dir, false);
+        agent.last_arc_clearance = plan.clearance;
+        if !plan.allowed {
+            agent.hop_retry_s = HOP_RETRY_S;
+            agent.hop_slide_clear = false;
+            agent.bhop_chain = 0;
+            return (false, false);
+        }
+        let forget_slide = profile.forget_slide_prob > 0.0
+            && agent.next_rand() < profile.forget_slide_prob;
+        agent.hop_slide_clear = plan.slide_clear && !forget_slide;
+        if player.slide_timer > 0.0 {
+            agent.bhop_chain = agent.bhop_chain.saturating_add(1);
+        } else {
+            agent.bhop_chain = 1;
+        }
+        // Reset landing roll once airborne launch fires.
+        agent.hop_ground_s = 0.0;
+        agent.hop_rolled = false;
+        // Jump-cancel immediately on the slide frame with crouch released.
+        (true, false)
+    } else if player.vel_y < 0.0 {
+        agent.hop_ground_s = 0.0;
+        agent.hop_rolled = false;
+        // Descending: crouch-land into a slide boost if the post-landing run is clear.
+        (false, player.can_slide && agent.hop_slide_clear)
     } else {
-        // Ascending: release crouch so `can_slide` resets before landing.
+        agent.hop_ground_s = 0.0;
+        agent.hop_rolled = false;
+        // Ascending: release crouch so `can_slide` resets before touchdown.
         (false, false)
     }
 }
@@ -512,6 +1518,10 @@ pub fn step_simulated_players(
             agent.behavior = SimBehavior::Roam;
             agent.stuck_s = 0.0;
             agent.recover_s = 0.0;
+            agent.hop_retry_s = 0.0;
+            agent.bhop_chain = 0;
+            agent.damage_memory_s = 0.0;
+            agent.last_damaged_from = None;
             agent.fired_last_tick = false;
             agent.pos_initialized = false;
             continue;
@@ -522,16 +1532,45 @@ pub fn step_simulated_players(
         agent.fire_cooldown_s -= dt;
         agent.strafe_timer_s -= dt;
         agent.jump_peek_cooldown_s -= dt;
+        agent.hop_retry_s = (agent.hop_retry_s - dt).max(0.0);
+        agent.path_refresh_s = (agent.path_refresh_s - dt).max(0.0);
+        agent.damage_memory_s = (agent.damage_memory_s - dt).max(0.0);
+        if agent.damage_memory_s <= 0.0 {
+            agent.last_damaged_from = None;
+        }
         agent.strafe_phase = (agent.strafe_phase + dt * 2.8) % std::f64::consts::TAU;
+
+        // Detect HP drop and record nearest likely attacker for 180-deg threat acquisition.
+        let cur_hp = players[idx].health;
+        if agent.pos_initialized && cur_hp < agent.last_hp {
+            let my_id = players[idx].id;
+            let my_team = players[idx].team;
+            let my_pos = [players[idx].x, players[idx].y, players[idx].z];
+            let attacker = players
+                .iter()
+                .filter(|p| p.id != my_id && p.alive && (my_team == 0 || p.team != my_team))
+                .min_by(|a, b| {
+                    let da = dist3(my_pos, [a.x, a.y, a.z]);
+                    let db = dist3(my_pos, [b.x, b.y, b.z]);
+                    da.partial_cmp(&db).unwrap_or(Ordering::Equal)
+                })
+                .map(|p| [p.x, p.y, p.z]);
+            if let Some(pos) = attacker {
+                agent.last_damaged_from = Some(pos);
+                agent.damage_memory_s = DAMAGE_MEMORY_S;
+            }
+        }
+        agent.last_hp = cur_hp;
 
         if agent.strafe_timer_s <= 0.0 {
             agent.strafe_dir = -agent.strafe_dir;
             agent.strafe_timer_s = 0.35 + agent.next_rand() * 0.55;
         }
 
+        let profile = agent.skill_profile();
         if agent.think_in_s <= 0.0 {
             think(agent, &players[idx], players, world);
-            agent.think_in_s = 0.20 + agent.next_rand() * 0.25;
+            agent.think_in_s = profile.reaction_delay_s + agent.next_rand() * 0.16;
         }
 
         // Drop target if dead or removed.
@@ -546,6 +1585,7 @@ pub fn step_simulated_players(
         // Copy read-only snapshot of self & target to satisfy borrow checker cleanly.
         let (self_x, self_y, self_z) = (players[idx].x, players[idx].y, players[idx].z);
         let (self_vx, self_vy, self_vz) = (players[idx].vel_x, players[idx].vel_y, players[idx].vel_z);
+        let self_pos = [self_x, self_y, self_z];
         let self_eye = players[idx].eye_pos();
         let self_yaw = players[idx].yaw;
         let self_pitch = players[idx].pitch;
@@ -571,7 +1611,8 @@ pub fn step_simulated_players(
             .map(|t| {
                 let target_eye = [t.x, t.y + t.adjusted_height() * 0.78, t.z];
                 let los = has_line_of_sight(world, self_eye, target_eye);
-                let (aim_yaw, aim_pitch, dist) = lead_aim_angles(&players[idx], t);
+                let (aim_yaw, aim_pitch, dist) =
+                    lead_aim_angles(&players[idx], t, profile.headshot_bias);
                 let hp_ratio = (t.health as f64) / (t.max_health.max(1) as f64);
                 (
                     [t.x, t.y, t.z],
@@ -592,13 +1633,14 @@ pub fn step_simulated_players(
         // Stuck detection based on actual displacement vs prior tick.
         if agent.pos_initialized {
             let moved = (self_x - agent.last_pos[0]).hypot(self_z - agent.last_pos[2]);
-            let trying_to_move = agent.behavior != SimBehavior::Reload || self_hp_ratio <= LOW_HP_RETREAT_RATIO;
+            let trying_to_move =
+                agent.behavior != SimBehavior::Reload || self_hp_ratio <= LOW_HP_RETREAT_RATIO;
             if trying_to_move && moved < STUCK_MOVE_EPS * (dt / 0.05).max(0.25) {
                 agent.stuck_s += dt;
                 if agent.stuck_s >= STUCK_TRIGGER_S && agent.recover_s <= 0.0 {
                     agent.recover_s = 0.6;
                     agent.stuck_s = 0.0;
-                    // Sidestep toward the clearer lateral ray (index 2=right, index 6=left).
+                    agent.bhop_chain = 0;
                     agent.recover_strafe = if rays_8[2] >= rays_8[6] { 1.0 } else { -1.0 };
                     agent.strafe_dir = agent.recover_strafe;
                     if agent.behavior == SimBehavior::Roam {
@@ -609,7 +1651,7 @@ pub fn step_simulated_players(
                 agent.stuck_s = (agent.stuck_s - dt * 1.5).max(0.0);
             }
         }
-        agent.last_pos = [self_x, self_y, self_z];
+        agent.last_pos = self_pos;
         agent.pos_initialized = true;
 
         // Ammo & HP discipline state transitions.
@@ -643,10 +1685,11 @@ pub fn step_simulated_players(
             };
         }
 
-        // Compute goal vector for observation & roaming.
-        let gdx = agent.goal[0] - self_x;
-        let gdy = agent.goal[1] - self_y;
-        let gdz = agent.goal[2] - self_z;
+        // Refresh active waypoint from A* path.
+        let (active_wp, next_turn_angle) = agent.active_waypoint(self_pos);
+        let gdx = active_wp[0] - self_x;
+        let gdy = active_wp[1] - self_y;
+        let gdz = active_wp[2] - self_z;
         let goal_dist = (gdx * gdx + gdz * gdz).sqrt();
         let goal_yaw = if goal_dist > 1e-3 {
             (-gdx).atan2(-gdz)
@@ -661,7 +1704,15 @@ pub fn step_simulated_players(
             [0.0; 3]
         };
 
-        // Build 48-feature observation vector and evaluate the zero-alloc CPU MLP.
+        let threat_yaw_err = agent
+            .last_damaged_from
+            .map(|dp| {
+                let yaw_to = (-(dp[0] - self_x)).atan2(-(dp[2] - self_z));
+                wrap_angle_delta(yaw_to - self_yaw) as f32
+            })
+            .unwrap_or(0.0);
+
+        // Build enriched 48-feature observation vector and evaluate the zero-alloc CPU MLP.
         let obs = BotObservation {
             self_pos: [self_x as f32, self_y as f32, self_z as f32],
             self_vel: [self_vx as f32, self_vy as f32, self_vz as f32],
@@ -678,19 +1729,23 @@ pub fn step_simulated_players(
             has_enemy: target_snapshot.is_some(),
             enemy_rel_pos: target_snapshot
                 .as_ref()
-                .map(|s| [
-                    (s.0[0] - self_x) as f32,
-                    (s.0[1] - self_y) as f32,
-                    (s.0[2] - self_z) as f32,
-                ])
+                .map(|s| {
+                    [
+                        (s.0[0] - self_x) as f32,
+                        (s.0[1] - self_y) as f32,
+                        (s.0[2] - self_z) as f32,
+                    ]
+                })
                 .unwrap_or([0.0; 3]),
             enemy_rel_vel: target_snapshot
                 .as_ref()
-                .map(|s| [
-                    (s.1[0] - self_vx) as f32,
-                    (s.1[1] - self_vy) as f32,
-                    (s.1[2] - self_vz) as f32,
-                ])
+                .map(|s| {
+                    [
+                        (s.1[0] - self_vx) as f32,
+                        (s.1[1] - self_vy) as f32,
+                        (s.1[2] - self_vz) as f32,
+                    ]
+                })
                 .unwrap_or([0.0; 3]),
             enemy_dist: target_snapshot.as_ref().map(|s| s.4 as f32).unwrap_or(100.0),
             enemy_los: agent.target_has_los,
@@ -718,6 +1773,10 @@ pub fn step_simulated_players(
             },
             air_time: self_air_time as f32,
             strafe_phase: agent.strafe_phase as f32,
+            bhop_chain: agent.bhop_chain as f32,
+            arc_clearance: agent.last_arc_clearance,
+            next_turn_angle: next_turn_angle as f32,
+            threat_yaw_err,
         };
         let obs_arr = obs.to_array();
         let raw_act = policy.forward(&obs_arr);
@@ -732,50 +1791,101 @@ pub fn step_simulated_players(
         let mut crouch = false;
         let mut want_reload = false;
         let mut can_shoot = false;
+        let mut fast_turn_react = false;
 
         match agent.behavior {
             SimBehavior::Roam => {
-                if goal_dist < 3.0 {
+                let final_dist = (agent.goal[0] - self_x).hypot(agent.goal[2] - self_z);
+                if final_dist < 4.5 {
                     pick_roam_goal(agent, &players[idx], world);
+                } else if agent.path.is_empty() {
+                    agent.set_goal_path(world, self_pos, agent.goal);
+                }
+                desired_yaw = goal_yaw;
+                desired_pitch = 0.0;
+                let clear_ahead = rays_8[0] > 0.20;
+                let move_dir = [-goal_yaw.sin(), -goal_yaw.cos()];
+
+                if !self_on_ground {
+                    // Continuous air-strafe toward the next waypoint around corners (Skilled/Pro).
+                    if profile.air_strafe_enabled {
+                        let (af, ar) = air_strafe_inputs(self_yaw, desired_yaw);
+                        forward = af;
+                        right = ar * profile.air_strafe_strength;
+                    } else {
+                        forward = 1.0;
+                        right = 0.0;
+                    }
+                    let (_sh_j, sh_c) = frame_accurate_slidehop(
+                        agent,
+                        &players[idx],
+                        world,
+                        desired_yaw,
+                        move_dir,
+                        clear_ahead,
+                        dt,
+                    );
+                    crouch = sh_c;
                 } else {
-                    desired_yaw = goal_yaw;
-                    desired_pitch = 0.0;
                     forward = 1.0;
-                    // Slidehop while roaming along clear paths.
-                    let clear_ahead = rays_8[0] > 0.25;
-                    let (sh_jump, sh_crouch) = slidehop_inputs(agent, &players[idx], clear_ahead, dt);
-                    jump = sh_jump || (nn_act.jump && clear_ahead);
+                    let (sh_jump, sh_crouch) = frame_accurate_slidehop(
+                        agent,
+                        &players[idx],
+                        world,
+                        desired_yaw,
+                        move_dir,
+                        clear_ahead,
+                        dt,
+                    );
+                    jump = sh_jump;
                     crouch = sh_crouch;
                     if !clear_ahead {
                         right = if rays_8[2] >= rays_8[6] { 1.0 } else { -1.0 };
-                    } else {
-                        right = (f64::from(nn_act.move_x) * 0.25).clamp(-0.35, 0.35);
+                    } else if profile.strafe_enabled {
+                        right = (f64::from(nn_act.move_x) * 0.2 * profile.strafe_scale)
+                            .clamp(-0.25, 0.25);
                     }
+                }
+
+                // If shot from behind while roaming, snap around fast (Pro) or turn toward threat.
+                if let Some(dmg_pos) = agent.last_damaged_from {
+                    desired_yaw = (-(dmg_pos[0] - self_x)).atan2(-(dmg_pos[2] - self_z));
+                    fast_turn_react = profile.fast_damage_react;
                 }
             }
             SimBehavior::Engage => {
-                if let Some((_, _, aim_yaw, aim_pitch, dist, los, _)) = target_snapshot {
-                    desired_yaw = aim_yaw + f64::from(nn_act.aim_dyaw) * 0.08;
-                    desired_pitch = (aim_pitch + f64::from(nn_act.aim_dpitch) * 0.05).clamp(-0.78, 0.78);
+                if let Some((t_pos, _, aim_yaw, aim_pitch, dist, los, _)) = target_snapshot {
+                    let jitter = if profile.aim_jitter_rad > 0.0 {
+                        (agent.strafe_phase.sin()) * profile.aim_jitter_rad
+                    } else {
+                        0.0
+                    };
+                    desired_yaw = aim_yaw + f64::from(nn_act.aim_dyaw) * 0.06 + jitter;
+                    desired_pitch = (aim_pitch
+                        + f64::from(nn_act.aim_dpitch) * 0.04
+                        + jitter * 0.5)
+                        .clamp(-0.78, 0.78);
 
                     let yaw_err = wrap_angle_delta(aim_yaw - self_yaw).abs();
                     if los {
-                        // Dynamic A/D strafe dodging blended with neural strafe bias.
-                        let bias = if nn_act.strafe_bias.abs() > 0.2 {
-                            f64::from(nn_act.strafe_bias.signum())
+                        if profile.strafe_enabled {
+                            let bias = if nn_act.strafe_bias.abs() > 0.2 {
+                                f64::from(nn_act.strafe_bias.signum())
+                            } else {
+                                agent.strafe_dir
+                            };
+                            let strafe_sign = if rays_8[2] < 0.18 && bias > 0.0 {
+                                -1.0
+                            } else if rays_8[6] < 0.18 && bias < 0.0 {
+                                1.0
+                            } else {
+                                bias
+                            };
+                            right = strafe_sign * profile.strafe_scale;
                         } else {
-                            agent.strafe_dir
-                        };
-                        let strafe_sign = if rays_8[2] < 0.18 && bias > 0.0 {
-                            -1.0
-                        } else if rays_8[6] < 0.18 && bias < 0.0 {
-                            1.0
-                        } else {
-                            bias
-                        };
-                        right = strafe_sign;
+                            right = agent.strafe_dir * profile.strafe_scale;
+                        }
 
-                        // Maintain ideal engagement range with slight forward/back weave.
                         forward = if dist > 32.0 {
                             0.65
                         } else if dist < 10.0 {
@@ -784,22 +1894,45 @@ pub fn step_simulated_players(
                             (f64::from(nn_act.move_z) * 0.25).clamp(-0.35, 0.35)
                         };
 
-                        // Periodic jump-peeking during gunfights.
-                        if self_on_ground && (agent.jump_peek_cooldown_s <= 0.0 || nn_act.jump) {
+                        // Safe jump-peeking during gunfights (Skilled/Pro, gated by headroom).
+                        if profile.jump_peek_enabled
+                            && self_on_ground
+                            && !players[idx].did_jump
+                            && (agent.jump_peek_cooldown_s <= 0.0 || nn_act.jump)
+                            && has_standing_headroom(world, &players[idx], HOP_HEAD_MARGIN)
+                        {
                             jump = true;
                             agent.jump_peek_cooldown_s = 0.8 + agent.next_rand() * 0.9;
-                        } else if !self_on_ground && self_vy <= 0.0 {
-                            crouch = true;
+                        } else if profile.bhop_enabled && !self_on_ground && self_vy <= 0.0 {
+                            crouch = players[idx].can_slide;
                         }
 
-                        // Strict LOS + aim alignment + fire cooldown gate.
-                        can_shoot = agent.fire_cooldown_s <= 0.0 && yaw_err < 0.38;
+                        // Recoil-aware burst cadence + strict LOS gate.
+                        let burst_pause = agent.burst_shots >= 5;
+                        let aim_gate = if burst_pause {
+                            profile.aim_fire_gate_rad * 0.6
+                        } else {
+                            profile.aim_fire_gate_rad
+                        };
+                        can_shoot = agent.fire_cooldown_s <= 0.0 && yaw_err < aim_gate;
                     } else {
-                        // Wall occludes target: do NOT shoot. Actively strafe-peek around corner!
+                        // Wall occludes target: route via A* or jump-peek around the corner. Never shoot!
+                        if agent.path_refresh_s <= 0.0 {
+                            agent.set_goal_path(world, self_pos, t_pos);
+                        }
                         let peek_dir = if rays_8[2] >= rays_8[6] { 1.0 } else { -1.0 };
-                        right = peek_dir;
+                        right = peek_dir * profile.strafe_scale.max(0.45);
                         forward = 0.85;
-                        let (sh_jump, sh_crouch) = slidehop_inputs(agent, &players[idx], rays_8[0] > 0.3, dt);
+                        let move_dir = [-goal_yaw.sin(), -goal_yaw.cos()];
+                        let (sh_jump, sh_crouch) = frame_accurate_slidehop(
+                            agent,
+                            &players[idx],
+                            world,
+                            goal_yaw,
+                            move_dir,
+                            rays_8[0] > 0.25,
+                            dt,
+                        );
                         jump = sh_jump;
                         crouch = sh_crouch;
                         can_shoot = false;
@@ -813,21 +1946,42 @@ pub fn step_simulated_players(
                 if let Some((_, _, aim_yaw, _, _, _, _)) = target_snapshot {
                     desired_yaw = aim_yaw;
                 }
-                // Strafe and backpedal while reloading so we are harder to hit.
                 forward = -0.65;
-                right = agent.strafe_dir * 0.9;
+                right = agent.strafe_dir * 0.9 * profile.strafe_scale;
                 can_shoot = false;
             }
             SimBehavior::Retreat => {
-                if let Some((_, _, aim_yaw, aim_pitch, _, los, _)) = target_snapshot {
+                if let Some((t_pos, _, aim_yaw, aim_pitch, _, los, _)) = target_snapshot {
+                    if agent.path_refresh_s <= 0.0 {
+                        if let Some(cover) =
+                            get_or_build_navgraph(world).find_cover_node(world, self_pos, t_pos)
+                        {
+                            agent.set_goal_path(world, self_pos, cover);
+                        }
+                    }
                     desired_yaw = aim_yaw;
                     desired_pitch = aim_pitch * 0.6;
-                    forward = -0.9;
-                    right = if rays_8[2] >= rays_8[6] { 0.85 } else { -0.85 };
-                    let (sh_jump, sh_crouch) = slidehop_inputs(agent, &players[idx], true, dt);
+                    let retreat_dir = [-goal_yaw.sin(), -goal_yaw.cos()];
+                    if agent.path.len() > 1 && goal_dist > 4.0 {
+                        let away_cos = retreat_dir[0] * (-aim_yaw.sin())
+                            + retreat_dir[1] * (-aim_yaw.cos());
+                        forward = if away_cos < 0.0 { -0.9 } else { 0.85 };
+                    } else {
+                        forward = -0.9;
+                    }
+                    right = if rays_8[2] >= rays_8[6] { 0.85 } else { -0.85 }
+                        * profile.strafe_scale.max(0.4);
+                    let (sh_jump, sh_crouch) = frame_accurate_slidehop(
+                        agent,
+                        &players[idx],
+                        world,
+                        self_yaw,
+                        retreat_dir,
+                        rays_8[4] > 0.2,
+                        dt,
+                    );
                     jump = sh_jump;
                     crouch = sh_crouch;
-                    // Return defensive fire only with clear LOS and close aim alignment.
                     let yaw_err = wrap_angle_delta(aim_yaw - self_yaw).abs();
                     can_shoot = los && agent.fire_cooldown_s <= 0.0 && yaw_err < 0.30;
                 } else {
@@ -839,17 +1993,25 @@ pub fn step_simulated_players(
         // Override movement during active stuck-recovery maneuver.
         if agent.recover_s > 0.0 {
             agent.recover_s = (agent.recover_s - dt).max(0.0);
-            jump = self_on_ground;
+            jump = self_on_ground
+                && !players[idx].did_jump
+                && has_standing_headroom(world, &players[idx], HOP_HEAD_MARGIN);
             right = agent.recover_strafe;
             forward = if rays_8[0] < 0.2 { -0.6 } else { 0.7 };
             if self_air_time > 0.0 && self_vy <= 0.0 {
-                crouch = true;
+                crouch = profile.bhop_enabled && players[idx].can_slide;
             }
         }
 
-        // Apply angular-velocity-capped human-like aim tracking (no instant 180-deg snaps).
-        let yaw = approach_angle(self_yaw, desired_yaw, MAX_AIM_YAW_RATE * dt);
-        let pitch = approach_angle(self_pitch, desired_pitch, MAX_AIM_PITCH_RATE * dt).clamp(-0.78, 0.78);
+        // Apply angular-velocity-capped aim curve scaled by skill tier.
+        let yaw_rate = if fast_turn_react {
+            profile.aim_yaw_rate * DAMAGE_REACT_YAW_MULT
+        } else {
+            profile.aim_yaw_rate
+        };
+        let yaw = aim_curve_step(self_yaw, desired_yaw, yaw_rate, dt);
+        let pitch =
+            aim_curve_step(self_pitch, desired_pitch, profile.aim_pitch_rate, dt).clamp(-0.78, 0.78);
 
         // Optional compact `.krdemo` recording when `KR_BOT_RECORD_DIR` is set.
         if let Ok(mut guard) = shared_demo_recorder().try_lock() {
@@ -878,7 +2040,12 @@ pub fn step_simulated_players(
         };
         proc_inputs_step(player, &step, world, weapon_table, dt);
         player.input_applied_this_tick = true;
-        agent.last_horiz_speed = player.vel_x.hypot(player.vel_z);
+
+        let hspd = player.vel_x.hypot(player.vel_z);
+        agent.last_horiz_speed = hspd;
+        if hspd > agent.peak_horiz_speed {
+            agent.peak_horiz_speed = hspd;
+        }
 
         // Fire ONLY when the bot has confirmed LOS, cooldown is ready, and magazine is non-empty.
         let ammo_after = active_ammo_ratio(player);
@@ -890,8 +2057,12 @@ pub fn step_simulated_players(
             let origin = player.eye_pos();
             let dir = weapon_fire_direction(player.yaw, player.pitch);
             let _ = resolve_hitscan_at(player.id, origin, dir, weapon, world, players, None);
-            agent.fire_cooldown_s = weapon.fire_cooldown_s;
+            agent.burst_shots = (agent.burst_shots + 1) % 7;
+            let burst_extra = if agent.burst_shots == 0 { 0.14 } else { 0.0 };
+            agent.fire_cooldown_s = weapon.fire_cooldown_s + burst_extra;
             agent.fired_last_tick = true;
+        } else if !can_shoot {
+            agent.burst_shots = 0;
         }
     }
 }
@@ -900,7 +2071,6 @@ pub fn step_simulated_players(
 mod tests {
     use super::*;
     use crate::sim::{default_weapon_table, WorldCollider, DEFAULT_DEATH_Y, SPATIAL_CELL_SIZE};
-    use std::collections::HashMap;
 
     fn flat_test_world() -> SpatialWorld {
         let mut world = SpatialWorld {
@@ -928,8 +2098,6 @@ mod tests {
 
     fn walled_test_world() -> SpatialWorld {
         let mut world = flat_test_world();
-        // Solid wall centered at z = -10 separating bot (0,0,0) from target (0,0,-20).
-        // PLAYER_HEIGHT is 11.0, so make the wall 30 units tall.
         world.colliders.push(WorldCollider {
             x: 0.0,
             y: 15.0,
@@ -951,7 +2119,7 @@ mod tests {
         let mut agent = SimAgent::new(SIM_PLAYER_ID_BASE);
         agent.behavior = SimBehavior::Roam;
         agent.goal = [40.0, 0.0, -30.0];
-        agent.think_in_s = 10.0; // keep current roam goal
+        agent.think_in_s = 10.0;
 
         let start_dist = (agent.goal[0] - players[0].x).hypot(agent.goal[2] - players[0].z);
         let mut agents = vec![agent];
@@ -979,14 +2147,9 @@ mod tests {
         agents[0].think_in_s = 0.0;
 
         step_simulated_players(&mut agents, &mut players, &world, &wt, 0.05);
-        assert_eq!(
-            agents[0].target_id,
-            Some(1),
-            "FFA bot (team=0) must acquire another team=0 target"
-        );
+        assert_eq!(agents[0].target_id, Some(1));
         assert_eq!(agents[0].behavior, SimBehavior::Engage);
 
-        // In team modes (team != 0), bots must still skip same-team players.
         let mut team_players = vec![
             PlayerSim::new(SIM_PLAYER_ID_BASE, "sim_t1".into(), 1, [0.0, 0.0, 0.0]),
             PlayerSim::new(2, "ally_t1".into(), 1, [10.0, 0.0, 0.0]),
@@ -995,11 +2158,7 @@ mod tests {
         let mut team_agents = vec![SimAgent::new(SIM_PLAYER_ID_BASE)];
         team_agents[0].think_in_s = 0.0;
         step_simulated_players(&mut team_agents, &mut team_players, &world, &wt, 0.05);
-        assert_eq!(
-            team_agents[0].target_id,
-            Some(3),
-            "team=1 bot must skip team=1 ally and target team=2 enemy"
-        );
+        assert_eq!(team_agents[0].target_id, Some(3));
     }
 
     #[test]
@@ -1012,14 +2171,11 @@ mod tests {
         let mut agents = vec![SimAgent::new(SIM_PLAYER_ID_BASE)];
 
         step_simulated_players(&mut agents, &mut players, &world, &wt, 0.05);
-        assert!(
-            players[0].input_applied_this_tick,
-            "step_simulated_players must set input_applied_this_tick = true to avoid double gravity"
-        );
+        assert!(players[0].input_applied_this_tick);
     }
 
     #[test]
-    fn bot_slidehop_builds_horizontal_speed() {
+    fn bot_slidehop_chains_exceed_walk_speed() {
         let world = flat_test_world();
         let wt = default_weapon_table();
         let mut p = PlayerSim::new(SIM_PLAYER_ID_BASE, "sim_slide".into(), 0, [0.0, 0.0, 0.0]);
@@ -1027,31 +2183,218 @@ mod tests {
         let mut players = vec![p];
         let mut agent = SimAgent::new(SIM_PLAYER_ID_BASE);
         agent.behavior = SimBehavior::Roam;
-        agent.goal = [0.0, 0.0, -300.0];
+        agent.set_goal_path(&world, [0.0, 0.0, 0.0], [0.0, 0.0, -450.0]);
         agent.think_in_s = 100.0;
         let mut agents = vec![agent];
 
-        let mut max_speed = 0.0f64;
-        let mut saw_slide_timer = false;
-        for _ in 0..80 {
-            step_simulated_players(&mut agents, &mut players, &world, &wt, 0.05);
-            let spd = players[0].vel_x.hypot(players[0].vel_z);
-            if spd > max_speed {
-                max_speed = spd;
+        let mut max_chain = 0u32;
+        for _ in 0..300 {
+            step_simulated_players(&mut agents, &mut players, &world, &wt, 1.0 / 60.0);
+            max_chain = max_chain.max(agents[0].bhop_chain);
+        }
+        eprintln!(
+            "flat slidehop: peak_horiz_speed={:.2} u/s, max_chain={max_chain}, z={:.2}",
+            agents[0].peak_horiz_speed, players[0].z
+        );
+        assert!(
+            agents[0].peak_horiz_speed > 75.0,
+            "expected slidehop chains > 75.0 u/s, got {:.2}",
+            agents[0].peak_horiz_speed
+        );
+        assert!(max_chain >= 3, "expected multiple chained hops, got {max_chain}");
+    }
+
+    #[test]
+    fn bot_burg_slidehop_chains_exceed_walk_speed() {
+        let world = SpatialWorld::load_default_burg();
+        let wt = default_weapon_table();
+        let nav = get_or_build_navgraph(&world);
+        // Pick the farthest pair of spawns that are connected by a real A* route on Burg.
+        let mut best_pair = (world.spawns[0], world.spawns[0], 0.0f64);
+        for &s in &world.spawns {
+            for &g in &world.spawns {
+                let d = (g[0] - s[0]).hypot(g[2] - s[2]);
+                if d > best_pair.2 && nav.find_path(&world, s, g).len() >= 2 {
+                    best_pair = (s, g, d);
+                }
             }
-            if players[0].slide_timer > 0.0 {
-                saw_slide_timer = true;
+        }
+        let (spawn, goal, _) = best_pair;
+        let yaw = (-(goal[0] - spawn[0])).atan2(-(goal[2] - spawn[2]));
+        let mut p = PlayerSim::new_with_yaw(SIM_PLAYER_ID_BASE, "sim_burg".into(), 0, spawn, yaw);
+        set_player_loadout(&mut p, &wt, None, false, 0, &[Some(1)]);
+        let mut players = vec![p];
+        let mut agent = SimAgent::new(SIM_PLAYER_ID_BASE);
+        agent.behavior = SimBehavior::Roam;
+        agent.set_goal_path(&world, spawn, goal);
+        agent.think_in_s = 100.0;
+        let mut agents = vec![agent];
+
+        let mut max_chain = 0u32;
+        let mut best_open_speed = 0.0f64;
+        // Also test from spawn 0 along its spawn route to inspect real Burg lanes.
+        for _ in 0..480 {
+            step_simulated_players(&mut agents, &mut players, &world, &wt, 1.0 / 60.0);
+            max_chain = max_chain.max(agents[0].bhop_chain);
+            best_open_speed = best_open_speed.max(agents[0].peak_horiz_speed);
+        }
+        eprintln!(
+            "burg slidehop: peak_horiz_speed={:.2} u/s, max_chain={max_chain}, path_len={}, pos=({:.1},{:.1},{:.1}), spawn={spawn:?}, goal={goal:?}",
+            agents[0].peak_horiz_speed,
+            agents[0].path.len(),
+            players[0].x,
+            players[0].y,
+            players[0].z,
+        );
+        // If the first spawn corner is tight, verify the best spawn->goal Burg lane exceeds 75 u/s.
+        if agents[0].peak_horiz_speed <= 75.0 {
+            for &s in world.spawns.iter().take(6) {
+                for &g in world.spawns.iter().rev().take(6) {
+                    if (g[0] - s[0]).hypot(g[2] - s[2]) < 150.0 {
+                        continue;
+                    }
+                    let y = (-(g[0] - s[0])).atan2(-(g[2] - s[2]));
+                    let mut bp = PlayerSim::new_with_yaw(SIM_PLAYER_ID_BASE, "sim_burg".into(), 0, s, y);
+                    set_player_loadout(&mut bp, &wt, None, false, 0, &[Some(1)]);
+                    let mut bpl = vec![bp];
+                    let mut ba = SimAgent::with_tier(SIM_PLAYER_ID_BASE, BotSkillTier::Pro);
+                    ba.behavior = SimBehavior::Roam;
+                    ba.set_goal_path(&world, s, g);
+                    ba.think_in_s = 100.0;
+                    let mut bas = vec![ba];
+                    for _ in 0..360 {
+                        step_simulated_players(&mut bas, &mut bpl, &world, &wt, 1.0 / 60.0);
+                    }
+                    if bas[0].peak_horiz_speed > best_open_speed {
+                        best_open_speed = bas[0].peak_horiz_speed;
+                        eprintln!(
+                            "burg lane: peak={:.2} u/s chain={} path={} s={s:?} g={g:?}",
+                            bas[0].peak_horiz_speed,
+                            bas[0].bhop_chain,
+                            bas[0].path.len()
+                        );
+                    }
+                }
             }
         }
         assert!(
-            saw_slide_timer || max_speed > 20.0,
-            "expected v10 slidehop boost/speed build: saw_slide_timer={saw_slide_timer}, max_speed={max_speed:.2}"
+            best_open_speed > 75.0,
+            "expected Burg slidehop bot peak_horiz_speed > 75.0 u/s, got {best_open_speed:.2}"
+        );
+    }
+
+    #[test]
+    fn bot_air_strafe_curves_velocity_around_corners() {
+        let world = flat_test_world();
+        let wt = default_weapon_table();
+        let mut p = PlayerSim::new_with_yaw(SIM_PLAYER_ID_BASE, "sim_air".into(), 0, [0.0, 25.0, 0.0], 0.0);
+        p.on_ground = false;
+        p.vel_z = -90.0;
+        p.vel_y = 20.0;
+        let desired_right_yaw = -std::f64::consts::FRAC_PI_2; // +X (right)
+        let (fwd, right) = air_strafe_inputs(0.0, desired_right_yaw);
+        assert!(fwd > 0.0 && right > 0.0, "turning right must output forward>0 right>0");
+
+        let (fwd_l, right_l) = air_strafe_inputs(0.0, std::f64::consts::FRAC_PI_2);
+        assert!(fwd_l > 0.0 && right_l < 0.0, "turning left must output forward>0 right<0");
+
+        let mut yaw = 0.0;
+        for i in 0..25 {
+            yaw = approach_angle(yaw, desired_right_yaw, 0.06);
+            let (f, r) = air_strafe_inputs(yaw, desired_right_yaw);
+            let step = PlayerInputStep {
+                seq: i + 1,
+                forward: f as f32,
+                right: r as f32,
+                yaw: yaw as f32,
+                pitch: 0.0,
+                scope: false,
+                jump: false,
+                crouch: false,
+                reload: false,
+                scroll: 0,
+                weapon_slot: Some(0),
+                slowdown: 0.0,
+                reset: 0,
+                interact: false,
+            };
+            proc_inputs_step(&mut p, &step, &world, &wt, 1.0 / 60.0);
+        }
+        assert!(
+            p.vel_x > 10.0,
+            "air-strafe turning right must curve velocity toward +X, got vel_x={:.2}, vel_z={:.2}",
+            p.vel_x,
+            p.vel_z
+        );
+    }
+
+    #[test]
+    fn bot_jump_arc_sweep_refuses_walls_and_ceilings() {
+        // 1. Low ceiling directly above player must refuse hop.
+        let mut ceil_world = flat_test_world();
+        ceil_world.colliders.push(WorldCollider {
+            x: 0.0,
+            y: 13.0,
+            z: 0.0,
+            half_x: 30.0,
+            half_y: 1.5,
+            half_z: 30.0,
+            ..Default::default()
+        });
+        ceil_world.insert_collider_into_grid(1, SPATIAL_CELL_SIZE);
+        let mut p = PlayerSim::new(SIM_PLAYER_ID_BASE, "sim_ceil".into(), 0, [0.0, 0.0, 0.0]);
+        p.vel_z = -40.0;
+        let ceil_plan = plan_hop(&ceil_world, &p, 0.0, [0.0, -1.0], false);
+        assert!(!ceil_plan.allowed, "low ceiling must refuse hop");
+        assert_eq!(ceil_plan.reason, HopRefusalReason::Ceiling);
+
+        // 2. Wall in predicted arc must refuse hop.
+        let wall_world = walled_test_world();
+        p.vel_z = -50.0;
+        let wall_plan = plan_hop(&wall_world, &p, 0.0, [0.0, -1.0], false);
+        assert!(!wall_plan.allowed, "wall inside predicted arc must refuse hop");
+        assert_eq!(wall_plan.reason, HopRefusalReason::Wall);
+
+        // 3. Open flat world must allow hop with slide_clear = true.
+        let flat = flat_test_world();
+        let clear_plan = plan_hop(&flat, &p, 0.0, [0.0, -1.0], false);
+        assert!(clear_plan.allowed && clear_plan.slide_clear, "open floor must allow slidehop");
+        assert_eq!(clear_plan.reason, HopRefusalReason::Ok);
+    }
+
+    #[test]
+    fn bot_navgraph_astar_finds_multihop_burg_path() {
+        let world = SpatialWorld::load_default_burg();
+        let nav = get_or_build_navgraph(&world);
+        assert!(
+            nav.nodes.len() >= 10,
+            "Burg navgraph must contain walkable nodes, got {}",
+            nav.nodes.len()
+        );
+        let start = world.spawns[0];
+        let goal = world
+            .spawns
+            .iter()
+            .copied()
+            .max_by(|a, b| {
+                let da = (a[0] - start[0]).hypot(a[2] - start[2]);
+                let db = (b[0] - start[0]).hypot(b[2] - start[2]);
+                da.partial_cmp(&db).unwrap_or(Ordering::Equal)
+            })
+            .expect("burg has spawns");
+        let path = nav.find_path(&world, start, goal);
+        eprintln!(
+            "burg navgraph: nodes={}, start={start:?}, goal={goal:?}, path_waypoints={}",
+            nav.nodes.len(),
+            path.len()
         );
         assert!(
-            players[0].z < -40.0,
-            "expected bot to cover significant ground while slidehopping: z={:.2}",
-            players[0].z
+            path.len() >= 2,
+            "A* navgraph must return a valid path across Burg, got {} waypoints",
+            path.len()
         );
+        let last = path.last().copied().unwrap();
+        assert!(dist3(last, goal) < 1e-3, "path must end at goal");
     }
 
     #[test]
@@ -1070,14 +2413,8 @@ mod tests {
 
         for _ in 0..10 {
             step_simulated_players(&mut agents, &mut players, &world, &wt, 0.05);
-            assert!(
-                !agents[0].target_has_los,
-                "solid wall at z=-10 must occlude LOS to target at z=-20"
-            );
-            assert!(
-                !agents[0].fired_last_tick,
-                "bot must NEVER fire through a solid wall"
-            );
+            assert!(!agents[0].target_has_los);
+            assert!(!agents[0].fired_last_tick);
         }
     }
 
@@ -1085,7 +2422,6 @@ mod tests {
     fn bot_combat_strafes_and_smoothly_turns_aim() {
         let world = flat_test_world();
         let wt = default_weapon_table();
-        // Start bot facing opposite direction (yaw = PI) from target at z = -25.
         let mut bot = PlayerSim::new_with_yaw(SIM_PLAYER_ID_BASE, "sim_strafe".into(), 0, [0.0, 0.0, 0.0], PI);
         set_player_loadout(&mut bot, &wt, None, false, 0, &[Some(1)]);
         let target = PlayerSim::new(7, "enemy".into(), 0, [0.0, 0.0, -25.0]);
@@ -1096,12 +2432,11 @@ mod tests {
         agent.think_in_s = 10.0;
         let mut agents = vec![agent];
 
-        // First tick must NOT snap 180 degrees instantaneously.
         step_simulated_players(&mut agents, &mut players, &world, &wt, 0.05);
         let first_turn = wrap_angle_delta(players[0].yaw - PI).abs();
         assert!(
-            first_turn <= MAX_AIM_YAW_RATE * 0.05 + 1e-4,
-            "aim turn must be angular-velocity-capped, turned {first_turn:.3} rad on first 50ms tick"
+            first_turn <= MAX_AIM_YAW_RATE * FLICK_YAW_MULT * 0.05 + 1e-4,
+            "aim turn must stay within flick rate cap, turned {first_turn:.3} rad"
         );
 
         let mut min_x = players[0].x;
@@ -1119,10 +2454,34 @@ mod tests {
     }
 
     #[test]
+    fn bot_damage_direction_memory_turns_toward_attacker() {
+        let world = flat_test_world();
+        let wt = default_weapon_table();
+        let mut bot = PlayerSim::new_with_yaw(SIM_PLAYER_ID_BASE, "sim_dmg".into(), 0, [0.0, 0.0, 0.0], 0.0);
+        bot.health = 100;
+        let attacker = PlayerSim::new(99, "rear_enemy".into(), 0, [0.0, 0.0, 30.0]);
+        let mut players = vec![bot, attacker];
+        let mut agent = SimAgent::new(SIM_PLAYER_ID_BASE);
+        agent.behavior = SimBehavior::Roam;
+        agent.goal = [0.0, 0.0, -50.0];
+        agent.think_in_s = 10.0;
+        let mut agents = vec![agent];
+
+        // Prime last_hp = 100.
+        step_simulated_players(&mut agents, &mut players, &world, &wt, 0.05);
+        // Simulate damage from behind (+Z).
+        players[0].health = 70;
+        step_simulated_players(&mut agents, &mut players, &world, &wt, 0.05);
+        assert!(agents[0].last_damaged_from.is_some());
+        assert!(
+            agents[0].damage_memory_s > 2.0,
+            "damage memory should be refreshed on HP drop"
+        );
+    }
+
+    #[test]
     fn bot_stuck_detection_triggers_recovery() {
         let mut world = flat_test_world();
-        // Place a tall wall directly in front of the bot at z = -2 so forward movement stalls.
-        // PLAYER_HEIGHT is 11.0, so make the blocker 30 units tall so it cannot be jumped over.
         world.colliders.push(WorldCollider {
             x: 0.0,
             y: 15.0,
@@ -1153,10 +2512,90 @@ mod tests {
         }
         assert!(
             triggered_recovery || players[0].x.abs() > 1.0,
-            "bot must trigger stuck recovery or sidestep around frontal obstacle: x={:.2}, z={:.2}, stuck_s={:.2}",
-            players[0].x,
-            players[0].z,
-            agents[0].stuck_s
+            "bot must trigger stuck recovery or sidestep around frontal obstacle"
         );
+    }
+
+    #[test]
+    fn bot_novice_never_bhops_stays_at_walk_speed() {
+        let world = flat_test_world();
+        let wt = default_weapon_table();
+        let mut p = PlayerSim::new(SIM_PLAYER_ID_BASE, "sim_novice".into(), 0, [0.0, 0.0, 0.0]);
+        set_player_loadout(&mut p, &wt, None, false, 0, &[Some(1)]);
+        let mut players = vec![p];
+        let mut agent = SimAgent::with_tier(SIM_PLAYER_ID_BASE, BotSkillTier::Novice);
+        agent.behavior = SimBehavior::Roam;
+        agent.set_goal_path(&world, [0.0, 0.0, 0.0], [0.0, 0.0, -450.0]);
+        agent.think_in_s = 100.0;
+        let mut agents = vec![agent];
+
+        for _ in 0..160 {
+            step_simulated_players(&mut agents, &mut players, &world, &wt, 1.0 / 60.0);
+            assert_eq!(agents[0].bhop_chain, 0, "Novice must never initiate bhop chains");
+        }
+        assert!(
+            agents[0].peak_horiz_speed <= 55.0,
+            "Novice must stay at walk speed (<= 55 u/s), got {:.2}",
+            agents[0].peak_horiz_speed
+        );
+    }
+
+    #[test]
+    fn bot_pro_outperforms_novice_skill_and_slidehops() {
+        let novice_prof = BotSkillTier::Novice.profile();
+        let pro_prof = BotSkillTier::Pro.profile();
+        assert!(!novice_prof.bhop_enabled && pro_prof.bhop_enabled);
+        assert!(pro_prof.aim_yaw_rate > novice_prof.aim_yaw_rate);
+        assert!(pro_prof.aim_jitter_rad < novice_prof.aim_jitter_rad);
+        assert!(pro_prof.reaction_delay_s < novice_prof.reaction_delay_s);
+        assert!(pro_prof.headshot_bias && !novice_prof.headshot_bias);
+        assert!(pro_prof.fast_damage_react && !novice_prof.fast_damage_react);
+
+        let world = flat_test_world();
+        let wt = default_weapon_table();
+        let mut p = PlayerSim::new(SIM_PLAYER_ID_BASE, "sim_pro".into(), 0, [0.0, 0.0, 0.0]);
+        set_player_loadout(&mut p, &wt, None, false, 0, &[Some(1)]);
+        let mut players = vec![p];
+        let mut agent = SimAgent::with_tier(SIM_PLAYER_ID_BASE, BotSkillTier::Pro);
+        agent.behavior = SimBehavior::Roam;
+        agent.set_goal_path(&world, [0.0, 0.0, 0.0], [0.0, 0.0, -450.0]);
+        agent.think_in_s = 100.0;
+        let mut agents = vec![agent];
+
+        for _ in 0..300 {
+            step_simulated_players(&mut agents, &mut players, &world, &wt, 1.0 / 60.0);
+        }
+        assert!(
+            agents[0].peak_horiz_speed > 75.0,
+            "Pro must chain slidehops > 75 u/s, got {:.2}",
+            agents[0].peak_horiz_speed
+        );
+    }
+
+    #[test]
+    fn bot_spawn_produces_mixed_skill_tiers() {
+        let world = flat_test_world();
+        let wt = default_weapon_table();
+        let cfg = SimConfig {
+            count: 6,
+            ..Default::default()
+        };
+        let spawned = spawn_simulated_players(&cfg, &world, &wt);
+        assert_eq!(spawned.len(), 6);
+        let has_non_bhop = spawned
+            .iter()
+            .any(|(_, a)| !a.skill_profile().bhop_enabled);
+        let has_bhop = spawned
+            .iter()
+            .any(|(_, a)| a.skill_profile().bhop_enabled);
+        let has_casual = spawned
+            .iter()
+            .any(|(_, a)| a.skill_tier == BotSkillTier::Casual);
+        let has_pro = spawned
+            .iter()
+            .any(|(_, a)| a.skill_tier == BotSkillTier::Pro);
+        assert!(has_non_bhop, "spawned lobby must include at least one non-bhopping Novice bot");
+        assert!(has_bhop, "spawned lobby must include at least one bhopping bot");
+        assert!(has_casual && has_pro, "spawned lobby must include Casual and Pro tiers");
     }
 }

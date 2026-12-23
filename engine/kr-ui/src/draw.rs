@@ -1672,9 +1672,81 @@ pub fn sub_11002e0() {
     todo!()
 }
 
-// evidence=native-neighbor | addr=0x11009b0 | size=276B | source=crates/kr-ui/src/draw.rs:? | panic_locs=0
-pub fn sub_11009b0() {
-    todo!()
+// RawVec::grow_amortized helper matching Rust alloc layout [cap, ptr, len].
+unsafe fn grow_draw_vec(vec: *mut u64, len: usize, align: usize, elem_size: usize) {
+    use std::alloc::{alloc, handle_alloc_error, realloc, Layout};
+    let old_cap = *vec as usize;
+    let required = len.checked_add(1).expect("capacity overflow");
+    let min_cap = if elem_size == 1 {
+        8
+    } else if elem_size <= 1024 {
+        4
+    } else {
+        1
+    };
+    let new_cap = old_cap.saturating_mul(2).max(required).max(min_cap);
+    let new_layout = Layout::from_size_align(new_cap.checked_mul(elem_size).expect("capacity overflow"), align)
+        .expect("capacity overflow");
+    let new_ptr = if old_cap == 0 {
+        alloc(new_layout)
+    } else {
+        let old_layout = Layout::from_size_align(old_cap.checked_mul(elem_size).expect("capacity overflow"), align)
+            .expect("capacity overflow");
+        realloc(*vec.add(1) as usize as *mut u8, old_layout, new_layout.size())
+    };
+    if new_ptr.is_null() {
+        handle_alloc_error(new_layout);
+    }
+    *vec = new_cap as u64;
+    *vec.add(1) = new_ptr as usize as u64;
+}
+
+// evidence=ida-hexrays | addr=0x11009b0 | size=276B | source=crates/kr-ui/src/draw.rs:?
+pub unsafe fn sub_11009b0(
+    a1: *mut u8,
+    a2: *const u8,
+    a3: *const u8,
+    a4: u16,
+    a5: u16,
+) -> *mut u16 {
+    let v_cmd = a1.add(80) as *mut u64;
+    let idx_cmd = *v_cmd.add(2) as usize;
+    if idx_cmd == *v_cmd as usize {
+        grow_draw_vec(v_cmd, idx_cmd, 16, 240);
+    }
+    let dst_cmd = (*v_cmd.add(1) as usize as *mut u8).add(240 * idx_cmd);
+    core::ptr::copy_nonoverlapping(a2, dst_cmd, 240);
+    *v_cmd.add(2) = (idx_cmd + 1) as u64;
+
+    let v_meta = a1.add(104) as *mut u64;
+    let idx_meta = *v_meta.add(2) as usize;
+    if idx_meta == *v_meta as usize {
+        grow_draw_vec(v_meta, idx_meta, 4, 20);
+    }
+    let dst_meta = (*v_meta.add(1) as usize as *mut u8).add(20 * idx_meta);
+    core::ptr::copy_nonoverlapping(a3, dst_meta, 16);
+    core::ptr::write_unaligned(dst_meta.add(16) as *mut u16, a4);
+    core::ptr::write_unaligned(dst_meta.add(18) as *mut u16, a5);
+    *v_meta.add(2) = (idx_meta + 1) as u64;
+
+    let layer = core::ptr::read_unaligned(a1.add(432) as *const u16);
+    let v_layer = a1.add(128) as *mut u64;
+    let idx_layer = *v_layer.add(2) as usize;
+    if idx_layer == *v_layer as usize {
+        grow_draw_vec(v_layer, idx_layer, 2, 2);
+    }
+    *(*v_layer.add(1) as usize as *mut u16).add(idx_layer) = layer;
+    *v_layer.add(2) = (idx_layer + 1) as u64;
+
+    let v_flag = a1.add(152) as *mut u64;
+    let idx_flag = *v_flag.add(2) as usize;
+    if idx_flag == *v_flag as usize {
+        grow_draw_vec(v_flag, idx_flag, 2, 2);
+    }
+    let flag_base = *v_flag.add(1) as usize as *mut u16;
+    *flag_base.add(idx_flag) = 0;
+    *v_flag.add(2) = (idx_flag + 1) as u64;
+    flag_base
 }
 
 // evidence=ida-hexrays | addr=0x11152f0 | size=106B | source=crates/kr-ui/src/draw.rs:?
@@ -1782,6 +1854,36 @@ mod draw_lifted_tests {
             assert_eq!(chain[30], 1);
             assert_eq!(chain[24], 6);
             assert_eq!(core::ptr::read_unaligned(chain.as_ptr() as *const f32), 1.0_f32);
+        }
+    }
+
+    #[test]
+    fn test_11009b0_appends_command_meta_layer_and_flag() {
+        use std::alloc::{dealloc, Layout};
+        let mut ctx = vec![0_u8; 512];
+        let mut cmd = [0_u8; 240];
+        cmd[0] = 0xAB;
+        cmd[239] = 0xCD;
+        let meta: [u8; 16] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16];
+        unsafe {
+            core::ptr::write_unaligned(ctx.as_mut_ptr().add(432) as *mut u16, 7);
+            let flags = sub_11009b0(ctx.as_mut_ptr(), cmd.as_ptr(), meta.as_ptr(), 11, 22);
+            assert_eq!(*flags, 0);
+            let cmd_ptr = *(ctx.as_ptr().add(88) as *const u64) as usize as *const u8;
+            assert_eq!(*cmd_ptr, 0xAB);
+            assert_eq!(*cmd_ptr.add(239), 0xCD);
+            let meta_ptr = *(ctx.as_ptr().add(112) as *const u64) as usize as *const u8;
+            assert_eq!(core::slice::from_raw_parts(meta_ptr, 16), &meta);
+            assert_eq!(core::ptr::read_unaligned(meta_ptr.add(16) as *const u16), 11);
+            assert_eq!(core::ptr::read_unaligned(meta_ptr.add(18) as *const u16), 22);
+            let layer_ptr = *(ctx.as_ptr().add(136) as *const u64) as usize as *const u16;
+            assert_eq!(*layer_ptr, 7);
+            for (off, align, sz) in [(80_usize, 16_usize, 240_usize), (104, 4, 20), (128, 2, 2), (152, 2, 2)] {
+                let cap = *(ctx.as_ptr().add(off) as *const u64) as usize;
+                let ptr = *(ctx.as_ptr().add(off + 8) as *const u64) as usize as *mut u8;
+                assert_eq!(*(ctx.as_ptr().add(off + 16) as *const u64), 1);
+                dealloc(ptr, Layout::from_size_align(cap * sz, align).unwrap());
+            }
         }
     }
 }

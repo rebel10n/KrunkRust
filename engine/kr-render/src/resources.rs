@@ -21153,9 +21153,217 @@ pub unsafe fn sub_c7d640(a1: *const u64, a2: *const u8) -> u64 {
     result
 }
 
+#[inline]
+fn res_hash_u32_pair(seed0: u64, seed1: u64, a: u32, b: u32) -> u64 {
+    let mut h = seed0
+        ^ seed1.rotate_left(19)
+        ^ (a as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15)
+        ^ (b as u64).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    h ^= h >> 30;
+    h = h.wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    h ^= h >> 27;
+    h = h.wrapping_mul(0x94D0_49BB_1331_11EB);
+    h ^ (h >> 31)
+}
+
+#[inline]
+unsafe fn res_mask_eq(ctrl: *const u8, needle: u8) -> u32 {
+    let mut m = 0u32;
+    for lane in 0..16usize {
+        if ctrl.add(lane).read() == needle {
+            m |= 1u32 << lane;
+        }
+    }
+    m
+}
+
+#[inline]
+unsafe fn res_mask_high_bit(ctrl: *const u8) -> u32 {
+    let mut m = 0u32;
+    for lane in 0..16usize {
+        if (ctrl.add(lane).read() & 0x80) != 0 {
+            m |= 1u32 << lane;
+        }
+    }
+    m
+}
+
+#[inline]
+unsafe fn res_rehash_pair_set(table: *mut u64) {
+    let old_ctrl = table.read_unaligned() as *mut u8;
+    let old_mask = table.add(1).read_unaligned() as usize;
+    let seed0 = table.add(4).read_unaligned();
+    let seed1 = table.add(5).read_unaligned();
+    let old_buckets = if old_mask == 0 { 0 } else { old_mask + 1 };
+    let new_buckets = if old_buckets < 16 { 16 } else { old_buckets * 2 };
+    let new_mask = new_buckets - 1;
+    let data_bytes = new_buckets * 8;
+    let ctrl_bytes = new_buckets + 16;
+    let layout = std::alloc::Layout::from_size_align_unchecked(data_bytes + ctrl_bytes, 16);
+    let base = std::alloc::alloc(layout);
+    if base.is_null() {
+        std::alloc::handle_alloc_error(layout);
+    }
+    let new_ctrl = base.add(data_bytes);
+    core::ptr::write_bytes(new_ctrl, 0xFF, ctrl_bytes);
+
+    let mut live = 0usize;
+    for idx in 0..old_buckets {
+        if (old_ctrl.add(idx).read() & 0x80) == 0 {
+            let old_slot = old_ctrl.sub(8 * idx);
+            let k0 = (old_slot.sub(8) as *const u32).read_unaligned();
+            let k1 = (old_slot.sub(4) as *const u32).read_unaligned();
+            let h = res_hash_u32_pair(seed0, seed1, k0, k1);
+            let h2 = (h >> 57) as u8;
+            let mut pos = (h as usize) & new_mask;
+            let mut stride = 0usize;
+            loop {
+                let em = res_mask_eq(new_ctrl.add(pos), 0xFF);
+                if em != 0 {
+                    let dst = (pos + em.trailing_zeros() as usize) & new_mask;
+                    new_ctrl.add(dst).write(h2);
+                    new_ctrl.add(16 + (dst.wrapping_sub(16) & new_mask)).write(h2);
+                    let new_slot = new_ctrl.sub(8 * dst);
+                    (new_slot.sub(8) as *mut u32).write_unaligned(k0);
+                    (new_slot.sub(4) as *mut u32).write_unaligned(k1);
+                    live += 1;
+                    break;
+                }
+                stride += 16;
+                pos = (pos + stride) & new_mask;
+            }
+        }
+    }
+
+    if old_buckets != 0 {
+        let old_data_bytes = old_buckets * 8;
+        let old_layout = std::alloc::Layout::from_size_align_unchecked(old_data_bytes + old_buckets + 16, 16);
+        std::alloc::dealloc(old_ctrl.sub(old_data_bytes), old_layout);
+    }
+
+    let cap_growth = ((new_mask + 1) & !7usize) - ((new_mask + 1) >> 3);
+    table.write_unaligned(new_ctrl as u64);
+    table.add(1).write_unaligned(new_mask as u64);
+    table.add(2).write_unaligned((cap_growth - live) as u64);
+    table.add(3).write_unaligned(live as u64);
+}
+
+#[inline]
+unsafe fn res_rehash_pair_map24(table: *mut u64) {
+    let old_ctrl = table.read_unaligned() as *mut u8;
+    let old_mask = table.add(1).read_unaligned() as usize;
+    let seed0 = table.add(4).read_unaligned();
+    let seed1 = table.add(5).read_unaligned();
+    let old_buckets = if old_mask == 0 { 0 } else { old_mask + 1 };
+    let new_buckets = if old_buckets < 16 { 16 } else { old_buckets * 2 };
+    let new_mask = new_buckets - 1;
+    let data_bytes = new_buckets * 32;
+    let ctrl_bytes = new_buckets + 16;
+    let layout = std::alloc::Layout::from_size_align_unchecked(data_bytes + ctrl_bytes, 16);
+    let base = std::alloc::alloc(layout);
+    if base.is_null() {
+        std::alloc::handle_alloc_error(layout);
+    }
+    let new_ctrl = base.add(data_bytes);
+    core::ptr::write_bytes(new_ctrl, 0xFF, ctrl_bytes);
+
+    let mut live = 0usize;
+    for idx in 0..old_buckets {
+        if (old_ctrl.add(idx).read() & 0x80) == 0 {
+            let old_slot = old_ctrl.sub(32 * idx);
+            let k0 = (old_slot.sub(32) as *const u32).read_unaligned();
+            let k1 = (old_slot.sub(28) as *const u32).read_unaligned();
+            let h = res_hash_u32_pair(seed0, seed1, k0, k1);
+            let h2 = (h >> 57) as u8;
+            let mut pos = (h as usize) & new_mask;
+            let mut stride = 0usize;
+            loop {
+                let em = res_mask_eq(new_ctrl.add(pos), 0xFF);
+                if em != 0 {
+                    let dst = (pos + em.trailing_zeros() as usize) & new_mask;
+                    new_ctrl.add(dst).write(h2);
+                    new_ctrl.add(16 + (dst.wrapping_sub(16) & new_mask)).write(h2);
+                    let new_slot = new_ctrl.sub(32 * dst);
+                    core::ptr::copy_nonoverlapping(old_slot.sub(32), new_slot.sub(32), 32);
+                    live += 1;
+                    break;
+                }
+                stride += 16;
+                pos = (pos + stride) & new_mask;
+            }
+        }
+    }
+
+    if old_buckets != 0 {
+        let old_data_bytes = old_buckets * 32;
+        let old_layout = std::alloc::Layout::from_size_align_unchecked(old_data_bytes + old_buckets + 16, 16);
+        std::alloc::dealloc(old_ctrl.sub(old_data_bytes), old_layout);
+    }
+
+    let cap_growth = ((new_mask + 1) & !7usize) - ((new_mask + 1) >> 3);
+    table.write_unaligned(new_ctrl as u64);
+    table.add(1).write_unaligned(new_mask as u64);
+    table.add(2).write_unaligned((cap_growth - live) as u64);
+    table.add(3).write_unaligned(live as u64);
+}
+
 // evidence=native-exact | addr=0xc7d8c0 | size=317B | source=crates/kr-render/src/resources.rs:60 | panic_locs=1
-pub fn sub_c7d8c0() {
-    todo!()
+#[allow(unused_variables, unused_assignments, unused_mut)]
+pub unsafe fn sub_c7d8c0(a1: *mut u32, a2: *const u64, a3: u32, a4: u32) -> u64 {
+    use self::panic_oob_res as sub_172658;
+    use self::res_hash_u32_pair as sub_b9eb50;
+
+    let mut result: u64 = 0;
+    if a2.add(82).read_unaligned() != 0 {
+        let mut h = sub_b9eb50(a2.add(83).read_unaligned(), a2.add(84).read_unaligned(), a3, a4);
+        let ctrl_base = a2.add(79).read_unaligned() as *const u8;
+        let bucket_mask = a2.add(80).read_unaligned() as usize;
+        let h2 = (h >> 57) as u8;
+        let mut stride: usize = 0;
+        'search: loop {
+            let pos = (h as usize) & bucket_mask;
+            let grp = ctrl_base.add(pos);
+            let mut eq = res_mask_eq(grp, h2);
+            while eq != 0 {
+                let bit = eq.trailing_zeros() as usize;
+                let idx = (pos + bit) & bucket_mask;
+                let slot = ctrl_base.sub(32 * idx);
+                if (slot.sub(32) as *const u32).read_unaligned() == a3
+                    && (slot.sub(28) as *const u32).read_unaligned() == a4
+                {
+                    let handle_idx = (slot.sub(24) as *const u32).read_unaligned() as u64;
+                    if a2.add(35).read_unaligned() > handle_idx {
+                        let gen = (slot.sub(20) as *const u32).read_unaligned();
+                        let gen_arr = a2.add(34).read_unaligned() as *const u32;
+                        if gen_arr.add(handle_idx as usize).read_unaligned() == gen {
+                            let cap = a2.add(32).read_unaligned();
+                            if cap <= handle_idx {
+                                sub_172658(handle_idx, cap, 0x31BFD98);
+                            }
+                            let entries = a2.add(31).read_unaligned() as *const u8;
+                            let entry = entries.add((880 * handle_idx) as usize);
+                            if (entry.add(288) as *const u32).read_unaligned() != 2
+                                && (entry as *const u64).read_unaligned() != 0
+                            {
+                                a1.add(1).write_unaligned(handle_idx as u32);
+                                a1.add(2).write_unaligned(gen);
+                                result = 1;
+                            }
+                        }
+                    }
+                    break 'search;
+                }
+                eq &= eq - 1;
+            }
+            if res_mask_eq(grp, 0xFF) != 0 {
+                break;
+            }
+            stride += 16;
+            h = (pos.wrapping_add(stride)) as u64;
+        }
+    }
+    a1.write_unaligned(result as u32);
+    result
 }
 
 // evidence=native-exact | addr=0xc7da00 | size=265B | source=crates/kr-render/src/resources.rs:60 | panic_locs=1
@@ -46342,18 +46550,183 @@ pub fn sub_c06fb0() {
 }
 
 // evidence=native-neighbor | addr=0xc4ffb0 | size=312B | source=crates/kr-render/src/resources.rs:? | panic_locs=0
-pub fn sub_c4ffb0() {
-    todo!()
+#[allow(unused_variables, unused_assignments, unused_mut)]
+pub unsafe fn sub_c4ffb0(a1: *mut u8, a2: *mut u64, a3: u32, a4: u32) -> u64 {
+    use self::res_hash_u32_pair as sub_b9eb50;
+
+    let mut h = sub_b9eb50(a2.add(4).read_unaligned(), a2.add(5).read_unaligned(), a3, a4);
+    let ctrl_base = a2.read_unaligned() as *mut u8;
+    let bucket_mask = a2.add(1).read_unaligned() as usize;
+    let h2 = (h >> 57) as u8;
+    let mut found: u64 = 0;
+    let mut result: u64 = 0;
+    let mut stride: usize = 0;
+
+    'search: loop {
+        let pos = (h as usize) & bucket_mask;
+        let grp = ctrl_base.add(pos);
+        let mut eq = res_mask_eq(grp, h2);
+        while eq != 0 {
+            let bit = eq.trailing_zeros() as usize;
+            let idx = (pos + bit) & bucket_mask;
+            let slot = ctrl_base.sub(32 * idx);
+            if (slot.sub(32) as *const u32).read_unaligned() == a3
+                && (slot.sub(28) as *const u32).read_unaligned() == a4
+            {
+                let prev_pos = idx.wrapping_sub(16) & bucket_mask;
+                let prev_empty = res_mask_eq(ctrl_base.add(prev_pos), 0xFF);
+                let cur_empty = res_mask_eq(ctrl_base.add(idx), 0xFF);
+                let leading = if prev_empty == 0 { 16u16 } else { (15u32 - (31u32 - prev_empty.leading_zeros())) as u16 };
+                let trailing = (cur_empty | 0x10000).trailing_zeros() as u16;
+                let ctrl_byte = if leading.wrapping_add(trailing) <= 15 {
+                    let g = a2.add(2).read_unaligned().wrapping_add(1);
+                    a2.add(2).write_unaligned(g);
+                    0xFFu8
+                } else {
+                    0x80u8
+                };
+                ctrl_base.add(idx).write(ctrl_byte);
+                ctrl_base.add(prev_pos + 16).write(ctrl_byte);
+                let len = a2.add(3).read_unaligned().wrapping_sub(1);
+                a2.add(3).write_unaligned(len);
+
+                result = (slot.sub(8) as *const u64).read_unaligned();
+                (a1.add(24) as *mut u64).write_unaligned(result);
+                (a1.add(8) as *mut u128).write_unaligned((slot.sub(24) as *const u128).read_unaligned());
+                found = 1;
+                break 'search;
+            }
+            eq &= eq - 1;
+        }
+        if res_mask_eq(grp, 0xFF) != 0 {
+            break;
+        }
+        stride += 16;
+        h = (pos.wrapping_add(stride)) as u64;
+    }
+
+    (a1 as *mut u64).write_unaligned(found);
+    result
 }
 
 // evidence=native-neighbor | addr=0xc500f0 | size=381B | source=crates/kr-render/src/resources.rs:? | panic_locs=0
-pub fn sub_c500f0() {
-    todo!()
+#[allow(unused_variables, unused_assignments, unused_mut)]
+pub unsafe fn sub_c500f0(a1: *mut u64, a2: u32, a3: u32) -> u32 {
+    use self::res_hash_u32_pair as sub_b9eb50;
+
+    let mut h = sub_b9eb50(a1.add(4).read_unaligned(), a1.add(5).read_unaligned(), a2, a3);
+    if a1.add(2).read_unaligned() == 0 {
+        res_rehash_pair_set(a1);
+    }
+    let ctrl_base = a1.read_unaligned() as *mut u8;
+    let bucket_mask = a1.add(1).read_unaligned() as usize;
+    let h2 = (h >> 57) as u8;
+    let mut insert_idx: Option<usize> = None;
+    let mut stride: usize = 0;
+
+    loop {
+        let pos = (h as usize) & bucket_mask;
+        let grp = ctrl_base.add(pos);
+        let mut eq = res_mask_eq(grp, h2);
+        while eq != 0 {
+            let bit = eq.trailing_zeros() as usize;
+            let idx = (pos + bit) & bucket_mask;
+            let slot = ctrl_base.sub(8 * idx);
+            if (slot.sub(8) as *const u32).read_unaligned() == a2
+                && (slot.sub(4) as *const u32).read_unaligned() == a3
+            {
+                return 1;
+            }
+            eq &= eq - 1;
+        }
+        if insert_idx.is_none() {
+            let del_or_empty = res_mask_high_bit(grp);
+            if del_or_empty != 0 {
+                insert_idx = Some((pos + del_or_empty.trailing_zeros() as usize) & bucket_mask);
+            }
+        }
+        if res_mask_eq(grp, 0xFF) != 0 {
+            let mut idx = insert_idx.unwrap();
+            let mut prev_ctrl = ctrl_base.add(idx).read();
+            if (prev_ctrl as i8) >= 0 {
+                idx = res_mask_high_bit(ctrl_base).trailing_zeros() as usize;
+                prev_ctrl = ctrl_base.add(idx).read();
+            }
+            ctrl_base.add(idx).write(h2);
+            ctrl_base.add(16 + (idx.wrapping_sub(16) & bucket_mask)).write(h2);
+            let growth = a1.add(2).read_unaligned().wrapping_sub((prev_ctrl & 1) as u64);
+            let len = a1.add(3).read_unaligned().wrapping_add(1);
+            a1.add(2).write_unaligned(growth);
+            a1.add(3).write_unaligned(len);
+
+            let slot = ctrl_base.sub(8 * idx);
+            (slot.sub(8) as *mut u32).write_unaligned(a2);
+            (slot.sub(4) as *mut u32).write_unaligned(a3);
+            return 0;
+        }
+        stride += 16;
+        h = (pos.wrapping_add(stride)) as u64;
+    }
 }
 
 // evidence=native-neighbor | addr=0xc50270 | size=359B | source=crates/kr-render/src/resources.rs:? | panic_locs=0
-pub fn sub_c50270() {
-    todo!()
+#[allow(unused_variables, unused_assignments, unused_mut)]
+pub unsafe fn sub_c50270(a1: *mut u64, a2: u32, a3: u32) -> *mut u8 {
+    use self::res_hash_u32_pair as sub_b9eb50;
+
+    let mut h = sub_b9eb50(a1.add(4).read_unaligned(), a1.add(5).read_unaligned(), a2, a3);
+    if a1.add(2).read_unaligned() == 0 {
+        res_rehash_pair_set(a1);
+    }
+    let ctrl_base = a1.read_unaligned() as *mut u8;
+    let bucket_mask = a1.add(1).read_unaligned() as usize;
+    let h2 = (h >> 57) as u8;
+    let mut insert_idx: Option<usize> = None;
+    let mut stride: usize = 0;
+
+    loop {
+        let pos = (h as usize) & bucket_mask;
+        let grp = ctrl_base.add(pos);
+        let mut eq = res_mask_eq(grp, h2);
+        while eq != 0 {
+            let bit = eq.trailing_zeros() as usize;
+            let idx = (pos + bit) & bucket_mask;
+            let slot = ctrl_base.sub(8 * idx);
+            if (slot.sub(8) as *const u32).read_unaligned() == a2
+                && (slot.sub(4) as *const u32).read_unaligned() == a3
+            {
+                return slot;
+            }
+            eq &= eq - 1;
+        }
+        if insert_idx.is_none() {
+            let del_or_empty = res_mask_high_bit(grp);
+            if del_or_empty != 0 {
+                insert_idx = Some((pos + del_or_empty.trailing_zeros() as usize) & bucket_mask);
+            }
+        }
+        if res_mask_eq(grp, 0xFF) != 0 {
+            let mut idx = insert_idx.unwrap();
+            let mut prev_ctrl = ctrl_base.add(idx).read();
+            if (prev_ctrl as i8) >= 0 {
+                idx = res_mask_high_bit(ctrl_base).trailing_zeros() as usize;
+                prev_ctrl = ctrl_base.add(idx).read();
+            }
+            ctrl_base.add(idx).write(h2);
+            ctrl_base.add(16 + (idx.wrapping_sub(16) & bucket_mask)).write(h2);
+            let growth = a1.add(2).read_unaligned().wrapping_sub((prev_ctrl & 1) as u64);
+            let len = a1.add(3).read_unaligned().wrapping_add(1);
+            a1.add(2).write_unaligned(growth);
+            a1.add(3).write_unaligned(len);
+
+            let slot = ctrl_base.sub(8 * idx);
+            (slot.sub(8) as *mut u32).write_unaligned(a2);
+            (slot.sub(4) as *mut u32).write_unaligned(a3);
+            return slot;
+        }
+        stride += 16;
+        h = (pos.wrapping_add(stride)) as u64;
+    }
 }
 
 // evidence=native-neighbor | addr=0xc7d834 | size=3B | source=crates/kr-render/src/resources.rs:? | panic_locs=0
@@ -46770,8 +47143,172 @@ mod c80b90_lift_tests {
 }
 
 // evidence=native-neighbor | addr=0xc80dd0 | size=439B | source=crates/kr-render/src/resources.rs:? | panic_locs=0
-pub fn sub_c80dd0() {
-    todo!()
+#[allow(unused_variables, unused_assignments, unused_mut)]
+pub unsafe fn sub_c80dd0(a1: *mut u8, a2: *mut u64, a3: u32, a4: u32, a5: *const u8) -> *mut u8 {
+    use self::res_hash_u32_pair as sub_b9eb50;
+
+    let mut h = sub_b9eb50(a2.add(4).read_unaligned(), a2.add(5).read_unaligned(), a3, a4);
+    if a2.add(2).read_unaligned() == 0 {
+        res_rehash_pair_map24(a2);
+    }
+    let ctrl_base = a2.read_unaligned() as *mut u8;
+    let bucket_mask = a2.add(1).read_unaligned() as usize;
+    let h2 = (h >> 57) as u8;
+    let mut insert_idx: Option<usize> = None;
+    let mut stride: usize = 0;
+
+    let (val_ptr, replaced) = 'probe: loop {
+        let pos = (h as usize) & bucket_mask;
+        let grp = ctrl_base.add(pos);
+        let mut eq = res_mask_eq(grp, h2);
+        while eq != 0 {
+            let bit = eq.trailing_zeros() as usize;
+            let idx = (pos + bit) & bucket_mask;
+            let slot = ctrl_base.sub(32 * idx);
+            if (slot.sub(32) as *const u32).read_unaligned() == a3
+                && (slot.sub(28) as *const u32).read_unaligned() == a4
+            {
+                let vp = slot.sub(24);
+                (a1.add(24) as *mut u64).write_unaligned((slot.sub(8) as *const u64).read_unaligned());
+                (a1.add(8) as *mut u128).write_unaligned((vp as *const u128).read_unaligned());
+                break 'probe (vp, 1u64);
+            }
+            eq &= eq - 1;
+        }
+        if insert_idx.is_none() {
+            let del_or_empty = res_mask_high_bit(grp);
+            if del_or_empty != 0 {
+                insert_idx = Some((pos + del_or_empty.trailing_zeros() as usize) & bucket_mask);
+            }
+        }
+        if res_mask_eq(grp, 0xFF) != 0 {
+            let mut idx = insert_idx.unwrap();
+            let mut prev_ctrl = ctrl_base.add(idx).read();
+            if (prev_ctrl as i8) >= 0 {
+                idx = res_mask_high_bit(ctrl_base).trailing_zeros() as usize;
+                prev_ctrl = ctrl_base.add(idx).read();
+            }
+            ctrl_base.add(idx).write(h2);
+            ctrl_base.add(16 + (idx.wrapping_sub(16) & bucket_mask)).write(h2);
+            let growth = a2.add(2).read_unaligned().wrapping_sub((prev_ctrl & 1) as u64);
+            let len = a2.add(3).read_unaligned().wrapping_add(1);
+            a2.add(2).write_unaligned(growth);
+            a2.add(3).write_unaligned(len);
+
+            let slot = ctrl_base.sub(32 * idx);
+            (slot.sub(32) as *mut u32).write_unaligned(a3);
+            (slot.sub(28) as *mut u32).write_unaligned(a4);
+            break (slot.sub(24), 0u64);
+        }
+        stride += 16;
+        h = (pos.wrapping_add(stride)) as u64;
+    };
+
+    (val_ptr.add(16) as *mut u64).write_unaligned((a5.add(16) as *const u64).read_unaligned());
+    (val_ptr as *mut u128).write_unaligned((a5 as *const u128).read_unaligned());
+    (a1 as *mut u64).write_unaligned(replaced);
+    val_ptr
+}
+
+#[cfg(test)]
+mod resources_wave10_tests {
+    use super::*;
+
+    #[test]
+    fn resources_pair_set_insert_both_variants() {
+        let mut table = [0u64; 6];
+        table[4] = 0xCAFE_BABE_1234_5678;
+        table[5] = 0x9999_8888_7777_6666;
+        unsafe {
+            // sub_c500f0 returns 0 on fresh insert, 1 on duplicate.
+            assert_eq!(sub_c500f0(table.as_mut_ptr(), 7, 13), 0);
+            assert_eq!(sub_c500f0(table.as_mut_ptr(), 7, 13), 1);
+            assert_eq!(table[3], 1);
+
+            // sub_c50270 inserts a new key and returns slot pointing past (k0, k1).
+            let slot_new = sub_c50270(table.as_mut_ptr(), 42, 99);
+            assert_eq!((slot_new.sub(8) as *const u32).read_unaligned(), 42);
+            assert_eq!((slot_new.sub(4) as *const u32).read_unaligned(), 99);
+            assert_eq!(table[3], 2);
+
+            let buckets = (table[1] as usize) + 1;
+            let ctrl = table[0] as *mut u8;
+            let data_bytes = buckets * 8;
+            let layout = std::alloc::Layout::from_size_align_unchecked(data_bytes + buckets + 16, 16);
+            std::alloc::dealloc(ctrl.sub(data_bytes), layout);
+        }
+    }
+
+    #[test]
+    fn resources_pair_map24_insert_lookup_and_remove() {
+        let mut map = [0u64; 6];
+        map[4] = 0x0102_0304_0506_0708;
+        map[5] = 0x1112_1314_1516_1718;
+
+        let mut val1 = [0u64; 3];
+        val1[0] = 1; // handle_idx = 1, gen = 0
+        val1[1] = 0xAAAA_BBBB;
+        val1[2] = 0xCCCC_DDDD;
+
+        let mut val2 = [0u64; 3];
+        val2[0] = 1;
+        val2[1] = 0x1234_5678;
+        val2[2] = 0x9ABC_DEF0;
+
+        let mut out = [0u64; 4]; // 32 bytes: tag + 24-byte value
+        let gens = [0u32; 4];
+        let mut entries_buf = [0u64; 220]; // 1760 bytes = 2 * 880 bytes
+        unsafe {
+            let e1 = (entries_buf.as_mut_ptr() as *mut u8).add(880);
+            (e1 as *mut u64).write_unaligned(0xBEEF); // live ptr != 0
+            (e1.add(288) as *mut u32).write_unaligned(1); // status != 2
+
+            // Insert (5, 9) -> val1
+            sub_c80dd0(out.as_mut_ptr() as *mut u8, map.as_mut_ptr(), 5, 9, val1.as_ptr() as *const u8);
+            assert_eq!(out[0], 0);
+            assert_eq!(map[3], 1);
+
+            // Replace (5, 9) -> val2, verify old value returned
+            sub_c80dd0(out.as_mut_ptr() as *mut u8, map.as_mut_ptr(), 5, 9, val2.as_ptr() as *const u8);
+            assert_eq!(out[0], 1);
+            assert_eq!(out[1], val1[0]);
+            assert_eq!(out[2], val1[1]);
+            assert_eq!(out[3], val1[2]);
+            assert_eq!(map[3], 1);
+
+            // Lookup via sub_c7d8c0 (map at +79..+85, entries at +31..+32, gens at +34..+35)
+            let mut res_ctx = [0u64; 85];
+            res_ctx[31] = entries_buf.as_ptr() as u64;
+            res_ctx[32] = 2;
+            res_ctx[34] = gens.as_ptr() as u64;
+            res_ctx[35] = 4;
+            res_ctx[79..85].copy_from_slice(&map);
+            let mut lookup_out = [0u32; 4];
+            assert_eq!(sub_c7d8c0(lookup_out.as_mut_ptr(), res_ctx.as_ptr(), 5, 9), 1);
+            assert_eq!(lookup_out[0], 1);
+            assert_eq!(lookup_out[1], 1);
+            assert_eq!(lookup_out[2], 0);
+            assert_eq!(sub_c7d8c0(lookup_out.as_mut_ptr(), res_ctx.as_ptr(), 99, 99), 0);
+
+            // Remove (5, 9) and verify returned value and len == 0
+            sub_c4ffb0(out.as_mut_ptr() as *mut u8, map.as_mut_ptr(), 5, 9);
+            assert_eq!(out[0], 1);
+            assert_eq!(out[1], val2[0]);
+            assert_eq!(out[2], val2[1]);
+            assert_eq!(out[3], val2[2]);
+            assert_eq!(map[3], 0);
+
+            // Removing absent key returns tag == 0
+            sub_c4ffb0(out.as_mut_ptr() as *mut u8, map.as_mut_ptr(), 5, 9);
+            assert_eq!(out[0], 0);
+
+            let buckets = (map[1] as usize) + 1;
+            let ctrl = map[0] as *mut u8;
+            let data_bytes = buckets * 32;
+            let layout = std::alloc::Layout::from_size_align_unchecked(data_bytes + buckets + 16, 16);
+            std::alloc::dealloc(ctrl.sub(data_bytes), layout);
+        }
+    }
 }
 
 // evidence=native-neighbor | addr=0xcc1240 | size=159B | source=crates/kr-render/src/resources.rs:? | panic_locs=0

@@ -10515,119 +10515,111 @@ pub fn sub_1179220(a1: i64, a2: i64, a3: i64, a4: i64, a5: i64, a6: i64, a7: i64
 
 // evidence=ida-hexrays | addr=0x11891d0 | size=259B | source=crates/kr-ui/src/domapi.rs:?
 // attributed_module=kr_ui::domapi | attr_crate=kr-ui | attr_source=crates/kr-ui/src/domapi.rs:1582 | confidence=high
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens)]
-pub fn sub_11891d0(mut a1: i64, mut a2: i64, mut a3: i64, mut a4: i64, mut a5: i64, mut a6: i64) -> i8 {
-    let mut i: i64 = 0_i64;
-    let mut v10: i64 = 0_i64;
-    let mut v11: u64 = 0_u64;
-    let mut v12: i64 = 0_i64;
-    let mut v13: i32 = 0_i32;
-    let mut v14: i64 = 0_i64;
-    let mut v6: u64 = 0_u64;
-    let mut v7: i64 = 0_i64;
-    let mut v8: i64 = 0_i64;
-    let mut v9: i64 = 0_i64;
-    let mut _pc: usize = 0;
-    let mut _steps: u32 = 0;
-    'cfg: loop {
-        _steps = _steps.wrapping_add(1);
-        if _steps > 100_000 { break 'cfg; }
-        match _pc {
-            0 => {
-                v6 = (1_i64 as u64);
-                _pc = if (0_i64 < 0_i64) { 1 } else { 2 };
+pub fn sub_11891d0(a1: i64, a2: i64, a3: i64, a4: i64, a5: i64, a6: i64) -> i8 {
+    #[allow(non_snake_case)]
+    let sub_1726a0 = |_ptr: *const u8, len: u64, start: u64, end: u64| -> ! {
+        panic!("slice index {start}..{end} out of bounds or not char boundary for len {len}")
+    };
+    let node = a1 as usize as *const i64;
+    unsafe {
+        let head = core::ptr::read_unaligned(node);
+        let v6: u64 = if head < 0 {
+            (head as u64) ^ 0x8000_0000_0000_0000_u64
+        } else {
+            1
+        };
+        if v6 == 2 {
+            return 1;
+        }
+        if v6 == 1 {
+            let attr_count = core::ptr::read_unaligned(node.add(5));
+            if attr_count != 0 {
+                let attrs = core::ptr::read_unaligned(node.add(4)) as usize as *const u8;
+                let total_bytes = 48_i64.wrapping_mul(attr_count);
+                let mut off: i64 = 0;
+                loop {
+                    let attr_ptr = attrs.add(off as usize);
+                    let str_len =
+                        core::ptr::read_unaligned(attr_ptr.add(16) as *const u64);
+                    if str_len >= 3 {
+                        let s = core::ptr::read_unaligned(attr_ptr.add(8) as *const u64)
+                            as usize as *const u8;
+                        if (*s.add(2) as i8) <= -65 {
+                            sub_1726a0(s, str_len, 0, 2);
+                        }
+                        let v13 = *s;
+                        let a6_lo = v13 | (32 * ((v13.wrapping_sub(65) < 0x1A_u8) as u8));
+                        let c1 = *s.add(1);
+                        let c1_lo = c1 | (32 * ((c1.wrapping_sub(65) < 0x1A_u8) as u8));
+                        if a6_lo == 111 && c1_lo == 110 {
+                            return 1;
+                        }
+                    }
+                    off = off.wrapping_add(48);
+                    if off == total_bytes {
+                        break;
+                    }
+                }
             }
-            1 => {
-                v6 = ((0_i64 ^ -9223372036854775808_i64) as u64);
-                _pc = 2;
+            let children_base = core::ptr::read_unaligned(node.add(7));
+            let child_count = core::ptr::read_unaligned(node.add(8));
+            let mut cur = children_base.wrapping_sub(72);
+            let mut rem = 72_i64.wrapping_mul(child_count);
+            while rem != 0 {
+                cur = cur.wrapping_add(72);
+                rem = rem.wrapping_sub(72);
+                if sub_11891d0(cur, a2, a3, a4, a5, a6) != 0 {
+                    return 1;
+                }
             }
-            2 => {
-                _pc = if ((v6 as i64) == 2_i64) { 3 } else { 5 };
-            }
-            3 => {
-                return (1_i64 as i8);
-            }
-            4 => {
-                _pc = 5;
-            }
-            5 => {
-                _pc = if ((v6 as i64) == 1_i64) { 6 } else { 24 };
-            }
-            6 => {
-                v7 = 0_i64;
-                _pc = if (v7 != 0_i64) { 7 } else { 17 };
-            }
-            7 => {
-                v8 = 0_i64;
-                v9 = (48_i64.wrapping_mul(v7));
-                v10 = 0_i64;
-                _pc = 8;
-            }
-            8 => {
-                v11 = (0_i64 as u64);
-                _pc = if ((v11 as i64) >= 3_i64) { 9 } else { 15 };
-            }
-            9 => {
-                v12 = 0_i64;
-                _pc = if (0_i64 <= -65_i64) { 10 } else { 11 };
-            }
-            10 => {
-                // sub_1726A0(v12, v11, 0, 2, &stru_31F2490, a6);
-                _pc = 11;
-            }
-            11 => {
-                v13 = (0_i64 as i32);
-                a6 = ((v13 as i64).wrapping_sub(65_i64));
-                a6 = (((a6 as i64) & !0xFF_i64) | (((v13 as i64) | (32_i64.wrapping_mul(0_i64))) & 0xFF_i64));
-                _pc = if ((a6 == 111_i64) && ((0_i64 | (32_i64.wrapping_mul(0_i64))) == 110_i64)) { 12 } else { 14 };
-            }
-            12 => {
-                return (1_i64 as i8);
-            }
-            13 => {
-                _pc = 14;
-            }
-            14 => {
-                _pc = 15;
-            }
-            15 => {
-                v10 = (v10 as i64).wrapping_add(48_i64);
-                _pc = if (v9 != v10) { 8 } else { 16 };
-            }
-            16 => {
-                _pc = 17;
-            }
-            17 => {
-                v14 = (0_i64.wrapping_sub(72_i64));
-                _pc = 18;
-            }
-            18 => {
-                _pc = if true { 19 } else { 23 };
-            }
-            19 => {
-                v14 = (v14 as i64).wrapping_add(72_i64);
-                _pc = if (0_i64 != 0_i64) { 20 } else { 22 };
-            }
-            20 => {
-                return (1_i64 as i8);
-            }
-            21 => {
-                _pc = 22;
-            }
-            22 => {
-                _pc = 18;
-            }
-            23 => {
-                _pc = 24;
-            }
-            24 => {
-                return (0_i64 as i8);
-            }
-            25 => {
-                break 'cfg;
-            }
-            _ => break 'cfg,
         }
     }
-    0_i8
+    0
+}
+
+#[cfg(test)]
+mod domapi_lifted_tests {
+    use super::*;
+
+    #[test]
+    fn test_11891d0_detects_on_attr_and_raw_html() {
+        // Discriminant 2 (negative i64 ^ SIGN_BIT == 2) returns 1 immediately.
+        let mut raw_node = [0_i64; 9];
+        raw_node[0] = (2_u64 | 0x8000_0000_0000_0000_u64) as i64;
+        assert_eq!(sub_11891d0(raw_node.as_ptr() as usize as i64, 0, 0, 0, 0, 0), 1);
+
+        // Element node (head >= 0 -> v6 == 1) with "onclick" attribute.
+        let onclick = b"onclick";
+        let mut attr = [0_u8; 48];
+        unsafe {
+            core::ptr::write_unaligned(attr.as_mut_ptr().add(8) as *mut u64, onclick.as_ptr() as usize as u64);
+            core::ptr::write_unaligned(attr.as_mut_ptr().add(16) as *mut u64, onclick.len() as u64);
+        }
+        let mut elem = [0_i64; 9];
+        elem[4] = attr.as_ptr() as usize as i64;
+        elem[5] = 1;
+        assert_eq!(sub_11891d0(elem.as_ptr() as usize as i64, 0, 0, 0, 0, 0), 1);
+
+        // Element node with safe "class" attribute returns 0.
+        let class = b"class";
+        unsafe {
+            core::ptr::write_unaligned(attr.as_mut_ptr().add(8) as *mut u64, class.as_ptr() as usize as u64);
+            core::ptr::write_unaligned(attr.as_mut_ptr().add(16) as *mut u64, class.len() as u64);
+        }
+        assert_eq!(sub_11891d0(elem.as_ptr() as usize as i64, 0, 0, 0, 0, 0), 0);
+
+        // Recursive child containing "ONLOAD" returns 1.
+        let onload = b"ONLOAD";
+        let mut child_attr = [0_u8; 48];
+        unsafe {
+            core::ptr::write_unaligned(child_attr.as_mut_ptr().add(8) as *mut u64, onload.as_ptr() as usize as u64);
+            core::ptr::write_unaligned(child_attr.as_mut_ptr().add(16) as *mut u64, onload.len() as u64);
+        }
+        let mut child = [0_i64; 9];
+        child[4] = child_attr.as_ptr() as usize as i64;
+        child[5] = 1;
+        elem[7] = child.as_ptr() as usize as i64;
+        elem[8] = 1;
+        assert_eq!(sub_11891d0(elem.as_ptr() as usize as i64, 0, 0, 0, 0, 0), 1);
+    }
 }

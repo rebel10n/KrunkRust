@@ -348,11 +348,11 @@ pub fn encode_sync_player(p: &PlayerSim, ping_ms: u32) -> Vec<u8> {
     state[12] = MpValue::Uint(u64::from(p.wall_jump_count)); // wallJumpC
     state[13] = MpValue::Uint(u64::from(p.wall_dir_index)); // onWall (0=none, 1..4=side)
     state[14] = MpValue::Bool(false); // onLadder
-    state[15] = MpValue::F64(p.aim_val); // aimVal (1.0=hip, 0.0=ADS)
+    state[15] = MpValue::F64((1.0 - p.aim_val).clamp(0.0, 1.0)); // aimVal (0.0=hip, 1.0=ADS)
     state[16] = MpValue::F64(if p.crouching { 1.0 } else { 0.0 }); // crouchVal
     state[17] = MpValue::Uint(u64::from(p.weapon_slot)); // weapon
     state[18] = MpValue::F64(p.slide_timer * 1000.0); // slideTimer (ms, krunker_link.c:702)
-    state[19] = MpValue::Bool(p.on_ground); // canSlide
+    state[19] = MpValue::Bool(p.can_slide); // canSlide
     state[20] = MpValue::Bool(false); // onTerrain
     state[21] = MpValue::F64(0.0); // xVelC
     state[22] = MpValue::F64(0.0); // zVelC
@@ -381,11 +381,11 @@ pub fn encode_sync_player_v27(p: &PlayerSim, ping_ms: u32) -> Vec<u8> {
     state[12] = MpValue::Uint(u64::from(p.wall_jump_count));
     state[13] = MpValue::Uint(u64::from(p.wall_dir_index));
     state[14] = MpValue::Bool(false);
-    state[15] = MpValue::F64(p.aim_val);
+    state[15] = MpValue::F64((1.0 - p.aim_val).clamp(0.0, 1.0));
     state[16] = MpValue::F64(if p.crouching { 1.0 } else { 0.0 });
     state[17] = MpValue::Uint(u64::from(p.weapon_slot));
     state[18] = MpValue::F64(p.slide_timer * 1000.0);
-    state[19] = MpValue::Bool(p.on_ground);
+    state[19] = MpValue::Bool(p.can_slide);
     state[20] = MpValue::Bool(false);
     state[21] = MpValue::F64(0.0);
     state[22] = MpValue::F64(0.0);
@@ -757,5 +757,54 @@ impl ReplicationTracker {
 
     pub fn remove_player(&mut self, sid: u32) {
         self.last_sent.remove(&sid);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::protocol::decode_s2c_frame;
+
+    fn decode_sync_state(frame: &[u8]) -> Vec<MpValue> {
+        let (id, args, _trailer) = decode_s2c_frame(frame).expect("decode sync packet");
+        assert_eq!(id, S2cPacketId::SyncPlayer);
+        match args.into_iter().next().expect("sync state array") {
+            MpValue::Array(items) => items,
+            other => panic!("expected state array, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn aim_val_wire_encoding_hipfire_and_ads() {
+        let mut p = PlayerSim::new(1, "alice".into(), 0, [0.0; 3]);
+        // Hipfire: kr-server stores aim_val=1.0, wire protocol expects 0.0.
+        p.aim_val = 1.0;
+        let s26 = decode_sync_state(&encode_sync_player(&p, 10));
+        let s27 = decode_sync_state(&encode_sync_player_v27(&p, 10));
+        assert_eq!(s26[15].as_f64(), Some(0.0));
+        assert_eq!(s27[15].as_f64(), Some(0.0));
+
+        // Full ADS: kr-server stores aim_val=0.0, wire protocol expects 1.0.
+        p.aim_val = 0.0;
+        let s26_ads = decode_sync_state(&encode_sync_player(&p, 10));
+        let s27_ads = decode_sync_state(&encode_sync_player_v27(&p, 10));
+        assert_eq!(s26_ads[15].as_f64(), Some(1.0));
+        assert_eq!(s27_ads[15].as_f64(), Some(1.0));
+    }
+
+    #[test]
+    fn can_slide_wire_encoding_matches_player_flag() {
+        let mut p = PlayerSim::new(1, "alice".into(), 0, [0.0; 3]);
+        // Grounded but slide consumed -> wire canSlide must be false.
+        p.on_ground = true;
+        p.can_slide = false;
+        assert_eq!(decode_sync_state(&encode_sync_player(&p, 5))[19], MpValue::Bool(false));
+        assert_eq!(decode_sync_state(&encode_sync_player_v27(&p, 5))[19], MpValue::Bool(false));
+
+        // Airborne but slide ready -> wire canSlide must be true.
+        p.on_ground = false;
+        p.can_slide = true;
+        assert_eq!(decode_sync_state(&encode_sync_player(&p, 5))[19], MpValue::Bool(true));
+        assert_eq!(decode_sync_state(&encode_sync_player_v27(&p, 5))[19], MpValue::Bool(true));
     }
 }
