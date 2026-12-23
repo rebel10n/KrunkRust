@@ -4,114 +4,113 @@
 
 // --- GENERATED STUBS (from _meta/FUNCTION-MANIFEST.json) ---
 
+#[inline(never)]
+fn panic_oob_vshadow(idx: u64, len: u64, _loc: usize) -> ! {
+    panic!("vshadow index out of bounds: the len is {} but the index is {}", len, idx);
+}
+
 // evidence=retdec-exact | addr=0xcc1c60 | size=348B | source=crates/kr-render/src/vshadow.rs:189
 // attributed_module=kr_render::vshadow | attr_crate=kr-render | attr_source=crates/kr-render/src/vshadow.rs:189 | confidence=high
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens)]
-pub fn sub_cc1c60(a1: i64, a2: i64, a3: i64) -> i64 {
-    let mut result: i64 = 0_i64;
-    let mut v1: i64 = 0_i64;
-    let mut v10: u64 = 0_u64;
-    let mut v11: i64 = 0_i64;
-    let mut v12: i128 = 0_i128;
-    let mut v13: i128 = 0_i128;
-    let mut v14: i128 = 0_i128;
-    let mut v15: i64 = 0_i64;
-    let mut v16: i128 = 0_i128;
-    let mut v17: i128 = 0_i128;
-    let mut v18: i128 = 0_i128;
-    let mut v19: i128 = 0_i128;
-    let mut v2: u64 = 0_u64;
-    let mut v20: i128 = 0_i128;
-    let mut v21: i128 = 0_i128;
-    let mut v22: i128 = 0_i128;
-    let mut v23: i128 = 0_i128;
-    let mut v24: i128 = 0_i128;
-    let mut v25: i128 = 0_i128;
-    let mut v26: i128 = 0_i128;
-    let mut v27: i128 = 0_i128;
-    let mut v28: i128 = 0_i128;
-    let mut v29: i128 = 0_i128;
-    let mut v3: i64 = 0_i64;
-    let mut v30: i128 = 0_i128;
-    let mut v31: i128 = 0_i128;
-    let mut v32: i128 = 0_i128;
-    let mut v33: i128 = 0_i128;
-    let mut v34: i128 = 0_i128;
-    let mut v35: i128 = 0_i128;
-    let mut v36: i128 = 0_i128;
-    let mut v4: u64 = 0_u64;
-    let mut v5: i64 = 0_i64;
-    let mut v6: i64 = 0_i64;
-    let mut v7: i64 = 0_i64;
-    let mut v8: i64 = 0_i64;
-    let mut v9: i64 = 0_i64;
-    v1 = a1;
-    v2 = (0_i64 as u64);
-    // field: Material::emissive ([f32; 4] @ +16)
-    v3 = (a2.wrapping_add(16_i64));
-    v4 = (0_i64 as u64);
-    if ((v4 as i64) <= (v2 as i64)) {
-        panic!("index out of bounds");
-        v5 = (v4 as i64);
-        panic!("index out of bounds");
+#[allow(unused_variables, unused_assignments, unused_mut)]
+pub unsafe fn sub_cc1c60(a1: *mut f64, a2: *const u64, a3: u32) {
+    use self::panic_oob_vshadow as sub_172658;
+
+    let v7 = a3 as u64;
+    let a2_b = a2 as *const u8;
+    let cache = *(a2_b as *const u64) as *const u8;
+    if *(cache.add(16) as *const u64) <= v7 {
+        sub_172658(v7, *(cache.add(16) as *const u64), 0x31BD658);
     }
-    v7 = 0_i64;
-    // field: Material::uv0 ([f32; 4] @ +32)
-    v8 = 0_i64;
-    if (0_i64 != 0_i64) {
-        // field: Material::emissive ([f32; 4] @ +16) | *(int64_t *)(a1 + 16) = *(int64_t *)(v8 + 24);
-        // __asm_movups_94(*(int128_t *)&v1, __asm_movups(*(int128_t *)(v8 + 8)));
-        return result;
+    let v8 = *(cache.add(8) as *const u64) as *mut u8;
+    let v9 = v8.add((32 * v7) as usize);
+    let a1_b = a1 as *mut u8;
+    if *v8.add((32 * v7) as usize) != 0 {
+        *(a1_b.add(16) as *mut u64) = *(v9.add(24) as *const u64);
+        (a1_b as *mut u128).write_unaligned((v9.add(8) as *const u128).read_unaligned());
+    } else {
+        let v10 = *(*(a2_b.add(8) as *const u64) as *const u64) as *const u8;
+        if *(v10.add(264) as *const u64) <= v7 {
+            sub_172658(v7, *(v10.add(264) as *const u64), 0x31BD670);
+        }
+        let v11 = *(v10.add(256) as *const u64) as *const u8;
+        let v12 = (48 * v7) as usize;
+        let v13 = *(v11.add(v12) as *const f32);
+        let v14_bits = *(v11.add(v12 + 4) as *const u32);
+        let v15 = *(v11.add(v12 + 8) as *const f32);
+        let v16 = *(a2_b.add(16) as *const u64) as *const u8;
+        let mut a7 = [0.0f64; 2];
+        a7[0] = v13 as f64;
+        let mut v14 = [0.0f64; 2];
+        v14[0] = f32::from_bits(v14_bits) as f64;
+        let mut v17 = [0.0f64; 2];
+        v17[0] = v15 as f64;
+        let mut v18 = [*(v16.add(88) as *const f64), 0.0];
+        v18[0] = v18[0] * v15 as f64
+            + *(v16.add(56) as *const f64) * v14[0]
+            + *(v16.add(24) as *const f64) * a7[0]
+            + *(v16.add(120) as *const f64);
+        let out_z = (*(v16.add(80) as *const f64) * v15 as f64
+            + *(v16.add(48) as *const f64) * v14[0]
+            + *(v16.add(16) as *const f64) * a7[0]
+            + *(v16.add(112) as *const f64))
+            / v18[0];
+        let c0 = *(v16 as *const [f64; 2]);
+        let c1 = *(v16.add(32) as *const [f64; 2]);
+        let c2 = *(v16.add(64) as *const [f64; 2]);
+        let c3 = *(v16.add(96) as *const [f64; 2]);
+        let xy: [f64; 2] = [
+            ((c2[0] * v17[0]) + ((c1[0] * v14[0]) + (c0[0] * a7[0])) + c3[0]) / v18[0],
+            ((c2[1] * v17[0]) + ((c1[1] * v14[0]) + (c0[1] * a7[0])) + c3[1]) / v18[0],
+        ];
+        *(a1_b as *mut [f64; 2]) = xy;
+        *(a1_b.add(16) as *mut f64) = out_z;
+        *(v9 as *mut u64) = 1;
+        (v9.add(8) as *mut u128).write_unaligned((a1_b as *const u128).read_unaligned());
+        *(v9.add(24) as *mut u64) = *(a1_b.add(16) as *const u64);
     }
-    v9 = 0_i64;
-    v10 = (0_i64 as u64);
-    if ((v10 as i64) <= (v2 as i64)) {
-        v5 = (v10 as i64);
-        panic!("index out of bounds");
+}
+
+#[cfg(test)]
+mod vshadow_lift_tests {
+    use super::*;
+
+    #[test]
+    fn test_cc1c60_project_and_cache() {
+        let mut cache_entries = vec![0u8; 32];
+        let cache_hdr: [u64; 3] = [0, cache_entries.as_mut_ptr() as u64, 1];
+
+        let mut verts = vec![0u8; 48];
+        unsafe {
+            *(verts.as_mut_ptr() as *mut f32) = 2.0;
+            *(verts.as_mut_ptr().add(4) as *mut f32) = 4.0;
+            *(verts.as_mut_ptr().add(8) as *mut f32) = 6.0;
+        }
+        let mut mesh = vec![0u64; 34];
+        mesh[32] = verts.as_ptr() as u64;
+        mesh[33] = 1;
+        let mesh_ptr = mesh.as_ptr() as u64;
+
+        // Column-major matrix: scale x,y,z by 2, translate by (1, 2, 3), w = 2.0
+        let mat: [f64; 16] = [
+            2.0, 0.0, 0.0, 0.0,
+            0.0, 2.0, 0.0, 0.0,
+            0.0, 0.0, 2.0, 0.0,
+            1.0, 2.0, 3.0, 2.0,
+        ];
+        let ctx: [u64; 3] = [cache_hdr.as_ptr() as u64, &mesh_ptr as *const u64 as u64, mat.as_ptr() as u64];
+        let mut out = [0.0f64; 3];
+        unsafe {
+            sub_cc1c60(out.as_mut_ptr(), ctx.as_ptr(), 0);
+            assert_eq!(out, [2.5, 5.0, 7.5]);
+            assert_eq!(*(cache_entries.as_ptr() as *const u64), 1);
+
+            // Second call hits cache even with modified vertex
+            *(verts.as_mut_ptr() as *mut f32) = 999.0;
+            let mut out2 = [0.0f64; 3];
+            sub_cc1c60(out2.as_mut_ptr(), ctx.as_ptr(), 0);
+            assert_eq!(out2, [2.5, 5.0, 7.5]);
+        }
     }
-    // field: Frame::cam_pos ([f32; 4] @ +256)
-    v11 = 0_i64;
-    v12 = (0_i64 as i128);
-    v13 = (0_i64 as i128);
-    v14 = (0_i64 as i128);
-    v15 = 0_i64;
-    v16 = (0_i64 as i128);
-    v17 = (0_i64 as i128);
-    // __asm_xorps(v12, v12);
-    v18 = (0_i64 as i128);
-    // field: Material::emissive ([f32; 4] @ +16)
-    v19 = (0_i64 as i128);
-    // field: SceneSlot::nodes (Vec<SceneNode> @ +24)
-    v20 = (0_i64 as i128);
-    // field: SceneSlot::generations (Vec<u32> @ +48)
-    v21 = (0_i64 as i128);
-    v22 = (0_i64 as i128);
-    // field: Material::pbr ([f32; 4] @ +80)
-    v23 = (0_i64 as i128);
-    v24 = (0_i64 as i128);
-    // field: Material::wave ([f32; 4] @ +112)
-    v25 = (0_i64 as i128);
-    v26 = (0_i64 as i128);
-    v27 = (0_i64 as i128);
-    v28 = (0_i64 as i128);
-    // field: Material::uv0 ([f32; 4] @ +32)
-    v29 = (0_i64 as i128);
-    // field: Material::specular ([f32; 4] @ +64)
-    v30 = (0_i64 as i128);
-    // field: Material::extra ([f32; 4] @ +96)
-    v31 = (0_i64 as i128);
-    v32 = (0_i64 as i128);
-    v33 = (0_i64 as i128);
-    v34 = (0_i64 as i128);
-    v35 = (0_i64 as i128);
-    // __asm_movupd_105(v35, v34);
-    // field: Material::emissive ([f32; 4] @ +16) | *(int64_t *)((int64_t)v35 + 16) = __asm_movsd_103(v27);
-    // *(int64_t *)v8 = 1;
-    v36 = (0_i64 as i128);
-    // __asm_movups_94(*(int128_t *)(v8 + 8), __asm_movups(v36));
-    // field: SceneSlot::nodes (Vec<SceneNode> @ +24) | *(int64_t *)(v8 + 24) = *(int64_t *)((int64_t)v36 + 16);
-    return result;
-    0_i64
 }
 
 // evidence=native-exact | addr=0xcab320 | size=24202B | source=crates/kr-render/src/vshadow.rs:456 | panic_locs=20

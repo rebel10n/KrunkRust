@@ -20163,9 +20163,121 @@ pub fn sub_115d300() {
     todo!()
 }
 
-// evidence=native-neighbor | addr=0x115d370 | size=635B | source=crates/kr-ui/src/image.rs:? | panic_locs=0
-pub fn sub_115d370() {
-    todo!()
+// evidence=ida-hexrays | addr=0x115d370 | size=635B | source=crates/kr-ui/src/image.rs:?
+pub unsafe fn sub_115d370(a1: *const u64, a2: *const u8, a3: usize) -> *const u8 {
+    extern "C" {
+        fn bcmp(
+            s1: *const core::ffi::c_void,
+            s2: *const core::ffi::c_void,
+            n: usize,
+        ) -> i32;
+    }
+    if *a1.add(3) == 0 {
+        return core::ptr::null();
+    }
+    let folded_mul = |x: u64, y: u64| -> u64 {
+        let p = (x as u128).wrapping_mul(y as u128);
+        (p as u64) ^ ((p >> 64) as u64)
+    };
+    let v4: u64;
+    let v12: u64;
+    if a3 > 0x10 {
+        let mut v7: u64 = 0x243F6A8885A308D3_u64;
+        let mut v5: u64 = 0x13198A2E03707344_u64;
+        let mut v9 = a2 as *const u64;
+        if (a3 - 17) >> 4 != 0 {
+            let mut v8 = (((a3 - 17) >> 4) + 1) & !1_usize;
+            while v8 != 0 {
+                let w0 = core::ptr::read_unaligned(v9);
+                let w1 = core::ptr::read_unaligned(v9.add(1));
+                v7 = folded_mul(w0 ^ v7, w1 ^ 0xA4093822299F31D0_u64);
+                let w2 = core::ptr::read_unaligned(v9.add(2));
+                let w3 = core::ptr::read_unaligned(v9.add(3));
+                v9 = v9.add(4);
+                v5 = folded_mul(w2 ^ v5, w3 ^ 0xA4093822299F31D0_u64);
+                v8 -= 2;
+            }
+            if ((a3.wrapping_sub(17)) & 0x10) == 0 {
+                let w0 = core::ptr::read_unaligned(v9);
+                let w1 = core::ptr::read_unaligned(v9.add(1));
+                let v13 = folded_mul(w0 ^ v7, w1 ^ 0xA4093822299F31D0_u64);
+                v7 = v5;
+                v5 = v13;
+            }
+        } else {
+            let w0 = core::ptr::read_unaligned(v9);
+            let w1 = core::ptr::read_unaligned(v9.add(1));
+            let v13 = folded_mul(w0 ^ v7, w1 ^ 0xA4093822299F31D0_u64);
+            v7 = v5;
+            v5 = v13;
+        }
+        v4 = core::ptr::read_unaligned(a2.add(a3 - 16) as *const u64) ^ v7;
+        v12 = core::ptr::read_unaligned(a2.add(a3 - 8) as *const u64) ^ v5;
+    } else if a3 > 7 {
+        v4 = core::ptr::read_unaligned(a2 as *const u64) ^ 0x243F6A8885A308D3_u64;
+        v12 = core::ptr::read_unaligned(a2.add(a3 - 8) as *const u64) ^ 0x13198A2E03707344_u64;
+    } else if a3 <= 3 {
+        if a3 != 0 {
+            v4 = (*a2 as u64) ^ 0x243F6A8885A308D3_u64;
+            let mid = *a2.add(a3 >> 1) as u64;
+            let last = *a2.add(a3 - 1) as u64;
+            v12 = (mid | (last << 8)) ^ 0x13198A2E03707344_u64;
+        } else {
+            v4 = 0x243F6A8885A308D3_u64;
+            v12 = 0x13198A2E03707344_u64;
+        }
+    } else {
+        v4 = (core::ptr::read_unaligned(a2 as *const u32) as u64) ^ 0x243F6A8885A308D3_u64;
+        v12 = (core::ptr::read_unaligned(a2.add(a3 - 4) as *const u32) as u64)
+            ^ 0x13198A2E03707344_u64;
+    }
+    let mut v14: u64 = (folded_mul(v12, v4) ^ (a3 as u64))
+        .wrapping_mul(0x1427BB2D3769B199_u64)
+        .wrapping_add(0x44456F4434471B3B_u64)
+        .rotate_left(26);
+    let h2 = (v14 >> 57) as u8;
+    let v16 = *a1 as usize as *const u8;
+    let v17 = *a1.add(1);
+    let mut i: u64 = 0;
+    loop {
+        let v22 = (v17 & v14) as usize;
+        let mut match_mask: u16 = 0;
+        let mut empty_mask: u16 = 0;
+        let mut b: usize = 0;
+        while b < 16 {
+            let ctrl = *v16.add(v22 + b);
+            if ctrl == h2 {
+                match_mask |= 1_u16 << b;
+            }
+            if ctrl == 0xFF_u8 {
+                empty_mask |= 1_u16 << b;
+            }
+            b += 1;
+        }
+        while match_mask != 0 {
+            let lane = match_mask.trailing_zeros() as usize;
+            let slot = (v17 as usize) & v22.wrapping_add(lane);
+            let entry = v16.sub(136 * slot);
+            let entry_len = core::ptr::read_unaligned(entry.sub(120) as *const u64) as usize;
+            if a3 == entry_len {
+                let entry_ptr = core::ptr::read_unaligned(entry.sub(128) as *const *const u8);
+                if bcmp(
+                    a2 as *const core::ffi::c_void,
+                    entry_ptr as *const core::ffi::c_void,
+                    a3,
+                ) == 0
+                {
+                    return entry.sub(112);
+                }
+            }
+            match_mask &= match_mask - 1;
+        }
+        if empty_mask != 0 {
+            return core::ptr::null();
+        }
+        v14 = i.wrapping_add(v22 as u64).wrapping_add(16);
+        i = i.wrapping_add(16);
+    }
 }
 
 // evidence=native-neighbor | addr=0x115d5f0 | size=139B | source=crates/kr-ui/src/image.rs:? | panic_locs=0
@@ -20188,9 +20300,159 @@ pub fn sub_115f020() {
     todo!()
 }
 
-// evidence=native-neighbor | addr=0x115f090 | size=915B | source=crates/kr-ui/src/image.rs:? | panic_locs=0
-pub fn sub_115f090() {
-    todo!()
+// evidence=ida-hexrays | addr=0x115f090 | size=915B | source=crates/kr-ui/src/image.rs:?
+pub unsafe fn sub_115f090(a1: *mut u8, a2: *mut u64, a3: *const u8, a4: usize) {
+    extern "C" {
+        fn bcmp(
+            s1: *const core::ffi::c_void,
+            s2: *const core::ffi::c_void,
+            n: usize,
+        ) -> i32;
+        fn free(ptr: *mut core::ffi::c_void);
+    }
+    let folded_mul = |x: u64, y: u64| -> u64 {
+        let p = (x as u128).wrapping_mul(y as u128);
+        (p as u64) ^ ((p >> 64) as u64)
+    };
+    let v8: u64;
+    let v15: u64;
+    if a4 > 0x10 {
+        let mut v10: u64 = 0x243F6A8885A308D3_u64;
+        let mut v9: u64 = 0x13198A2E03707344_u64;
+        let mut v12 = a3 as *const u64;
+        if (a4 - 17) >> 4 != 0 {
+            let mut v11 = (((a4 - 17) >> 4) + 1) & !1_usize;
+            while v11 != 0 {
+                let w0 = core::ptr::read_unaligned(v12);
+                let w1 = core::ptr::read_unaligned(v12.add(1));
+                v10 = folded_mul(w0 ^ v10, w1 ^ 0xA4093822299F31D0_u64);
+                let w2 = core::ptr::read_unaligned(v12.add(2));
+                let w3 = core::ptr::read_unaligned(v12.add(3));
+                v12 = v12.add(4);
+                v9 = folded_mul(w2 ^ v9, w3 ^ 0xA4093822299F31D0_u64);
+                v11 -= 2;
+            }
+            if ((a4.wrapping_sub(17)) & 0x10) == 0 {
+                let w0 = core::ptr::read_unaligned(v12);
+                let w1 = core::ptr::read_unaligned(v12.add(1));
+                let v16 = folded_mul(w0 ^ v10, w1 ^ 0xA4093822299F31D0_u64);
+                v10 = v9;
+                v9 = v16;
+            }
+        } else {
+            let w0 = core::ptr::read_unaligned(v12);
+            let w1 = core::ptr::read_unaligned(v12.add(1));
+            let v16 = folded_mul(w0 ^ v10, w1 ^ 0xA4093822299F31D0_u64);
+            v10 = v9;
+            v9 = v16;
+        }
+        v8 = core::ptr::read_unaligned(a3.add(a4 - 16) as *const u64) ^ v10;
+        v15 = core::ptr::read_unaligned(a3.add(a4 - 8) as *const u64) ^ v9;
+    } else if a4 > 7 {
+        v8 = core::ptr::read_unaligned(a3 as *const u64) ^ 0x243F6A8885A308D3_u64;
+        v15 = core::ptr::read_unaligned(a3.add(a4 - 8) as *const u64) ^ 0x13198A2E03707344_u64;
+    } else if a4 <= 3 {
+        if a4 != 0 {
+            v8 = (*a3 as u64) ^ 0x243F6A8885A308D3_u64;
+            let mid = *a3.add(a4 >> 1) as u64;
+            let last = *a3.add(a4 - 1) as u64;
+            v15 = (mid | (last << 8)) ^ 0x13198A2E03707344_u64;
+        } else {
+            v8 = 0x243F6A8885A308D3_u64;
+            v15 = 0x13198A2E03707344_u64;
+        }
+    } else {
+        v8 = (core::ptr::read_unaligned(a3 as *const u32) as u64) ^ 0x243F6A8885A308D3_u64;
+        v15 = (core::ptr::read_unaligned(a3.add(a4 - 4) as *const u32) as u64)
+            ^ 0x13198A2E03707344_u64;
+    }
+    let mut v17: u64 = (folded_mul(v15, v8) ^ (a4 as u64))
+        .wrapping_mul(0x1427BB2D3769B199_u64)
+        .wrapping_add(0x44456F4434471B3B_u64)
+        .rotate_left(26);
+    let h2 = (v17 >> 57) as u8;
+    let v18 = *a2 as usize as *mut u8;
+    let v19 = *a2.add(1);
+    let mut i: u64 = 0;
+    let mut found_slot: usize = 0;
+    let mut found_entry: *const u8 = core::ptr::null();
+    'search: loop {
+        let v25 = (v19 & v17) as usize;
+        let mut match_mask: u16 = 0;
+        let mut empty_mask: u16 = 0;
+        let mut b: usize = 0;
+        while b < 16 {
+            let ctrl = *v18.add(v25 + b);
+            if ctrl == h2 {
+                match_mask |= 1_u16 << b;
+            }
+            if ctrl == 0xFF_u8 {
+                empty_mask |= 1_u16 << b;
+            }
+            b += 1;
+        }
+        while match_mask != 0 {
+            let lane = match_mask.trailing_zeros() as usize;
+            let slot = (v19 as usize) & v25.wrapping_add(lane);
+            let entry = v18.sub(136 * slot);
+            let entry_len = core::ptr::read_unaligned(entry.sub(120) as *const u64) as usize;
+            if a4 == entry_len {
+                let entry_ptr = core::ptr::read_unaligned(entry.sub(128) as *const *const u8);
+                if bcmp(
+                    a3 as *const core::ffi::c_void,
+                    entry_ptr as *const core::ffi::c_void,
+                    a4,
+                ) == 0
+                {
+                    found_slot = slot;
+                    found_entry = entry;
+                    break 'search;
+                }
+            }
+            match_mask &= match_mask - 1;
+        }
+        if empty_mask != 0 {
+            core::ptr::write_unaligned(a1 as *mut i64, -2);
+            return;
+        }
+        v17 = i.wrapping_add(v25 as u64).wrapping_add(16);
+        i = i.wrapping_add(16);
+    }
+    let v33 = (v19 as usize) & found_slot.wrapping_sub(16);
+    let mut prev_empty: u16 = 0;
+    let mut cur_empty: u32 = 0x10000;
+    let mut b: usize = 0;
+    while b < 16 {
+        if *v18.add(v33 + b) == 0xFF_u8 {
+            prev_empty |= 1_u16 << b;
+        }
+        if *v18.add(found_slot + b) == 0xFF_u8 {
+            cur_empty |= 1_u32 << b;
+        }
+        b += 1;
+    }
+    let mut v37: u8 = 0x80;
+    if prev_empty != 0 {
+        let v34 = (15 - prev_empty.leading_zeros()) as u16;
+        let esi = cur_empty.trailing_zeros() as u16;
+        if ((v34 ^ 0xF).wrapping_add(esi)) <= 0xF_u16 {
+            *a2.add(2) = (*a2.add(2)).wrapping_add(1);
+            v37 = 0xFF;
+        }
+    }
+    *v18.add(found_slot) = v37;
+    *v18.add((v33.wrapping_add(16)) & (v19 as usize)) = v37;
+    *a2.add(3) = (*a2.add(3)).wrapping_sub(1);
+    let v38 = core::ptr::read_unaligned(found_entry.sub(136) as *const i64);
+    if v38 == -1 {
+        core::ptr::write_unaligned(a1 as *mut i64, -2);
+        return;
+    }
+    let v39 = core::ptr::read_unaligned(found_entry.sub(128) as *const *mut core::ffi::c_void);
+    core::ptr::copy_nonoverlapping(found_entry.sub(112), a1, 112);
+    if v38 != 0 {
+        free(v39);
+    }
 }
 
 // evidence=native-neighbor | addr=0x115f430 | size=306B | source=crates/kr-ui/src/image.rs:? | panic_locs=0
@@ -20256,4 +20518,126 @@ pub fn sub_11aae20() {
 // evidence=native-neighbor | addr=0x11aae90 | size=3027B | source=crates/kr-ui/src/image.rs:? | panic_locs=0
 pub fn sub_11aae90() {
     todo!()
+}
+
+#[cfg(test)]
+mod image_lifted_tests {
+    use super::*;
+
+    fn hash_key_for_test(key: &[u8]) -> u64 {
+        let folded_mul = |x: u64, y: u64| -> u64 {
+            let p = (x as u128).wrapping_mul(y as u128);
+            (p as u64) ^ ((p >> 64) as u64)
+        };
+        let a3 = key.len();
+        let (v4, v12) = if a3 > 16 {
+            let mut v7 = 0x243F6A8885A308D3_u64;
+            let mut v5 = 0x13198A2E03707344_u64;
+            let mut off = 0_usize;
+            if (a3 - 17) >> 4 != 0 {
+                let mut v8 = (((a3 - 17) >> 4) + 1) & !1_usize;
+                while v8 != 0 {
+                    let w0 = u64::from_le_bytes(key[off..off + 8].try_into().unwrap());
+                    let w1 = u64::from_le_bytes(key[off + 8..off + 16].try_into().unwrap());
+                    v7 = folded_mul(w0 ^ v7, w1 ^ 0xA4093822299F31D0_u64);
+                    let w2 = u64::from_le_bytes(key[off + 16..off + 24].try_into().unwrap());
+                    let w3 = u64::from_le_bytes(key[off + 24..off + 32].try_into().unwrap());
+                    v5 = folded_mul(w2 ^ v5, w3 ^ 0xA4093822299F31D0_u64);
+                    off += 32;
+                    v8 -= 2;
+                }
+                if ((a3 - 17) & 0x10) == 0 {
+                    let w0 = u64::from_le_bytes(key[off..off + 8].try_into().unwrap());
+                    let w1 = u64::from_le_bytes(key[off + 8..off + 16].try_into().unwrap());
+                    let v13 = folded_mul(w0 ^ v7, w1 ^ 0xA4093822299F31D0_u64);
+                    v7 = v5;
+                    v5 = v13;
+                }
+            } else {
+                let w0 = u64::from_le_bytes(key[0..8].try_into().unwrap());
+                let w1 = u64::from_le_bytes(key[8..16].try_into().unwrap());
+                let v13 = folded_mul(w0 ^ v7, w1 ^ 0xA4093822299F31D0_u64);
+                v7 = v5;
+                v5 = v13;
+            }
+            (
+                u64::from_le_bytes(key[a3 - 16..a3 - 8].try_into().unwrap()) ^ v7,
+                u64::from_le_bytes(key[a3 - 8..a3].try_into().unwrap()) ^ v5,
+            )
+        } else if a3 > 7 {
+            (
+                u64::from_le_bytes(key[0..8].try_into().unwrap()) ^ 0x243F6A8885A308D3_u64,
+                u64::from_le_bytes(key[a3 - 8..a3].try_into().unwrap()) ^ 0x13198A2E03707344_u64,
+            )
+        } else if a3 <= 3 {
+            if a3 == 0 {
+                (0x243F6A8885A308D3_u64, 0x13198A2E03707344_u64)
+            } else {
+                (
+                    (key[0] as u64) ^ 0x243F6A8885A308D3_u64,
+                    ((key[a3 >> 1] as u64) | ((key[a3 - 1] as u64) << 8))
+                        ^ 0x13198A2E03707344_u64,
+                )
+            }
+        } else {
+            (
+                (u32::from_le_bytes(key[0..4].try_into().unwrap()) as u64)
+                    ^ 0x243F6A8885A308D3_u64,
+                (u32::from_le_bytes(key[a3 - 4..a3].try_into().unwrap()) as u64)
+                    ^ 0x13198A2E03707344_u64,
+            )
+        };
+        (folded_mul(v12, v4) ^ (a3 as u64))
+            .wrapping_mul(0x1427BB2D3769B199_u64)
+            .wrapping_add(0x44456F4434471B3B_u64)
+            .rotate_left(26)
+    }
+
+    #[test]
+    fn test_115d370_and_115f090_lookup_and_remove() {
+        // Build a 16-bucket SwissTable with 136-byte entries before ctrl_ptr.
+        const BUCKETS: usize = 16;
+        const MASK: usize = BUCKETS - 1;
+        const ENTRY_SIZE: usize = 136;
+        const CTRL_OFFSET: usize = BUCKETS * ENTRY_SIZE;
+        let mut backing = vec![0xFF_u8; CTRL_OFFSET + BUCKETS + 16];
+        let ctrl_ptr = unsafe { backing.as_mut_ptr().add(CTRL_OFFSET) };
+
+        let key = b"ui/icon/play.png";
+        let hash = hash_key_for_test(key);
+        let h2 = (hash >> 57) as u8;
+        let slot = (hash as usize) & MASK;
+
+        let mut table = [ctrl_ptr as usize as u64, MASK as u64, 13, 1];
+        unsafe {
+            *ctrl_ptr.add(slot) = h2;
+            let entry = ctrl_ptr.sub(ENTRY_SIZE * slot);
+            // cap = 0 (no free on static key), ptr, len, then 112-byte value
+            core::ptr::write_unaligned(entry.sub(136) as *mut i64, 0);
+            core::ptr::write_unaligned(entry.sub(128) as *mut *const u8, key.as_ptr());
+            core::ptr::write_unaligned(entry.sub(120) as *mut u64, key.len() as u64);
+            let val_ptr = entry.sub(112);
+            for i in 0..112 {
+                *val_ptr.add(i) = (i as u8).wrapping_mul(3).wrapping_add(1);
+            }
+
+            let found = sub_115d370(table.as_ptr(), key.as_ptr(), key.len());
+            assert_eq!(found, val_ptr);
+            assert_eq!(*found.add(5), 16);
+
+            let missing = sub_115d370(table.as_ptr(), b"nope".as_ptr(), 4);
+            assert!(missing.is_null());
+
+            let mut out = [0_u8; 112];
+            sub_115f090(out.as_mut_ptr(), table.as_mut_ptr(), key.as_ptr(), key.len());
+            assert_eq!(out[5], 16);
+            assert_eq!(table[3], 0);
+            assert_eq!(*ctrl_ptr.add(slot), 0xFF);
+            assert!(sub_115d370(table.as_ptr(), key.as_ptr(), key.len()).is_null());
+
+            let mut miss_out = [0_u8; 112];
+            sub_115f090(miss_out.as_mut_ptr(), table.as_mut_ptr(), key.as_ptr(), key.len());
+            assert_eq!(core::ptr::read_unaligned(miss_out.as_ptr() as *const i64), -2);
+        }
+    }
 }

@@ -3965,9 +3965,28 @@ pub fn sub_d18211() {
     todo!()
 }
 
-// evidence=native-neighbor | addr=0xd18241 | size=34B | source=crates/kr-screens/src/social/friends.rs:? | panic_locs=0
-pub fn sub_d18241() {
-    todo!()
+// evidence=ida-playable | addr=0xd18241 | size=34B | source=crates/kr-screens/src/social/friends.rs:?
+#[allow(unused_variables, unused_assignments, unused_mut, unused_parens, dead_code)]
+pub fn sub_d18241(a1: i64) {
+    use crate::social::play_with_friends::sub_dce586;
+    unsafe {
+        let v1 = (a1 as *const i64).read_unaligned();
+        let _ = sub_d18263(a1, 0, 0);
+        sub_dce586(v1);
+    }
+}
+
+#[cfg(test)]
+mod lifted_social_friends_tests {
+    use super::sub_d18241;
+
+    #[test]
+    fn test_d18241_decrements_rc_on_drop() {
+        let mut rc_box: [u64; 2] = [0, 3];
+        let slot: [i64; 1] = [rc_box.as_mut_ptr() as i64];
+        sub_d18241(slot.as_ptr() as i64);
+        assert_eq!(rc_box[1], 2);
+    }
 }
 
 // evidence=native-neighbor | addr=0xdc85b8 | size=39B | source=crates/kr-screens/src/social/friends.rs:? | panic_locs=0

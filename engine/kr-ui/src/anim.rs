@@ -5150,218 +5150,64 @@ pub fn sub_1299d80(mut a1: i64, mut a2: u32, mut a3: i64, mut a4: i64, mut a5: i
 }
 
 // evidence=ida-hexrays | addr=0x12d9cf0 | size=1177B | source=crates/kr-ui/src/anim.rs:?
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens)]
-pub fn sub_12d9cf0(mut a1: f32, mut a2: i128, mut a3: f32, mut a4: f32, mut a5: i128) -> i64 {
-    let mut v10: i128 = 0_i128;
-    let mut v11: f32 = 0.0_f32;
-    let mut v12: f32 = 0.0_f32;
-    let mut v13: f32 = 0.0_f32;
-    let mut v14: f32 = 0.0_f32;
-    let mut v15: f32 = 0.0_f32;
-    let mut v16: f32 = 0.0_f32;
-    let mut v17: f32 = 0.0_f32;
-    let mut v18: f32 = 0.0_f32;
-    let mut v19: f32 = 0.0_f32;
-    let mut v20: i128 = 0_i128;
-    let mut v21: i32 = 0_i32;
-    let mut v22: i128 = 0_i128;
-    let mut v23: i128 = 0_i128;
-    let mut v24: i128 = 0_i128;
-    let mut v25: i128 = 0_i128;
-    let mut v27: f32 = 0.0_f32;
-    let mut v28: f32 = 0.0_f32;
-    let mut v29: f32 = 0.0_f32;
-    let mut v30: f32 = 0.0_f32;
-    let mut v31: f32 = 0.0_f32;
-    let mut v32: f32 = 0.0_f32;
-    let mut v33: f32 = 0.0_f32;
-    let mut v34: f32 = 0.0_f32;
-    let mut v35: f32 = 0.0_f32;
-    let mut v36: f32 = 0.0_f32;
-    let mut v37: f32 = 0.0_f32;
-    let mut v38: f32 = 0.0_f32;
-    let mut v6: f32 = 0.0_f32;
-    let mut v7: f32 = 0.0_f32;
-    let mut v8: f32 = 0.0_f32;
-    let mut v9: i128 = 0_i128;
-    let mut _pc: usize = 0;
-    let mut _steps: u32 = 0;
-    'cfg: loop {
-        _steps = _steps.wrapping_add(1);
-        if _steps > 100_000 { break 'cfg; }
-        match _pc {
-            0 => {
-                // long double v5;
-                // *(_OWORD *)&v5 = 0;
-                _pc = if (0_i64 > 0_i64) { 1 } else { 39 };
-            }
-            1 => {
-                // *(_OWORD *)&v5 = 0x3F800000u;
-                _pc = if (0_i64 < 0_i64) { 2 } else { 38 };
-            }
-            2 => {
-                v6 = (((a3 as i64).wrapping_sub((a1 as i64))) as f32);
-                v7 = (((a1 as i64).wrapping_mul(0_i64)) as f32);
-                v8 = ((((v6 as i64).wrapping_mul(0_i64)).wrapping_sub((v7 as i64))) as f32);
-                v9 = (1065353216_i64 as i128);
-                v10 = (1065353216_i64 as i128);
-                // v10.m128_f32[0] = (float)(1.0 - v7) - v8;
-                v11 = (((a4 as i64).wrapping_sub(0_i64)) as f32);
-                v12 = ((0_i64.wrapping_mul(0_i64)) as f32);
-                v13 = ((((v11 as i64).wrapping_mul(0_i64)).wrapping_sub((v12 as i64))) as f32);
-                v14 = (((0_i64.wrapping_sub((v12 as i64))).wrapping_sub((v13 as i64))) as f32);
-                v15 = (((((((0_i64.wrapping_mul(0_i64)).wrapping_add((v8 as i64))).wrapping_mul(0_i64)).wrapping_add((v7 as i64))).wrapping_mul(0_i64)).wrapping_sub(0_i64)) as f32);
-                _pc = if (0_i64 >= 0_i64) { 3 } else { 35 };
-            }
-            3 => {
-                v17 = ((0_i64.wrapping_mul(0_i64)) as f32);
-                v18 = (((v8 as i64).wrapping_add((v8 as i64))) as f32);
-                v19 = ((((((0_i64.wrapping_mul(0_i64)).wrapping_mul(0_i64)).wrapping_add(((v8 as i64).wrapping_add((v8 as i64))))).wrapping_mul(0_i64)).wrapping_add((v7 as i64))) as f32);
-                _pc = if (0_i64 < 0_i64) { 4 } else { 6 };
-            }
-            4 => {
-                _pc = 21;
-            }
-            5 => {
-                _pc = 6;
-            }
-            6 => {
-                v16 = ((0_i64.wrapping_sub(({ let _d = (v19 as i64); if _d == 0 { 0_i64 } else { (v15 as i64).wrapping_div(_d) } }))) as f32);
-                v27 = (((((((0_i64.wrapping_mul((v16 as i64))).wrapping_add((v8 as i64))).wrapping_mul((v16 as i64))).wrapping_add((v7 as i64))).wrapping_mul((v16 as i64))).wrapping_sub(0_i64)) as f32);
-                _pc = if (0_i64 >= 0_i64) { 7 } else { 34 };
-            }
-            7 => {
-                v28 = ((((((v17 as i64).wrapping_mul((v16 as i64))).wrapping_add((v18 as i64))).wrapping_mul((v16 as i64))).wrapping_add((v7 as i64))) as f32);
-                _pc = if (0_i64 < 0_i64) { 8 } else { 10 };
-            }
-            8 => {
-                _pc = 21;
-            }
-            9 => {
-                _pc = 10;
-            }
-            10 => {
-                v16 = (((v16 as i64).wrapping_sub(({ let _d = (v28 as i64); if _d == 0 { 0_i64 } else { (v27 as i64).wrapping_div(_d) } }))) as f32);
-                v29 = (((((((0_i64.wrapping_mul((v16 as i64))).wrapping_add((v8 as i64))).wrapping_mul((v16 as i64))).wrapping_add((v7 as i64))).wrapping_mul((v16 as i64))).wrapping_sub(0_i64)) as f32);
-                _pc = if (0_i64 >= 0_i64) { 11 } else { 33 };
-            }
-            11 => {
-                v30 = ((((((v17 as i64).wrapping_mul((v16 as i64))).wrapping_add((v18 as i64))).wrapping_mul((v16 as i64))).wrapping_add((v7 as i64))) as f32);
-                _pc = if (0_i64 < 0_i64) { 12 } else { 14 };
-            }
-            12 => {
-                _pc = 21;
-            }
-            13 => {
-                _pc = 14;
-            }
-            14 => {
-                v16 = (((v16 as i64).wrapping_sub(({ let _d = (v30 as i64); if _d == 0 { 0_i64 } else { (v29 as i64).wrapping_div(_d) } }))) as f32);
-                v31 = (((((((0_i64.wrapping_mul((v16 as i64))).wrapping_add((v8 as i64))).wrapping_mul((v16 as i64))).wrapping_add((v7 as i64))).wrapping_mul((v16 as i64))).wrapping_sub(0_i64)) as f32);
-                _pc = if (0_i64 >= 0_i64) { 15 } else { 32 };
-            }
-            15 => {
-                v32 = ((((((v17 as i64).wrapping_mul((v16 as i64))).wrapping_add((v18 as i64))).wrapping_mul((v16 as i64))).wrapping_add((v7 as i64))) as f32);
-                _pc = if (0_i64 < 0_i64) { 16 } else { 18 };
-            }
-            16 => {
-                _pc = 21;
-            }
-            17 => {
-                _pc = 18;
-            }
-            18 => {
-                v16 = (((v16 as i64).wrapping_sub(({ let _d = (v32 as i64); if _d == 0 { 0_i64 } else { (v31 as i64).wrapping_div(_d) } }))) as f32);
-                v33 = (((((((0_i64.wrapping_mul((v16 as i64))).wrapping_add((v8 as i64))).wrapping_mul((v16 as i64))).wrapping_add((v7 as i64))).wrapping_mul((v16 as i64))).wrapping_sub(0_i64)) as f32);
-                _pc = if (0_i64 >= 0_i64) { 19 } else { 31 };
-            }
-            19 => {
-                v34 = ((((((v17 as i64).wrapping_mul((v16 as i64))).wrapping_add((v18 as i64))).wrapping_mul((v16 as i64))).wrapping_add((v7 as i64))) as f32);
-                _pc = if ((0_i64 < 0_i64) || (((0_i64.wrapping_sub((0_i64.wrapping_sub(0_i64)))) >= 0_i64) && (((0_i64.wrapping_add(0_i64)) < 0_i64) || (((0_i64.wrapping_sub((0_i64.wrapping_sub(0_i64)))) >= 0_i64) && (((0_i64.wrapping_add(0_i64)) < 0_i64) || ((0_i64.wrapping_sub(0_i64)) >= 0_i64)))))) { 20 } else { 30 };
-            }
-            20 => {
-                _pc = 21;
-            }
-            21 => {
-                v20 = (0_i64 as i128);
-                v21 = (32_i64 as i32);
-                v22 = ((a5 as i64) as i128);
-                _pc = 22;
-            }
-            22 => {
-                v24 = ((v10 as i64) as i128);
-                // v24.m128_f32[0] = (float)((float)((float)((float)(v10.m128_f32[0] * v22.m128_f32[0]) + v8) * v22.m128_f32[0]) + v7) * v22.m128_f32[0];
-                _pc = if (0_i64 < 0_i64) { 23 } else { 25 };
-            }
-            23 => {
-                _pc = 28;
-            }
-            24 => {
-                _pc = 25;
-            }
-            25 => {
-                v25 = ((v22 as i64) as i128);
-                _pc = if (0_i64 <= 0_i64) { 26 } else { 27 };
-            }
-            26 => {
-                v25 = ((v20 as i64) as i128);
-                _pc = 27;
-            }
-            27 => {
-                v23 = (0_i64 as i128);
-                v9 = (0_i64 as i128);
-                v22 = ((v9 as i64) as i128);
-                // v22.m128_f32[0] = (float)(v9.m128_f32[0] + v25.m128_f32[0]) * 0.5;
-                v20 = ((v25 as i64) as i128);
-                v21 = (v21 as i64).wrapping_sub(1_i64) as i32;
-                _pc = if ((v21 as i64) != 0_i64) { 22 } else { 28 };
-            }
-            28 => {
-                // a2.m128_f32[0] = (float)(v12 + (float)((float)(v13 + (float)(v14 * v22.m128_f32[0])) * v22.m128_f32[0])) * v22.m128_f32[0];
-                return 0_i64;
-            }
-            29 => {
-                _pc = 30;
-            }
-            30 => {
-                _pc = 31;
-            }
-            31 => {
-                _pc = 32;
-            }
-            32 => {
-                _pc = 33;
-            }
-            33 => {
-                _pc = 34;
-            }
-            34 => {
-                _pc = 36;
-            }
-            35 => {
-                v16 = (0_i64 as f32);
-                _pc = 36;
-            }
-            36 => {
-                // a2.m128_f32[0] = (float)(v12 + (float)((float)(v13 + (float)(v14 * v16)) * v16)) * v16;
-                return 0_i64;
-            }
-            37 => {
-                _pc = 38;
-            }
-            38 => {
-                _pc = 39;
-            }
-            39 => {
-                return 0_i64;
-            }
-            40 => {
-                break 'cfg;
-            }
-            _ => break 'cfg,
+pub fn sub_12d9cf0(a1: f32, a2: f32, a3: f32, a4: f32, a5: f32) -> f32 {
+    if a5 <= 0.0_f32 {
+        return 0.0_f32;
+    }
+    if a5 >= 1.0_f32 {
+        return 1.0_f32;
+    }
+    let v6 = a3 - a1;
+    let v7 = a1 * 3.0_f32;
+    let v8 = (v6 * 3.0_f32) - v7;
+    let v10 = (1.0_f32 - v7) - v8;
+    let v11 = a4 - a2;
+    let v12 = a2 * 3.0_f32;
+    let v13 = (v11 * 3.0_f32) - v12;
+    let v14 = (1.0_f32 - v12) - v13;
+    let mut v16 = a5;
+    let mut converged = false;
+    let mut step = 0_u32;
+    while step < 7 {
+        let fx = (((v10 * v16 + v8) * v16 + v7) * v16) - a5;
+        if fx.abs() < 0.0000099999997_f32 {
+            converged = true;
+            break;
+        }
+        let dfx = ((3.0_f32 * v10) * v16 + (v8 + v8)) * v16 + v7;
+        if dfx.abs() < 0.000001_f32 {
+            break;
+        }
+        v16 = v16 - (fx / dfx);
+        step += 1;
+    }
+    if !converged {
+        let fx = (((v10 * v16 + v8) * v16 + v7) * v16) - a5;
+        if fx.abs() < 0.0000099999997_f32 {
+            converged = true;
         }
     }
-    0_i64
+    if !converged {
+        let mut lo = 0.0_f32;
+        let mut hi = 1.0_f32;
+        let mut mid = a5;
+        let mut v21 = 32_i32;
+        while v21 != 0 {
+            let x = ((v10 * mid + v8) * mid + v7) * mid;
+            if (x - a5).abs() < 0.0000099999997_f32 {
+                break;
+            }
+            if a5 > x {
+                lo = mid;
+            } else {
+                hi = mid;
+            }
+            mid = (hi + lo) * 0.5_f32;
+            v21 -= 1;
+        }
+        v16 = mid;
+    }
+    (v12 + (v13 + v14 * v16) * v16) * v16
 }
 
 // split-locals | addr=0x12da190 | source=crates/kr-ui/src/anim.rs:? | blocks=62 | chunks=2
@@ -5964,4 +5810,27 @@ pub fn sub_12da390(mut a1: i64, mut a2: i64, mut a3: i64, mut a4: f32) -> i64 {
         }
     }
     0_i64
+}
+
+#[cfg(test)]
+mod anim_lifted_tests {
+    use super::*;
+
+    #[test]
+    fn test_12d9cf0_cubic_bezier_endpoints_and_linear() {
+        assert_eq!(sub_12d9cf0(0.25, 0.1, 0.25, 1.0, 0.0), 0.0);
+        assert_eq!(sub_12d9cf0(0.25, 0.1, 0.25, 1.0, -0.5), 0.0);
+        assert_eq!(sub_12d9cf0(0.25, 0.1, 0.25, 1.0, 1.0), 1.0);
+        assert_eq!(sub_12d9cf0(0.25, 0.1, 0.25, 1.0, 1.5), 1.0);
+
+        // Linear cubic-bezier(0, 0, 1, 1) returns t
+        for t in [0.1_f32, 0.25, 0.5, 0.75, 0.9] {
+            let y = sub_12d9cf0(0.0, 0.0, 1.0, 1.0, t);
+            assert!((y - t).abs() < 1e-4, "t={t} y={y}");
+        }
+
+        // Standard CSS ease cubic-bezier(0.25, 0.1, 0.25, 1.0) at t=0.5 is ~0.8024
+        let ease_mid = sub_12d9cf0(0.25, 0.1, 0.25, 1.0, 0.5);
+        assert!((ease_mid - 0.8024).abs() < 0.01, "ease_mid={ease_mid}");
+    }
 }

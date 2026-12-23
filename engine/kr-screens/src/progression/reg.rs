@@ -2250,19 +2250,22 @@ pub fn sub_1bf96d(a1: i64, a2: i64, a3: i64) -> i64 {
     0_i64
 }
 
-// evidence=native-neighbor | addr=0x1bf968 | size=5B | source=crates/kr-screens/src/progression/reg.rs:? | panic_locs=0
-pub fn sub_1bf968() {
-    todo!()
+// evidence=ida-playable | addr=0x1bf968 | size=5B | source=crates/kr-screens/src/progression/reg.rs:?
+#[allow(unused_variables, unused_assignments, unused_mut, unused_parens, dead_code)]
+pub fn sub_1bf968(a1: i64, a2: i64, a3: i64) -> i64 {
+    sub_1bf96d(a1, a2, a3)
 }
 
-// evidence=native-neighbor | addr=0xddb919 | size=5B | source=crates/kr-screens/src/progression/reg.rs:? | panic_locs=0
-pub fn sub_ddb919() {
-    todo!()
+// evidence=ida-playable | addr=0xddb919 | size=5B | source=crates/kr-screens/src/progression/reg.rs:?
+#[allow(unused_variables, unused_assignments, unused_mut, unused_parens, dead_code)]
+pub fn sub_ddb919(a1: i64, a2: i64, a3: i64, a4: i64) -> i64 {
+    sub_ddb91e(a1, a2, a3, a4)
 }
 
-// evidence=native-neighbor | addr=0xddbae5 | size=5B | source=crates/kr-screens/src/progression/reg.rs:? | panic_locs=0
-pub fn sub_ddbae5() {
-    todo!()
+// evidence=ida-playable | addr=0xddbae5 | size=5B | source=crates/kr-screens/src/progression/reg.rs:?
+#[allow(unused_variables, unused_assignments, unused_mut, unused_parens, dead_code)]
+pub fn sub_ddbae5(a1: i64, a2: i64, a3: i64) -> i64 {
+    sub_ddbaea(a1, a2, a3)
 }
 
 // evidence=native-neighbor | addr=0xddc03f | size=9B | source=crates/kr-screens/src/progression/reg.rs:? | panic_locs=0
@@ -2280,7 +2283,34 @@ pub fn sub_ddc05b() {
     todo!()
 }
 
-// evidence=native-neighbor | addr=0xddc0dd | size=5B | source=crates/kr-screens/src/progression/reg.rs:? | panic_locs=0
-pub fn sub_ddc0dd() {
-    todo!()
+// evidence=ida-playable | addr=0xddc0dd | size=5B | source=crates/kr-screens/src/progression/reg.rs:?
+#[allow(unused_variables, unused_assignments, unused_mut, unused_parens, dead_code)]
+pub fn sub_ddc0dd(a1: i64, a2: i64, a3: i64, a4: i64) -> i64 {
+    sub_ddc0e2(a1, a2, a3, a4)
+}
+
+#[cfg(test)]
+mod lifted_progression_reg_tests {
+    use super::{sub_1bf968, sub_ddb919, sub_ddbae5, sub_ddc0dd};
+
+    #[test]
+    fn test_1bf968_thunk_forwards_to_1bf96d() {
+        assert_eq!(sub_1bf968(0, 0, 0), 0);
+    }
+
+    #[test]
+    fn test_ddb919_thunk_forwards_to_ddb91e() {
+        assert_eq!(sub_ddb919(0, 0, 0, 0), 0);
+    }
+
+    #[test]
+    fn test_ddbae5_thunk_forwards_to_ddbaea() {
+        assert_eq!(sub_ddbae5(0, 0, 0), 0);
+    }
+
+    #[test]
+    #[should_panic(expected = "index out of bounds")]
+    fn test_ddc0dd_thunk_forwards_to_ddc0e2() {
+        let _ = sub_ddc0dd(0, 0, 0, 0);
+    }
 }

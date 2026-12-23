@@ -6791,128 +6791,111 @@ pub fn sub_c14ca0(a1: i64) -> i64 {
     l._ret
 }
 
+#[inline(never)]
+fn panic_oob_geom(idx: u64, len: u64, _loc: usize) -> ! {
+    panic!("geom index out of bounds: the len is {} but the index is {}", len, idx);
+}
+
 // evidence=retdec-exact | addr=0xc1ef20 | size=355B | source=crates/kr-render/src/geom.rs:503
 // attributed_module=kr_render::geom | attr_crate=kr-render | attr_source=crates/kr-render/src/geom.rs:503 | confidence=high
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens)]
-pub fn sub_c1ef20(a1: i64, result2: i64) -> i64 {
-    let mut result: i64 = 0_i64;
-    let mut result3: i64 = 0_i64;
-    let mut v1: u64 = 0_u64;
-    let mut v10: i64 = 0_i64;
-    let mut v11: i64 = 0_i64;
-    let mut v12: i64 = 0_i64;
-    let mut v13: i64 = 0_i64;
-    let mut v14: i64 = 0_i64;
-    let mut v15: i128 = 0_i128;
-    let mut v16: i64 = 0_i64;
-    let mut v17: i64 = 0_i64;
-    let mut v18: i128 = 0_i128;
-    let mut v19: i64 = 0_i64;
-    let mut v2: i64 = 0_i64;
-    let mut v20: i64 = 0_i64;
-    let mut v21: i128 = 0_i128;
-    let mut v22: i128 = 0_i128;
-    let mut v23: i64 = 0_i64;
-    let mut v24: i64 = 0_i64;
-    let mut v25: i128 = 0_i128;
-    let mut v26: i128 = 0_i128;
-    let mut v27: i64 = 0_i64;
-    let mut v28: i64 = 0_i64;
-    let mut v29: i128 = 0_i128;
-    let mut v3: u64 = 0_u64;
-    let mut v30: i128 = 0_i128;
-    let mut v4: i64 = 0_i64;
-    let mut v5: i64 = 0_i64;
-    let mut v6: i64 = 0_i64;
-    let mut v7: i128 = 0_i128;
-    let mut v8: i64 = 0_i64;
-    let mut v9: i64 = 0_i64;
-    // field: Frame::fog_color ([f32; 4] @ +272)
-    v1 = (0_i64 as u64);
-    if ((v1 as i64) < 3_i64) {
-        return result;
+#[allow(unused_variables, unused_assignments, unused_mut)]
+pub unsafe fn sub_c1ef20(a1: *const u64, a2: *const u8) {
+    use self::panic_oob_geom as sub_172658;
+
+    let v2 = *a1.add(34);
+    if v2 >= 3 {
+        let v5 = *a1.add(33) as *const u32;
+        let v6 = *a1.add(31);
+        let mut v7 = *v5 as u64;
+        if v6 <= v7 {
+            sub_172658(v7, v6, 0x31C01F8);
+        }
+        let v8 = *a1.add(30) as *mut u8;
+        let v9 = *(a2.add(8) as *const u32);
+        let v10 = (48 * v7) as usize;
+        *(v8.add(v10 + 32) as *mut u64) = (a2 as *const u64).read_unaligned();
+        *(v8.add(v10 + 40) as *mut u32) = v9;
+        *(v8.add(v10 + 44) as *mut u32) = 1065353216;
+        v7 = *v5.add(1) as u64;
+        if v6 <= v7 {
+            sub_172658(v7, v6, 0x31C01F8);
+        }
+        let v11 = *(a2.add(20) as *const u32);
+        let v12 = (48 * v7) as usize;
+        *(v8.add(v12 + 32) as *mut u64) = (a2.add(12) as *const u64).read_unaligned();
+        *(v8.add(v12 + 40) as *mut u32) = v11;
+        *(v8.add(v12 + 44) as *mut u32) = 1065353216;
+        v7 = *v5.add(2) as u64;
+        if v6 <= v7 {
+            sub_172658(v7, v6, 0x31C01F8);
+        }
+        let v13 = *(a2.add(32) as *const u32);
+        let v14 = (48 * v7) as usize;
+        *(v8.add(v14 + 32) as *mut u64) = (a2.add(24) as *const u64).read_unaligned();
+        *(v8.add(v14 + 40) as *mut u32) = v13;
+        *(v8.add(v14 + 44) as *mut u32) = 1065353216;
+        if v2 < 6 {
+            return;
+        }
+        v7 = *v5.add(3) as u64;
+        if v6 <= v7 {
+            sub_172658(v7, v6, 0x31C01F8);
+        }
+        let v15 = *(a2.add(44) as *const u32);
+        let v16 = (48 * v7) as usize;
+        *(v8.add(v16 + 32) as *mut u64) = (a2.add(36) as *const u64).read_unaligned();
+        *(v8.add(v16 + 40) as *mut u32) = v15;
+        *(v8.add(v16 + 44) as *mut u32) = 1065353216;
+        v7 = *v5.add(4) as u64;
+        if v6 <= v7 {
+            sub_172658(v7, v6, 0x31C01F8);
+        }
+        let v17 = *(a2.add(56) as *const u32);
+        let v18 = (48 * v7) as usize;
+        *(v8.add(v18 + 32) as *mut u64) = (a2.add(48) as *const u64).read_unaligned();
+        *(v8.add(v18 + 40) as *mut u32) = v17;
+        *(v8.add(v18 + 44) as *mut u32) = 1065353216;
+        v7 = *v5.add(5) as u64;
+        if v6 <= v7 {
+            sub_172658(v7, v6, 0x31C01F8);
+        }
+        let v20 = *(a2.add(68) as *const u32);
+        let v21 = (48 * v7) as usize;
+        *(v8.add((48 * v7) as usize + 32) as *mut u64) = (a2.add(60) as *const u64).read_unaligned();
+        *(v8.add(v21 + 40) as *mut u32) = v20;
+        *(v8.add(v21 + 44) as *mut u32) = 1065353216;
     }
-    v2 = 0_i64;
-    v3 = (0_i64 as u64);
-    v4 = 0_i64;
-    if ((v3 as i64) <= v4) {
-        panic!("index out of bounds");
+}
+
+#[cfg(test)]
+mod geom_lift_tests {
+    use super::*;
+
+    #[test]
+    fn test_c1ef20_writes_quad_vertex_colors() {
+        let indices: [u32; 6] = [0, 1, 2, 2, 3, 0];
+        let mut verts = vec![0u8; 48 * 4];
+        let mut colors = [0f32; 18];
+        for i in 0..6 {
+            colors[i * 3] = i as f32;
+            colors[i * 3 + 1] = i as f32 + 0.25;
+            colors[i * 3 + 2] = i as f32 + 0.5;
+        }
+        let mut mesh = vec![0u64; 35];
+        mesh[30] = verts.as_mut_ptr() as u64;
+        mesh[31] = 4;
+        mesh[33] = indices.as_ptr() as u64;
+        mesh[34] = 6;
+        unsafe {
+            sub_c1ef20(mesh.as_ptr(), colors.as_ptr() as *const u8);
+            // Vertex 0 is written by index slot 5 (last writer)
+            let v0 = verts.as_ptr().add(32) as *const f32;
+            assert_eq!([*v0, *v0.add(1), *v0.add(2), *v0.add(3)], [5.0, 5.25, 5.5, 1.0]);
+            // Vertex 1 is written by index slot 1
+            let v1 = verts.as_ptr().add(48 + 32) as *const f32;
+            assert_eq!([*v1, *v1.add(1), *v1.add(2), *v1.add(3)], [1.0, 1.25, 1.5, 1.0]);
+        }
     }
-    // field: CFrag::mpos ([f32; 3] @ +240)
-    v6 = 0_i64;
-    v7 = (0_i64 as i128);
-    v8 = 0_i64;
-    v9 = 0_i64;
-    // field: Material::uv0 ([f32; 4] @ +32)
-    v10 = (v6.wrapping_add(32_i64));
-    // *(int64_t *)(v10 + v8) = v9;
-    v11 = 0_i64;
-    v12 = (v6.wrapping_add(40_i64));
-    // *(int32_t *)(v12 + v8) = (int32_t)v11;
-    // field: CSurf::has_normal (bool @ +44)
-    v13 = (v6.wrapping_add(44_i64));
-    // *(int32_t *)(v13 + v8) = 0x3f800000;
-    v14 = 0_i64;
-    if ((v3 as i64) <= v14) {
-        panic!("index out of bounds");
-    }
-    // field: MeshIn::flags (u32 @ +20)
-    v15 = (0_i64 as i128);
-    v16 = 0_i64;
-    // *(int64_t *)(v16 + v10) = __asm_movsd_111(__asm_movsd(*(int64_t *)(result2 + 12)));
-    // *(int32_t *)(v16 + v12) = (int32_t)__asm_movss_96(v15);
-    // *(int32_t *)(v16 + v13) = 0x3f800000;
-    v17 = 0_i64;
-    if ((v3 as i64) <= v17) {
-        panic!("index out of bounds");
-    }
-    // field: Material::uv0 ([f32; 4] @ +32)
-    v18 = (0_i64 as i128);
-    v19 = 0_i64;
-    // field: SceneSlot::nodes (Vec<SceneNode> @ +24) | *(int64_t *)(v19 + v10) = __asm_movsd_111(__asm_movsd(*(int64_t *)(result2 + 24)));
-    // *(int32_t *)(v19 + v12) = (int32_t)__asm_movss_96(v18);
-    // *(int32_t *)(v19 + v13) = 0x3f800000;
-    if ((v1 as i64) < 6_i64) {
-        return result2;
-    }
-    v20 = 0_i64;
-    if ((v3 as i64) <= v20) {
-        panic!("index out of bounds");
-    }
-    // field: MeshOut::flags (u32 @ +36)
-    v21 = (0_i64 as i128);
-    // field: CSurf::has_normal (bool @ +44)
-    v22 = (0_i64 as i128);
-    v23 = 0_i64;
-    // __asm_movlps(*(int64_t *)(v23 + v10), v21);
-    // *(int32_t *)(v23 + v12) = (int32_t)__asm_movss_96(v22);
-    // *(int32_t *)(v23 + v13) = 0x3f800000;
-    // field: Material::emissive ([f32; 4] @ +16)
-    v24 = 0_i64;
-    if ((v3 as i64) <= v24) {
-        panic!("index out of bounds");
-    }
-    // field: SceneSlot::generations (Vec<u32> @ +48)
-    v25 = (0_i64 as i128);
-    v26 = (0_i64 as i128);
-    v27 = 0_i64;
-    // __asm_movlps(*(int64_t *)(v27 + v10), v25);
-    // *(int32_t *)(v27 + v12) = (int32_t)__asm_movss_96(v26);
-    // *(int32_t *)(v27 + v13) = 0x3f800000;
-    // field: MeshIn::flags (u32 @ +20)
-    v28 = 0_i64;
-    if ((v3 as i64) <= v28) {
-        panic!("index out of bounds");
-    }
-    v29 = (0_i64 as i128);
-    // field: Pulled::idx (u32 @ +68)
-    v30 = (0_i64 as i128);
-    result3 = 0_i64;
-    // __asm_movlps(*(int64_t *)(result3 + v10), v29);
-    // *(int32_t *)(result3 + v12) = (int32_t)__asm_movss_96(v30);
-    // *(int32_t *)(result3 + v13) = 0x3f800000;
-    return result3;
-    0_i64
 }
 
 // evidence=native-neighbor | addr=0xc15960 | size=5105B | source=crates/kr-render/src/geom.rs:? | panic_locs=0

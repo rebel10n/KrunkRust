@@ -300953,10 +300953,15 @@ pub fn sub_1327f00(mut a1: i64, mut a2: i64) -> i64 {
 }
 
 // evidence=ida-hexrays | addr=0x1327f50 | size=39B | source=crates/kr-ui/src/dom.rs:?
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens)]
-pub fn sub_1327f50(mut a1: i64, mut a2: i64) -> i64 {
-    return (0_i64.wrapping_add((((0_i64.wrapping_sub(1_i64)) & -16_i64).wrapping_add(0_i64))));
-    0_i64
+pub unsafe fn sub_1327f50(a1: *const u64, a2: *const u64) -> i64 {
+    let fn_ptr: unsafe extern "C" fn(u64, *const u64, u8) -> i64 =
+        core::mem::transmute(*((*a1.add(1) as usize as *const u8).add(40) as *const usize));
+    let align_mask = (*((*a1.add(1) as usize as *const u8).add(16) as *const u64)).wrapping_sub(1)
+        & (-16_i64 as u64);
+    let self_ptr = (*a1).wrapping_add(align_mask).wrapping_add(16);
+    let tag_base = *((a2 as *const u8).add(24) as *const u64) as usize as *const u8;
+    let tag = *tag_base.add(218);
+    fn_ptr(self_ptr, a2, tag)
 }
 
 // evidence=native-neighbor | addr=0x137a1b0 | size=5B | source=crates/kr-ui/src/dom.rs:? | panic_locs=0
@@ -301386,24 +301391,19 @@ pub fn sub_d97321(mut a1: i64, mut a2: i64, mut a3: i64, mut a4: i64, mut a5: i8
 }
 
 // evidence=ida-hexrays | addr=0xd9a646 | size=36B | source=crates/kr-ui/src/dom.rs:?
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens)]
-pub fn sub_d9a646(mut a1: i64, mut a2: i64) -> i64 {
-    let mut result: i64 = 0_i64;
-    let mut v2: i64 = 0_i64;
-    let mut v3: i128 = 0_i128;
-    let mut v6: i64 = 0_i64;
-    v2 = 0_i64;
-    v3 = (0_i64 as i128);
-    if (0_i64 == -1_i64) {
+pub unsafe fn sub_d9a646(a1: *mut u8, a2: *const u8) -> u64 {
+    let v2 = core::ptr::read_unaligned(a2.add(8) as *const *mut u64);
+    let old = *v2;
+    *v2 = old.wrapping_add(1);
+    if old == u64::MAX {
         panic!("BUG()");
     }
-    result = 0_i64;
-    v6 = 0_i64;
-    // *(_OWORD *)a1 = v3;
-    // *(_QWORD *)(a1 + 16) = result;
-    // *(_QWORD *)(a1 + 24) = v6;
-    return result;
-    0_i64
+    let result = core::ptr::read_unaligned(a2.add(56) as *const u64);
+    let v6 = core::ptr::read_unaligned(a2.add(64) as *const u64);
+    core::ptr::copy_nonoverlapping(a2, a1, 16);
+    core::ptr::write_unaligned(a1.add(16) as *mut u64, result);
+    core::ptr::write_unaligned(a1.add(24) as *mut u64, v6);
+    result
 }
 
 // evidence=ida-hexrays | addr=0xd9cf32 | size=182B | source=crates/kr-ui/src/dom.rs:?
@@ -301786,13 +301786,15 @@ pub fn sub_e0311e(mut a1: i64, mut a2: i64, mut a3: u32) -> i64 {
 }
 
 // evidence=ida-hexrays | addr=0xe0628a | size=19B | source=crates/kr-ui/src/dom.rs:?
-#[allow(unused_variables, unused_assignments, unused_mut, unreachable_code, unused_parens)]
-pub fn sub_e0628a(mut a1: i64) -> i64 {
-    if ((a1 != 0_i64) && (0_i64 == -1_i64)) {
-        panic!("BUG()");
+pub unsafe fn sub_e0628a(a1: *mut u64) -> *mut u64 {
+    if !a1.is_null() {
+        let old = *a1;
+        *a1 = old.wrapping_add(1);
+        if old == u64::MAX {
+            panic!("BUG()");
+        }
     }
-    return a1;
-    0_i64
+    a1
 }
 
 // evidence=ida-hexrays | addr=0xe09a3e | size=18B | source=crates/kr-ui/src/dom.rs:?
@@ -302236,5 +302238,69 @@ mod dom_lifted_tests {
             assert_eq!(*(nodes.as_ptr().add(592) as *const u64), 1);
         }
         assert_eq!(cache[0], h0 as u32 as u64);
+    }
+
+    #[test]
+    fn test_1327f50_dispatches_vtable_slot_with_aligned_self() {
+        unsafe extern "C" fn handler(self_ptr: u64, arg: *const u64, tag: u8) -> i64 {
+            (self_ptr as i64) ^ (*arg as i64) ^ (tag as i64)
+        }
+        let mut vtable = [0_u64; 6];
+        vtable[2] = 24; // (24 - 1) & !15 = 16; +16 = 32
+        vtable[5] = handler as usize as u64;
+        let obj = [0x1000_u64, vtable.as_ptr() as usize as u64];
+        let mut tag_buf = [0_u8; 256];
+        tag_buf[218] = 7;
+        let a2 = [0x55_u64, 0, 0, tag_buf.as_ptr() as usize as u64];
+        unsafe {
+            let got = sub_1327f50(obj.as_ptr(), a2.as_ptr());
+            assert_eq!(got, (0x1000_i64 + 32) ^ 0x55 ^ 7);
+        }
+    }
+
+    #[test]
+    fn test_d9a646_clones_rc_and_copies_fields() {
+        let mut refcount = 3_u64;
+        let mut src = [0_u8; 72];
+        let mut dst = [0_u8; 32];
+        unsafe {
+            core::ptr::write_unaligned(src.as_mut_ptr() as *mut u64, 0x1122_3344_5566_7788);
+            core::ptr::write_unaligned(
+                src.as_mut_ptr().add(8) as *mut *mut u64,
+                &mut refcount as *mut u64,
+            );
+            core::ptr::write_unaligned(src.as_mut_ptr().add(56) as *mut u64, 0xAAAA_BBBB);
+            core::ptr::write_unaligned(src.as_mut_ptr().add(64) as *mut u64, 0xCCCC_DDDD);
+            let ret = sub_d9a646(dst.as_mut_ptr(), src.as_ptr());
+            assert_eq!(refcount, 4);
+            assert_eq!(ret, 0xAAAA_BBBB);
+            assert_eq!(
+                core::ptr::read_unaligned(dst.as_ptr() as *const u64),
+                0x1122_3344_5566_7788
+            );
+            assert_eq!(
+                core::ptr::read_unaligned(dst.as_ptr().add(8) as *const u64),
+                (&mut refcount as *mut u64) as usize as u64
+            );
+            assert_eq!(
+                core::ptr::read_unaligned(dst.as_ptr().add(16) as *const u64),
+                0xAAAA_BBBB
+            );
+            assert_eq!(
+                core::ptr::read_unaligned(dst.as_ptr().add(24) as *const u64),
+                0xCCCC_DDDD
+            );
+        }
+    }
+
+    #[test]
+    fn test_e0628a_null_and_increment() {
+        unsafe {
+            assert!(sub_e0628a(core::ptr::null_mut()).is_null());
+            let mut rc = 5_u64;
+            let ret = sub_e0628a(&mut rc as *mut u64);
+            assert_eq!(ret, &mut rc as *mut u64);
+            assert_eq!(rc, 6);
+        }
     }
 }

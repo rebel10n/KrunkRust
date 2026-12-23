@@ -39322,9 +39322,24 @@ mod lifted_viewer_mod_tests {
     }
 }
 
-// evidence=native-neighbor | addr=0xdd62df | size=62B | source=crates/kr-screens/src/progression/viewer/mod.rs:? | panic_locs=0
-pub fn sub_dd62df() {
-    todo!()
+// evidence=ida-playable | addr=0xdd62df | size=62B | source=crates/kr-screens/src/progression/viewer/mod.rs:?
+#[allow(unused_variables, unused_assignments, unused_mut, unused_parens, dead_code)]
+pub fn sub_dd62df(a1: i64, a2: i64) -> i64 {
+    use self::qmemcpy_helper as qmemcpy;
+    unsafe {
+        let vec = a1 as *mut u64;
+        let cap = vec.read_unaligned();
+        let len = vec.add(2).read_unaligned();
+        let mut result = 0_i64;
+        if len == cap {
+            sub_dd631d();
+            result = 0_i64;
+        }
+        let data = vec.add(1).read_unaligned() as *mut u8;
+        qmemcpy(data.add(1336 * (len as usize)), a2 as *const u8, 0x538);
+        vec.add(2).write_unaligned(len.wrapping_add(1));
+        result
+    }
 }
 
 // evidence=native-neighbor | addr=0xdd631d | size=40B | source=crates/kr-screens/src/progression/viewer/mod.rs:? | panic_locs=0
@@ -39337,9 +39352,39 @@ pub fn sub_dd6345() {
     todo!()
 }
 
-// evidence=native-neighbor | addr=0xdd636b | size=28B | source=crates/kr-screens/src/progression/viewer/mod.rs:? | panic_locs=0
-pub fn sub_dd636b() {
-    todo!()
+// evidence=ida-playable | addr=0xdd636b | size=28B | source=crates/kr-screens/src/progression/viewer/mod.rs:?
+#[allow(unused_variables, unused_assignments, unused_mut, unused_parens, dead_code)]
+pub fn sub_dd636b(a1: i64, a2: i64) -> i64 {
+    unsafe {
+        let p1 = a1 as *const u8;
+        let p2 = a2 as *mut u8;
+        let obj = (p1 as *const i64).read_unaligned();
+        let id = (p1.add(8) as *const u32).read_unaligned() as i64;
+        let ptr_ptr = (p2.add(24) as *const *const i64).read_unaligned();
+        let arg3 = ptr_ptr.read_unaligned();
+        let result = sub_dd6387(obj, id, arg3);
+        *p2.add(44) = 0;
+        result
+    }
+}
+
+#[cfg(test)]
+mod lifted_viewer_mod_thunk_tests {
+    use super::sub_dd636b;
+
+    #[test]
+    fn test_dd636b_clears_handled_flag_after_dispatch() {
+        let arg3_val: i64 = 99;
+        let mut arg3_ptr: *const i64 = &arg3_val;
+        let mut ctx = [0u8; 64];
+        ctx[24..32].copy_from_slice(&(&mut arg3_ptr as *mut *const i64 as i64).to_le_bytes());
+        ctx[44] = 1;
+        let mut pair = [0u8; 16];
+        pair[0..8].copy_from_slice(&0x1000_i64.to_le_bytes());
+        pair[8..12].copy_from_slice(&7_u32.to_le_bytes());
+        let _ = sub_dd636b(pair.as_ptr() as i64, ctx.as_mut_ptr() as i64);
+        assert_eq!(ctx[44], 0);
+    }
 }
 
 // evidence=native-neighbor | addr=0xdd647a | size=38B | source=crates/kr-screens/src/progression/viewer/mod.rs:? | panic_locs=0
@@ -39347,9 +39392,57 @@ pub fn sub_dd647a() {
     todo!()
 }
 
-// evidence=native-neighbor | addr=0xdd64a0 | size=82B | source=crates/kr-screens/src/progression/viewer/mod.rs:? | panic_locs=0
-pub fn sub_dd64a0() {
-    todo!()
+// evidence=ida-playable | addr=0xdd64a0 | size=82B | source=crates/kr-screens/src/progression/viewer/mod.rs:?
+#[allow(unused_variables, unused_assignments, unused_mut, unused_parens, dead_code)]
+pub fn sub_dd64a0(a1: i64, a2: i64) -> i64 {
+    unsafe {
+        let p1 = a1 as *const i64;
+        let p2 = a2 as *mut u8;
+        let id = (a1 as *const u32).add(2).read_unaligned() as i64;
+        let v4 = (p2.add(24) as *const *const f32).read_unaligned();
+        let v5 = p1.read_unaligned();
+        let arg3 = (v4 as *const i64).read_unaligned();
+        let _ = sub_dd6387(v5, id, arg3);
+        let x = v4.add(44).read_unaligned();
+        let y = v4.add(45).read_unaligned();
+        let result = sub_dd64f2(v5, id, 2, ((y.to_bits() as u64) << 32) | (x.to_bits() as u64));
+        *p2.add(44) = 0;
+        result
+    }
+}
+
+#[cfg(test)]
+mod lifted_viewer_mod_extra_tests {
+    use super::{sub_dd62df, sub_dd64a0};
+
+    #[test]
+    fn test_dd62df_pushes_1336_byte_entry_when_capacity_available() {
+        let mut buf = vec![0u8; 1336 * 2];
+        let mut src = vec![0u8; 1336];
+        src[0] = 0x5A;
+        src[1335] = 0xA5;
+        let mut vec_hdr: [u64; 3] = [2, buf.as_mut_ptr() as u64, 0];
+        let _ = sub_dd62df(vec_hdr.as_mut_ptr() as i64, src.as_ptr() as i64);
+        assert_eq!(vec_hdr[2], 1);
+        assert_eq!(buf[0], 0x5A);
+        assert_eq!(buf[1335], 0xA5);
+    }
+
+    #[test]
+    fn test_dd64a0_clears_handled_flag_after_pointer_up_dispatch() {
+        let mut ev = [0u8; 192];
+        ev[0..8].copy_from_slice(&42_i64.to_le_bytes());
+        ev[176..180].copy_from_slice(&12.5_f32.to_le_bytes());
+        ev[180..184].copy_from_slice(&24.5_f32.to_le_bytes());
+        let mut ctx = [0u8; 64];
+        ctx[24..32].copy_from_slice(&(ev.as_ptr() as i64).to_le_bytes());
+        ctx[44] = 1;
+        let mut pair = [0u8; 16];
+        pair[0..8].copy_from_slice(&0x2000_i64.to_le_bytes());
+        pair[8..12].copy_from_slice(&3_u32.to_le_bytes());
+        let _ = sub_dd64a0(pair.as_ptr() as i64, ctx.as_mut_ptr() as i64);
+        assert_eq!(ctx[44], 0);
+    }
 }
 
 // evidence=native-neighbor | addr=0xdd66ae | size=38B | source=crates/kr-screens/src/progression/viewer/mod.rs:? | panic_locs=0

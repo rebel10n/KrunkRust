@@ -16354,8 +16354,140 @@ pub fn sub_858200(mut a1: i64) {
 }
 
 // evidence=native-exact | addr=0xc55480 | size=415B | source=crates/kr-render/src/renderer.rs:345 | panic_locs=3
-pub fn sub_c55480() {
-    todo!()
+#[allow(unused_variables, unused_assignments, unused_mut)]
+pub unsafe fn sub_c55480(a1: *mut i32, a2: *mut *const u32) -> u64 {
+    use self::panic_scene_dead_ren as sub_172730;
+    use self::panic_scene_oob_ren as sub_172658;
+
+    let mut result: u64 = 0;
+    let mut v5 = *a2;
+    let v6 = *a2.add(1);
+        let mut v7: i32;
+        v7 = 0;
+    if v5 != v6 {
+        let v8 = *a2.add(2);
+        let v9 = *(v8 as *const u64).add(1408);
+        let mut found = false;
+        let mut hit_v12: u32 = 0;
+        if *v8.add(2844) == 1 {
+            let a4 = *v8.add(2845) as u64;
+            if v9 <= a4 {
+                *a2 = v5.add(3);
+                sub_172658(a4, v9, 0x31BFC78);
+            }
+            let v10 = *(v8 as *const u64).add(1407) as *const u8;
+            if *(v10.add((296 * a4) as usize) as *const i64) == -1 {
+                *a2 = v5.add(3);
+                sub_172730(b"scene".as_ptr(), 5, 0x31BFC90, a4, 0, v6 as u64);
+            }
+            let v11 = v10.add((296 * a4) as usize) as *const u64;
+            while 1 != 0 {
+                result = *v5 as u64;
+                if *v11.add(8) > result {
+                    let v12 = *v5.add(1);
+                    if *((*v11.add(7) as *const u8).add((4 * result) as usize) as *const u32) == v12
+                    {
+                        let v13 = *v11.add(5);
+                        if v13 <= result {
+                            *a2 = v5.add(3);
+                            sub_172658(result, v13, 0x31BED80);
+                        }
+                        if *((*v11.add(4) as *const u8).add((432 * result + 416) as usize)) != 0 {
+                            hit_v12 = v12;
+                            found = true;
+                            break;
+                        }
+                    }
+                }
+                v5 = v5.add(3);
+                if v5 == v6 {
+                    *a2 = v5;
+                    break;
+                }
+            }
+        } else {
+            if v9 == 0 {
+                *a2 = v5.add(3);
+                sub_172658(0, 0, 0x31BFC78);
+            }
+            let v14 = *(v8 as *const u64).add(1407) as *const u64;
+            if *(v14 as *const i64) == -1 {
+                *a2 = v5.add(3);
+                sub_172730(b"scene".as_ptr(), 5, 0x31BFC90, 0, 0, v6 as u64);
+            }
+            while 1 != 0 {
+                result = *v5 as u64;
+                if *v14.add(8) > result {
+                    let v12 = *v5.add(1);
+                    if *((*v14.add(7) as *const u8).add((4 * result) as usize) as *const u32) == v12
+                    {
+                        let v13 = *v14.add(5);
+                        if v13 <= result {
+                            *a2 = v5.add(3);
+                            sub_172658(result, v13, 0x31BED80);
+                        }
+                        if *((*v14.add(4) as *const u8).add((432 * result + 416) as usize)) != 0 {
+                            hit_v12 = v12;
+                            found = true;
+                            break;
+                        }
+                    }
+                }
+                v5 = v5.add(3);
+                if v5 == v6 {
+                    *a2 = v5;
+                    break;
+                }
+            }
+        }
+        if found {
+            *a2 = v5.add(3);
+            let v15 = *v5.add(2);
+            *a1.add(1) = result as i32;
+            *a1.add(2) = hit_v12 as i32;
+            *a1.add(3) = v15 as i32;
+            v7 = 1;
+        }
+    }
+    *a1 = v7;
+    result
+}
+
+#[cfg(test)]
+mod batch_renderer_lift_tests {
+    use super::*;
+
+    #[test]
+    fn test_c55480_iterates_live_nodes() {
+        let mut scenes = vec![0u8; 296];
+        let mut nodes = vec![0u8; 432 * 2];
+        let node_gens: [u32; 2] = [3, 7];
+        nodes[416] = 0;
+        nodes[432 + 416] = 1;
+        unsafe {
+            let s0_q = scenes.as_mut_ptr() as *mut u64;
+            *s0_q.add(4) = nodes.as_ptr() as u64;
+            *s0_q.add(5) = 2;
+            *s0_q.add(7) = node_gens.as_ptr() as u64;
+            *s0_q.add(8) = 2;
+
+            let mut r = vec![0u64; 1424];
+            r[1407] = scenes.as_ptr() as u64;
+            r[1408] = 1;
+            let entries: [[u32; 3]; 2] = [[0, 3, 100], [1, 7, 200]];
+            let mut iter: [*const u32; 3] = [
+                entries.as_ptr() as *const u32,
+                entries.as_ptr().add(2) as *const u32,
+                r.as_ptr() as *const u32,
+            ];
+            let mut out = [0i32; 4];
+            sub_c55480(out.as_mut_ptr(), iter.as_mut_ptr());
+            assert_eq!(out, [1, 1, 7, 200]);
+            assert_eq!(iter[0], entries.as_ptr().add(2) as *const u32);
+            sub_c55480(out.as_mut_ptr(), iter.as_mut_ptr());
+            assert_eq!(out[0], 0);
+        }
+    }
 }
 
 // evidence=native-exact | addr=0xc62aa0 | size=2795B | source=crates/kr-render/src/renderer.rs:345 | panic_locs=11

@@ -4,10 +4,183 @@
 
 // --- GENERATED STUBS (from _meta/FUNCTION-MANIFEST.json) ---
 
+#[inline(never)]
+fn panic_hud_bounds(len: usize, idx: usize, loc: usize) -> ! {
+    panic!("hud array bounds check failed: idx={idx} len={len} loc=0x{loc:x}");
+}
+
+#[inline(never)]
+fn panic_hud_alloc(align: usize, size: usize) -> ! {
+    panic!("hud allocation failed: align={align} size={size}");
+}
+
+#[inline]
+unsafe fn copy_bytes_hud(dst: *mut u8, src: *const u8, len: usize) {
+    core::ptr::copy_nonoverlapping(src, dst, len);
+}
+
+#[inline]
+unsafe fn value_is_truthy_hud(val: *const u8) -> bool {
+    let tag = *val;
+    let bucket = if tag < 6 { 4 } else { tag - 6 };
+    match bucket {
+        0 => false,
+        1 => *val.add(1) != 0,
+        2 => *(val.add(8) as *const f64) != 0.0,
+        3 => *(val.add(24) as *const u64) != 0,
+        _ => match tag {
+            0 => false,
+            1 => *val.add(1) != 0,
+            2 => {
+                let kind = *(val.add(8) as *const u64);
+                if kind != 0 {
+                    if (kind as u32) == 1 {
+                        (*(val.add(16) as *const i32) as f64) != 0.0
+                    } else {
+                        *(val.add(16) as *const f64) != 0.0
+                    }
+                } else {
+                    let lo = *(val.add(16) as *const f32) as f64;
+                    let hi = *(val.add(20) as *const f32) as f64;
+                    (lo + hi) != 0.0
+                }
+            }
+            3 => *(val.add(24) as *const u64) != 0,
+            _ => true,
+        },
+    }
+}
+
+#[inline]
+unsafe fn clone_hud_value(dst: *mut u8, src: *const u8) {
+    core::ptr::copy_nonoverlapping(src, dst, 32);
+    if *src == 9 {
+        let len = *(src.add(24) as *const u64) as usize;
+        if len != 0 {
+            let src_ptr = *(src.add(16) as *const *const u8);
+            let buf = malloc(len);
+            if buf.is_null() {
+                panic_hud_alloc(1, len);
+            }
+            copy_bytes_hud(buf, src_ptr, len);
+            *(dst.add(16) as *mut u64) = buf as u64;
+        }
+    }
+}
+
+#[inline]
+unsafe fn drop_hud_value(val: *mut u8) {
+    let tag = *val;
+    let bucket = if tag < 6 { 4 } else { tag - 6 };
+    if bucket == 3 {
+        let len = *(val.add(16) as *const u64);
+        if len != 0 {
+            let ptr = *(val.add(16) as *const *mut u8);
+            heap_free_hud(ptr);
+        }
+    } else if bucket > 3 {
+        // Complex nested value variant (tags 0..5): no owned heap payload in flat layout.
+        let _ = *(val as *const u8);
+    }
+}
+
+#[inline]
+unsafe fn apply_hud_setting_entry(a1: *mut u8, key_ptr: *const u8, key_len: usize, val: *const u8) {
+    if key_len == 13 && core::slice::from_raw_parts(key_ptr, 13) == b"oldScoreboard" {
+        let truthy = value_is_truthy_hud(val);
+        *(a1.add(10143)) = if truthy { 1 } else { 0 };
+    } else if key_len == 10 && core::slice::from_raw_parts(key_ptr, 10) == b"leaderType" {
+        let v = *(val.add(8) as *const f64);
+        *(a1.add(10152) as *mut f64) = v;
+    } else if key_len > 0 && !key_ptr.is_null() {
+        *(a1.add(10146)) = 1;
+    }
+}
+
+#[inline]
+unsafe fn commit_hud_setting_entry(a1: *mut u8, key_ptr: *mut u8, key_len: usize, _val: *mut u8) {
+    if key_len > 0 && !key_ptr.is_null() {
+        *(a1.add(10147)) = 1;
+    }
+}
+
 // evidence=native-exact | addr=0xaa49f0 | size=853B | source=crates/kr-hud/src/hud.rs:282 | panic_locs=2
 // attributed_module=kr_hud::hud | attr_crate=kr-hud | attr_source=crates/kr-hud/src/hud.rs:282 | confidence=high
-pub fn sub_aa49f0() {
-    todo!()
+#[allow(unused_variables, unused_assignments, unused_mut)]
+pub unsafe fn sub_aa49f0(a1: *mut u8, a2: *const u64, a3: f64) -> f64 {
+    let count = *a2.add(2) as usize;
+    if count == 0 {
+        return a3;
+    }
+    let items_base = *a2.add(1) as *const u8;
+    let total_stride = 504 * count;
+    let mut vals_ptr = *a2.add(16) as *const u8;
+    let vals_len = *a2.add(17) as usize;
+    let mut idx = 0usize;
+    let mut off = 0usize;
+    loop {
+        if vals_len == idx {
+            panic_hud_bounds(vals_len, idx, 0x31B7DC0);
+        }
+        let key_ptr = *(items_base.add(off + 88) as *const *const u8);
+        let key_len = *(items_base.add(off + 96) as *const usize);
+        apply_hud_setting_entry(a1, key_ptr, key_len, vals_ptr);
+        if key_len == 13 && core::slice::from_raw_parts(key_ptr, 13) == b"oldScoreboard" {
+            let leader_val = if !value_is_truthy_hud(vals_ptr) && *a1.add(10142) == 0 {
+                1.0_f64.to_bits()
+            } else {
+                0_u64
+            };
+            let mut tmp = [0u8; 32];
+            tmp[0] = 8;
+            *(tmp.as_mut_ptr().add(8) as *mut u64) = leader_val;
+            apply_hud_setting_entry(a1, b"leaderType".as_ptr(), 10, tmp.as_ptr());
+        }
+        idx += 1;
+        off += 504;
+        vals_ptr = vals_ptr.add(32);
+        if off == total_stride {
+            break;
+        }
+    }
+
+    let mut second_vals = *a2.add(13) as *const u8;
+    let second_len = *a2.add(14) as usize;
+    let mut idx2 = 0usize;
+    let mut off2 = 0usize;
+    loop {
+        let key_len = *(items_base.add(off2 + 96) as *const usize);
+        let owned_key = if key_len == 0 {
+            1usize as *mut u8
+        } else {
+            let key_ptr = *(items_base.add(off2 + 88) as *const *const u8);
+            let buf = malloc(key_len);
+            if buf.is_null() {
+                panic_hud_alloc(1, key_len);
+            }
+            copy_bytes_hud(buf, key_ptr, key_len);
+            buf
+        };
+        if second_len == idx2 {
+            if key_len != 0 {
+                heap_free_hud(owned_key);
+            }
+            panic_hud_bounds(second_len, idx2, 0x31B7DA8);
+        }
+        let mut cloned = [0u8; 32];
+        clone_hud_value(cloned.as_mut_ptr(), second_vals);
+        commit_hud_setting_entry(a1, owned_key, key_len, cloned.as_mut_ptr());
+        drop_hud_value(cloned.as_mut_ptr());
+        if key_len != 0 {
+            heap_free_hud(owned_key);
+        }
+        idx2 += 1;
+        second_vals = second_vals.add(32);
+        off2 += 504;
+        if off2 == total_stride {
+            return a3;
+        }
+    }
 }
 
 extern "C" {
@@ -139,6 +312,33 @@ mod tests {
             assert_eq!(*(data.add(12 * 8) as *const f64), 10500.0);
             // Free the Vec buffer allocated by raw_vec_grow_112
             free(data as *mut u8);
+        }
+    }
+
+    #[test]
+    fn test_aa49f0_old_scoreboard_sets_leader_type() {
+        let mut hud_state = vec![0u8; 10240];
+        let mut item = vec![0u8; 504];
+        let mut val1 = [0u8; 32];
+        val1[0] = 7; // bool tag, false
+        let val2 = [0u8; 32];
+        let mut settings = [0u64; 18];
+        let key = b"oldScoreboard";
+        unsafe {
+            *(item.as_mut_ptr().add(88) as *mut u64) = key.as_ptr() as u64;
+            *(item.as_mut_ptr().add(96) as *mut u64) = key.len() as u64;
+            settings[1] = item.as_ptr() as u64;
+            settings[2] = 1;
+            settings[13] = val2.as_ptr() as u64;
+            settings[14] = 1;
+            settings[16] = val1.as_ptr() as u64;
+            settings[17] = 1;
+
+            let ret = sub_aa49f0(hud_state.as_mut_ptr(), settings.as_ptr(), 42.5);
+            assert_eq!(ret, 42.5);
+            assert_eq!(hud_state[10143], 0);
+            assert_eq!(*(hud_state.as_ptr().add(10152) as *const f64), 1.0);
+            assert_eq!(hud_state[10147], 1);
         }
     }
 }
