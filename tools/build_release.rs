@@ -119,7 +119,11 @@ fn main() {
             }
         };
 
-        let artifact = PathBuf::from("target")
+        let target_dir = env::var_os("CARGO_TARGET_DIR")
+            .filter(|v| !v.is_empty())
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from("target"));
+        let artifact = target_dir
             .join(spec.triple)
             .join("release")
             .join(format!("{}{}", bin_name, spec.exe_suffix));

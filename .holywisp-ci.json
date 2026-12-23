@@ -17,8 +17,8 @@
   "autoShip": false,
   "sandbox": true,
   "commands": {
-    "lint": "rustc -O tools/check_fidelity.rs -o target/check_fidelity && ./target/check_fidelity",
-    "build": "rustc -O tools/build_release.rs -o target/build_release && ./target/build_release --target linux-x64",
-    "test": "cargo test --workspace --no-fail-fast"
+    "lint": "mkdir -p target && rustc -O tools/check_fidelity.rs -o target/check_fidelity && ./target/check_fidelity",
+    "build": "mkdir -p target && if [ -z \"${CARGO_TARGET_DIR:-}\" ] && [ -w /var/tmp/holywisp-ci/cache/krunkrust ]; then export CARGO_TARGET_DIR=/var/tmp/holywisp-ci/cache/krunkrust/target; fi && rustc -O tools/build_release.rs -o target/build_release && ./target/build_release --target linux-x64",
+    "test": "if [ -z \"${CARGO_TARGET_DIR:-}\" ] && [ -w /var/tmp/holywisp-ci/cache/krunkrust ]; then export CARGO_TARGET_DIR=/var/tmp/holywisp-ci/cache/krunkrust/target; fi && cargo test --workspace --no-fail-fast"
   }
 }
