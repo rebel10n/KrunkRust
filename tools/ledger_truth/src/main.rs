@@ -17,7 +17,11 @@ use std::env;
 use std::fmt::Write as FmtWrite;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process;
+use std::process::{self, Command};
+
+/// Minimum rust_stmts / c_stmts ratio required to qualify as a full-function
+/// PORTED_1TO1 port rather than a sub-expression extract (PORTED_PARTIAL).
+const MIN_FULL_PORT_STMT_RATIO: f64 = 0.50;
 
 #[derive(Clone, Debug)]
 struct TsvRow {
@@ -76,6 +80,8 @@ struct StubScan {
     const_dead_branches: Vec<(String, usize)>,  // (rel_file, line)
     commented_c_calls: Vec<(String, usize)>,    // (rel_file, line)
     todo_macros: Vec<(String, usize)>,          // (rel_file, line)
+    stripped_ptr_derefs: usize,
+    dropped_lookup_tables: Vec<String>,
     has_non_empty_code: bool,
 }
 
@@ -500,6 +506,211 @@ fn scan_fn_spans(spans: &[FnSpan]) -> StubScan {
     scan
 }
 
+fn count_c_ptr_derefs(c_stripped: &str) -> usize {
+    let patterns = [
+        "*(_BYTE *)",
+        "*(_WORD *)",
+        "*(_DWORD *)",
+        "*(_QWORD *)",
+        "*(_OWORD *)",
+        "*(u8*)",
+        "*(u16*)",
+        "*(u32*)",
+        "*(u64*)",
+        "*(i8*)",
+        "*(i16*)",
+        "*(i32*)",
+        "*(i64*)",
+        "*(u8 *)",
+        "*(u16 *)",
+        "*(u32 *)",
+        "*(u64 *)",
+        "*(int8_t *)",
+        "*(int16_t *)",
+        "*(int32_t *)",
+        "*(int64_t *)",
+        "*(uint8_t *)",
+        "*(uint16_t *)",
+        "*(uint32_t *)",
+        "*(uint64_t *)",
+        "*(char *)",
+        "*(unsigned __int",
+        "*(__int",
+        "*(float *)",
+        "*(double *)",
+    ];
+    let mut total = 0usize;
+    for pat in &patterns {
+        total += c_stripped.matches(pat).count();
+    }
+    total
+}
+
+fn is_rodata_table_ident(ident: &str) -> bool {
+    ident.starts_with("byte_")
+        || ident.starts_with("word_")
+        || ident.starts_with("dword_")
+        || ident.starts_with("qword_")
+        || ident.starts_with("off_")
+        || ident.starts_with("unk_")
+        || ident.starts_with("xmmword_")
+        || ident.starts_with("flt_")
+        || ident.starts_with("dbl_")
+        || ident == "table"
+        || ident.ends_with("_table")
+        || ident.ends_with("_lut")
+}
+
+fn extract_c_rodata_tables(c_stripped: &str) -> Vec<String> {
+    let bytes = c_stripped.as_bytes();
+    let n = bytes.len();
+    let mut found: BTreeSet<String> = BTreeSet::new();
+    let mut i = 0usize;
+    while i < n {
+        if is_ident_start(bytes[i]) {
+            let start = i;
+            let mut j = i + 1;
+            while j < n && is_ident_cont(bytes[j]) {
+                j += 1;
+            }
+            let ident = &c_stripped[start..j];
+            let mut k = j;
+            while k < n && bytes[k].is_ascii_whitespace() {
+                k += 1;
+            }
+            if k < n && bytes[k] == b'[' && is_rodata_table_ident(ident) {
+                found.insert(ident.to_string());
+            }
+            i = j;
+            continue;
+        }
+        i += 1;
+    }
+    found.into_iter().collect()
+}
+
+fn rust_has_array_lookup(rust_stripped: &str) -> bool {
+    let bytes = rust_stripped.as_bytes();
+    let n = bytes.len();
+    for i in 0..n {
+        if bytes[i] == b'[' {
+            // Ignore slice-literal arguments like `&[...]`
+            let prev = if i > 0 { bytes[i - 1] } else { 0 };
+            if prev != b'&' {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+/// Detector 1 (stripped pointer deref): C body performs typed pointer
+/// dereferences (`*(_BYTE *)(a1 + 8)`, `*(int64_t *)...`, etc.), while the Rust
+/// body has no pointer dereference / unsafe memory read and only performs
+/// integer `wrapping_add`/`wrapping_sub` arithmetic on the parameter.
+fn detect_stripped_ptr_deref(c_body: &str, spans: &[FnSpan]) -> usize {
+    let c_stripped = strip_comments_rust(c_body);
+    let c_derefs = count_c_ptr_derefs(&c_stripped);
+    if c_derefs == 0 {
+        return 0;
+    }
+    let mut rust_all = String::new();
+    for s in spans {
+        rust_all.push_str(&strip_comments_rust(&s.body));
+        rust_all.push('\n');
+    }
+    let has_real_ptr_ops = rust_all.contains("*const")
+        || rust_all.contains("*mut")
+        || rust_all.contains("unsafe")
+        || rust_all.contains(".read(")
+        || rust_all.contains(".read_unaligned(")
+        || rust_all.contains(".write(");
+    let has_int_ptr_math =
+        rust_all.contains(".wrapping_add(") || rust_all.contains(".wrapping_sub(");
+    if !has_real_ptr_ops && has_int_ptr_math {
+        c_derefs
+    } else {
+        0
+    }
+}
+
+/// Detector 2 (dropped lookup table): C body indexes a `.rodata` / global table
+/// (`byte_2E8CAE0[a1]`, `byte_2E8C7A0[v1]`, `table[v1]`), while the Rust body
+/// has no array/table indexing and returns a zero constant (`return 0_i64;`) or
+/// zero-base offset (`0_i64.wrapping_add(...)`).
+fn detect_dropped_lookup_tables(c_body: &str, spans: &[FnSpan]) -> Vec<String> {
+    let c_stripped = strip_comments_rust(c_body);
+    let tables = extract_c_rodata_tables(&c_stripped);
+    if tables.is_empty() {
+        return Vec::new();
+    }
+    let mut rust_all = String::new();
+    for s in spans {
+        rust_all.push_str(&strip_comments_rust(&s.body));
+        rust_all.push('\n');
+    }
+    if rust_has_array_lookup(&rust_all) {
+        return Vec::new();
+    }
+    let zero_folded = rust_all.contains("0_i64.wrapping_add(")
+        || rust_all.contains("return 0_i64;")
+        || rust_all.contains("return 0_i8;")
+        || rust_all.contains("return 0_u8;")
+        || rust_all.contains("return 0_i16;")
+        || rust_all.contains("return 0_i32;")
+        || rust_all.contains("return (0_i64 as ");
+    if zero_folded {
+        tables
+    } else {
+        Vec::new()
+    }
+}
+
+fn load_c_bodies(root: &Path) -> BTreeMap<String, String> {
+    let mut bodies = BTreeMap::new();
+    let manifest_path = root.join("meta/ida-playable/MANIFEST.tsv");
+    let tarball_path = root.join("meta/ida-playable/bodies.tar.gz");
+    let Ok(manifest_text) = fs::read_to_string(&manifest_path) else {
+        return bodies;
+    };
+    let mut addr_to_file: BTreeMap<String, String> = BTreeMap::new();
+    for (idx, line) in manifest_text.lines().enumerate() {
+        if idx == 0 || line.trim().is_empty() {
+            continue;
+        }
+        let cols: Vec<&str> = line.split('\t').collect();
+        if cols.len() >= 8 {
+            let addr = normalize_addr_hex(cols[0]);
+            if let Some(fname) = Path::new(cols[7]).file_name().and_then(|s| s.to_str()) {
+                addr_to_file.insert(addr, fname.to_string());
+            }
+        }
+    }
+    if !tarball_path.is_file() {
+        return bodies;
+    }
+    let tmp_dir = env::temp_dir().join(format!("ledger-truth-bodies-{}", process::id()));
+    let _ = fs::remove_dir_all(&tmp_dir);
+    if fs::create_dir_all(&tmp_dir).is_err() {
+        return bodies;
+    }
+    let status = Command::new("tar")
+        .arg("-xzf")
+        .arg(&tarball_path)
+        .arg("-C")
+        .arg(&tmp_dir)
+        .status();
+    if status.map(|s| s.success()).unwrap_or(false) {
+        for (addr, fname) in &addr_to_file {
+            if let Ok(text) = fs::read_to_string(tmp_dir.join(fname)) {
+                bodies.insert(addr.clone(), text);
+            }
+        }
+    }
+    let _ = fs::remove_dir_all(&tmp_dir);
+    bodies
+}
+
 fn parse_tsv(path: &Path) -> Result<Vec<TsvRow>, String> {
     let text = fs::read_to_string(path).map_err(|e| format!("read {}: {}", path.display(), e))?;
     let mut rows = Vec::new();
@@ -612,6 +823,30 @@ fn format_evidence(scan: &StubScan, row: &TsvRow, primary_line: usize) -> String
         let (f, l) = &scan.todo_macros[0];
         parts.push(format!("todo_macro={}@{}:{}", scan.todo_macros.len(), f, l));
     }
+    if scan.stripped_ptr_derefs > 0 {
+        parts.push(format!(
+            "stripped_ptr_deref(c_derefs={})@{}:{}",
+            scan.stripped_ptr_derefs,
+            row.rust_file,
+            if primary_line > 0 {
+                primary_line
+            } else {
+                row.rust_line
+            }
+        ));
+    }
+    if !scan.dropped_lookup_tables.is_empty() {
+        parts.push(format!(
+            "dropped_lookup_table({})@{}:{}",
+            scan.dropped_lookup_tables.join(","),
+            row.rust_file,
+            if primary_line > 0 {
+                primary_line
+            } else {
+                row.rust_line
+            }
+        ));
+    }
     if parts.is_empty() && !scan.has_non_empty_code && !row.rust_file.is_empty() {
         parts.push(format!(
             "empty_body@{}:{}",
@@ -626,7 +861,7 @@ fn format_evidence(scan: &StubScan, row: &TsvRow, primary_line: usize) -> String
     parts.join("; ")
 }
 
-fn classify_row(row: &TsvRow, spans: Option<&Vec<FnSpan>>) -> TruthRow {
+fn classify_row(row: &TsvRow, spans: Option<&Vec<FnSpan>>, c_body: Option<&str>) -> TruthRow {
     if row.old_status == "THUNK" {
         return TruthRow {
             src: row.clone(),
@@ -682,7 +917,11 @@ fn classify_row(row: &TsvRow, spans: Option<&Vec<FnSpan>>) -> TruthRow {
         .map(|s| s.start_line)
         .unwrap_or(row.rust_line);
 
-    let scan = scan_fn_spans(spans);
+    let mut scan = scan_fn_spans(spans);
+    if let Some(cb) = c_body {
+        scan.stripped_ptr_derefs = detect_stripped_ptr_deref(cb, spans);
+        scan.dropped_lookup_tables = detect_dropped_lookup_tables(cb, spans);
+    }
     let evidence = format_evidence(&scan, row, primary_line);
 
     if row.old_status == "STUB_TODO" || !scan.todo_macros.is_empty() {
@@ -725,7 +964,9 @@ fn classify_row(row: &TsvRow, spans: Option<&Vec<FnSpan>>) -> TruthRow {
     let has_transpile_stubs = !scan.xor_closures.is_empty()
         || !scan.panic_closures.is_empty()
         || !scan.dropped_writes.is_empty()
-        || !scan.unrecovered_variants.is_empty();
+        || !scan.unrecovered_variants.is_empty()
+        || scan.stripped_ptr_derefs > 0
+        || !scan.dropped_lookup_tables.is_empty();
 
     if has_transpile_stubs {
         let mut reasons = Vec::new();
@@ -742,6 +983,15 @@ fn classify_row(row: &TsvRow, spans: Option<&Vec<FnSpan>>) -> TruthRow {
             reasons.push(format!(
                 "unrecovered_variants({})",
                 scan.unrecovered_variants.len()
+            ));
+        }
+        if scan.stripped_ptr_derefs > 0 {
+            reasons.push(format!("stripped_ptr_deref({})", scan.stripped_ptr_derefs));
+        }
+        if !scan.dropped_lookup_tables.is_empty() {
+            reasons.push(format!(
+                "dropped_lookup_table({})",
+                scan.dropped_lookup_tables.len()
             ));
         }
         if !scan.const_dead_branches.is_empty() {
@@ -799,8 +1049,17 @@ fn classify_row(row: &TsvRow, spans: Option<&Vec<FnSpan>>) -> TruthRow {
         };
     }
 
-    // No stub/dead-code markers detected: REAL_PORT
+    // No stub/dead-code markers detected: REAL_PORT.
+    // Enforce full-function coverage: rust_stmts / c_stmts >= MIN_FULL_PORT_STMT_RATIO
+    // so sub-expression extracts cannot pass as PORTED_1TO1.
+    let stmt_ratio = if row.c_stmts > 0 {
+        (row.rust_stmts as f64) / (row.c_stmts as f64)
+    } else {
+        0.0
+    };
+    let ratio_ok = stmt_ratio >= MIN_FULL_PORT_STMT_RATIO;
     let is_1to1 = row.c_stmts > 0
+        && ratio_ok
         && (row.call_match - 1.0).abs() < 1e-9
         && (row.literal_match - 1.0).abs() < 1e-9
         && (row.coverage - 1.0).abs() < 1e-9;
@@ -812,6 +1071,11 @@ fn classify_row(row: &TsvRow, spans: Option<&Vec<FnSpan>>) -> TruthRow {
     };
     let reason = if is_1to1 {
         "verified_real_port_1to1".to_string()
+    } else if !ratio_ok && row.c_stmts > 0 {
+        format!(
+            "sub_expression_ratio(rust_stmts={},c_stmts={},ratio={:.2}<{:.2})",
+            row.rust_stmts, row.c_stmts, stmt_ratio, MIN_FULL_PORT_STMT_RATIO
+        )
     } else {
         format!(
             "real_port_partial(lit={:.4},call={:.4},cov={:.4})",
@@ -932,6 +1196,8 @@ fn main() {
         file_cache.insert(r.rust_file.clone(), indexed);
     }
 
+    let c_bodies = load_c_bodies(&root);
+
     let mut truth_rows = Vec::with_capacity(rows.len());
     let mut old_totals = StatusCounts::default();
     let mut new_totals = StatusCounts::default();
@@ -949,7 +1215,8 @@ fn main() {
         let spans = file_cache
             .get(&r.rust_file)
             .and_then(|m| m.get(&r.addr));
-        let tr = classify_row(r, spans);
+        let c_body = c_bodies.get(&r.addr).map(|s| s.as_str());
+        let tr = classify_row(r, spans, c_body);
         new_totals.add(&tr.new_status);
         per_crate_new
             .entry(r.crate_name.clone())
