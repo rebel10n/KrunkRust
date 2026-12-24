@@ -237,7 +237,7 @@ pub enum MatchEvent {
     InitLoad,
     InitGame { map: Option<String>, map_index: Option<u32>, mode: Option<String> },
     PlayersAdded(Vec<u32>),
-    PlayersUpdated { count: usize, server_time: Option<f64> },
+    PlayersUpdated { count: usize, server_time: Option<f64>, send_frequency: Option<u32> },
     PlayerRemoved { sid: u32 },
     SelfSynced { input_sn: u32, ping: u32 },
     /// S2C `"f"` (`SYNC_FAILED`, opcode `0x1f`, `[code]`, `krunker_link.c:3121-3144`).
@@ -580,8 +580,9 @@ impl MatchClient {
                         count += 1;
                     }
                 }
+                let send_frequency = args.get(1).and_then(MpValue::as_u64).map(|v| v as u32);
                 let server_time = args.get(2).and_then(MpValue::as_f64);
-                Ok(MatchEvent::PlayersUpdated { count, server_time })
+                Ok(MatchEvent::PlayersUpdated { count, server_time, send_frequency })
             }
             S2cPacketId::RemovePlayer => {
                 let sid = args.first().and_then(MpValue::as_u64).unwrap_or(0) as u32;

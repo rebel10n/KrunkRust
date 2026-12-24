@@ -356,6 +356,14 @@ fn empty_room_emits_k_at_snf_and_never_repeats_add_players() {
         MpValue::Map(vec![(MpValue::Str("gor".to_string()), MpValue::Uint(1))]),
         "init args[11] syncData must carry gor: 1 (v10_translate.c:858-868)"
     );
+    // At tick_rate=20 and default send_frequency=10 (divider=2), tick 1 skips "k" and tick 2 emits 1.
+    room.tick(0.05);
+    assert!(
+        room.drain_outbound(sid)
+            .iter()
+            .all(|f| decode_s2c_frame(f).unwrap().0 != S2cPacketId::UpdatePlayers),
+        "non-broadcast tick must not emit k"
+    );
     room.tick(0.05);
     let tick_frames = room.drain_outbound(sid);
     let k_frames: Vec<_> = tick_frames
@@ -365,9 +373,9 @@ fn empty_room_emits_k_at_snf_and_never_repeats_add_players() {
             (id == S2cPacketId::UpdatePlayers).then_some(args)
         })
         .collect();
-    assert_eq!(k_frames.len(), 1, "empty room must emit empty k snapshot");
+    assert_eq!(k_frames.len(), 1, "empty room must emit empty k snapshot at snf");
     assert_eq!(k_frames[0][0], MpValue::Array(Vec::new()));
-    assert_eq!(k_frames[0][1].as_u64(), Some(20));
+    assert_eq!(k_frames[0][1].as_u64(), Some(10));
     assert!(
         !tick_frames
             .iter()
@@ -378,7 +386,7 @@ fn empty_room_emits_k_at_snf_and_never_repeats_add_players() {
 
 #[test]
 fn every_tick_emits_all_alive_players_in_k() {
-    let mut room = Room::new("DELTA:1", "sss", 20);
+    let mut room = Room::new("DELTA:1", "sss", 30);
     room.world = empty_world();
     let sid = room.add_client(Some("idle"));
     room.handle_packet(sid, ClientPacket::Load);
@@ -393,11 +401,11 @@ fn every_tick_emits_all_alive_players_in_k() {
     assert_eq!(
         init_args[12],
         MpValue::Map(vec![
-            (MpValue::Str("snf".to_string()), MpValue::Uint(20)),
-            (MpValue::Str("tf".to_string()), MpValue::Uint(20)),
+            (MpValue::Str("snf".to_string()), MpValue::Uint(10)),
+            (MpValue::Str("tf".to_string()), MpValue::Uint(30)),
             (MpValue::Str("sf".to_string()), MpValue::Uint(1)),
         ]),
-        "init args[12] must advertise snf=20, tf=20, sf=1"
+        "init args[12] must advertise snf=10, tf=30, sf=1"
     );
 
     room.handle_packet(
@@ -411,28 +419,34 @@ fn every_tick_emits_all_alive_players_in_k() {
     );
     let _ = room.drain_outbound(sid);
 
-    // Every single tick (0..=20) must emit all alive players in "k" so shipped v10
-    // on_update_players (which calls players.hideAll() first) never blinks/hides stationary players.
+    // At tick_rate=30 / send_frequency=10 (divider=3), every 3rd tick emits "k" with all alive
+    // players so shipped v10 on_update_players (which calls players.hideAll() first) never blinks.
     let mut last_ts = 0u64;
-    for tick_idx in 0..=20 {
-        room.tick(0.05);
+    let mut k_count = 0usize;
+    for tick_idx in 1..=30 {
+        room.tick(1.0 / 30.0);
         let fi = room.drain_outbound(sid);
-        let ki = fi
-            .iter()
-            .find_map(|f| {
-                let (id, args, _) = decode_s2c_frame(f).unwrap();
-                (id == S2cPacketId::UpdatePlayers).then_some(args)
-            })
-            .unwrap_or_else(|| panic!("tick {tick_idx} must emit k"));
-        assert_eq!(
-            ki[0].as_array().unwrap().len(),
-            13,
-            "tick {tick_idx} must include alive player (zero empty k frames)"
-        );
-        let ts = ki[2].as_u64().unwrap();
-        assert!(ts >= last_ts);
-        last_ts = ts;
+        let ki = fi.iter().find_map(|f| {
+            let (id, args, _) = decode_s2c_frame(f).unwrap();
+            (id == S2cPacketId::UpdatePlayers).then_some(args)
+        });
+        if tick_idx % 3 == 0 {
+            let ki = ki.unwrap_or_else(|| panic!("tick {tick_idx} must emit k"));
+            assert_eq!(
+                ki[0].as_array().unwrap().len(),
+                13,
+                "tick {tick_idx} must include alive player (zero empty k frames)"
+            );
+            assert_eq!(ki[1].as_u64(), Some(10), "k snf must be 10 Hz");
+            let ts = ki[2].as_u64().unwrap();
+            assert!(ts >= last_ts);
+            last_ts = ts;
+            k_count += 1;
+        } else {
+            assert!(ki.is_none(), "tick {tick_idx} must not emit k between snf intervals");
+        }
     }
+    assert_eq!(k_count, 10, "30 ticks at 30 Hz must emit exactly 10 k broadcasts (10 Hz)");
 }
 
 #[test]

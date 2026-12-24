@@ -21,8 +21,8 @@ use std::time::Duration;
 pub const DEFAULT_MATCHMAKER_BASE: &str = "https://matchmaker.krunk.io";
 pub const DEFAULT_COORDINATOR_WS_BASE: &str = "wss://coordinator.krunk.io/ws";
 pub const DEFAULT_GAME_ID: &str = "SSS:fyz64";
-pub const INPUT_HZ: u64 = 20;
-pub const INPUT_INTERVAL_MS: u64 = 1000 / INPUT_HZ; // 50 ms
+pub const INPUT_HZ: u64 = 30;
+pub const INPUT_INTERVAL_MS: u64 = 1000 / INPUT_HZ; // 33 ms (matches v10 tickFrequency = 30)
 
 /// UI loadout & cosmetic state used to build the real 35-element `["en", enter[35], ...]` payload
 /// (`krunker_link.c:3391-3438`).

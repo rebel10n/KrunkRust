@@ -451,7 +451,11 @@ struct LiveInput {
 enum LiveMsg {
     Joined { c2s: Vec<String>, s2c: Vec<String> },
     Map { index: u32 },
-    Players { self_sid: Option<u32>, players: Vec<kr_live::PlayerState> },
+    Players {
+        self_sid: Option<u32>,
+        players: Vec<kr_live::PlayerState>,
+        send_frequency: Option<u32>,
+    },
     Failed(String),
 }
 
@@ -601,12 +605,13 @@ fn spawn_live_link(game_id: String, class_index: u8) -> LiveLink {
                     Ok(MatchEvent::InitGame { map_index: Some(i), .. }) => {
                         let _ = tx.send(LiveMsg::Map { index: i });
                     }
-                    Ok(MatchEvent::PlayersUpdated { .. }) => {
+                    Ok(MatchEvent::PlayersUpdated { send_frequency, .. }) => {
                         errs = 0;
                         let st = client.state();
                         let _ = tx.send(LiveMsg::Players {
                             self_sid: st.self_sid,
                             players: st.players.values().cloned().collect(),
+                            send_frequency,
                         });
                     }
                     Ok(MatchEvent::Disconnected { reason }) => {
@@ -888,6 +893,7 @@ struct InteractiveApp {
     console: DevConsole,
     console_ui: Option<(u32, u32, AppScreen, UiDrawList)>,
     live_k_count: u64,
+    remote_snf_hz: f64,
     remote_buf: std::collections::HashMap<u32, std::collections::VecDeque<RemoteSample>>,
     clock0: Instant,
     fps_frames: u32,
@@ -1005,6 +1011,7 @@ impl InteractiveApp {
             console,
             console_ui: None,
             live_k_count: 0,
+            remote_snf_hz: 10.0,
             remote_buf: Default::default(),
             clock0: Instant::now(),
             fps_frames: 0,
@@ -1195,7 +1202,8 @@ impl InteractiveApp {
     /// buf[0].t <= render_t <= buf[1].t lerp position by t = (render_t - t0)/(t1 - t0) and
     /// yaw/pitch with the shortest-arc rule in `interp_angle`; otherwise leave the previous value.
     fn step_remote_interp(&mut self) {
-        let render_t = self.clock0.elapsed().as_secs_f64() - 1.0 / 20.0;
+        let snf = self.remote_snf_hz.max(1.0);
+        let render_t = self.clock0.elapsed().as_secs_f64() - 1.0 / snf;
         for (sid, buf) in self.remote_buf.iter_mut() {
             while buf.len() > 2 && render_t >= buf[1].t {
                 buf.pop_front();
@@ -1261,7 +1269,14 @@ impl InteractiveApp {
                     }
                 }
                 LiveMsg::Failed(e) => eprintln!("live: failed: {e}"),
-                LiveMsg::Players { self_sid, players } => {
+                LiveMsg::Players {
+                    self_sid,
+                    players,
+                    send_frequency,
+                } => {
+                    if let Some(snf) = send_frequency.filter(|&v| v > 0) {
+                        self.remote_snf_hz = f64::from(snf);
+                    }
                     self.live_k_count += 1;
                     if self.live_k_count == 1 || self.live_k_count % 200 == 0 {
                         eprintln!(
@@ -1493,7 +1508,6 @@ impl InteractiveApp {
     // ADAPTER wrapping IDA 0x8379a0, 0x1020320 (network sync)
     fn sync_network(&mut self, sim_input: &SimInput) {
         self.sync_live(sim_input);
-        self.step_remote_interp();
         let Some(ref client) = self.net else {
             return;
         };
@@ -1589,6 +1603,11 @@ impl InteractiveApp {
                 }
                 AppScreen::Paused => {}
             }
+        }
+
+        // Interpolate remote players once per render frame using server-reported `snf`.
+        if self.screen == AppScreen::Playing {
+            self.step_remote_interp();
         }
 
         let Some(ref mut renderer) = self.renderer else {
@@ -1872,22 +1891,33 @@ impl ApplicationHandler for InteractiveApp {
     // ADAPTER wrapping IDA 0x2b43c0 (winit about_to_wait)
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
         if let Some(ref window) = self.window {
-            // Pace redraws instead of spinning under ControlFlow::Poll when the surface
-            // does not block (Mailbox/Immediate). Target ~144 Hz playing, ~60 Hz otherwise.
-            let target_dt = if self.screen == AppScreen::Playing {
-                std::time::Duration::from_nanos(6_944_444)
-            } else {
-                std::time::Duration::from_nanos(16_666_667)
-            };
-            let next_redraw = self.last_frame + target_dt;
-            let now = Instant::now();
-            if now >= next_redraw {
+            #[cfg(not(target_arch = "wasm32"))]
+            {
+                // Pace redraws to the active monitor refresh rate (fallback 60 Hz) instead of
+                // spinning under ControlFlow::Poll or hardcoding 144 Hz on 60 Hz displays.
+                let hz = window
+                    .current_monitor()
+                    .and_then(|m| m.refresh_rate_millihertz())
+                    .map(|mhz| (mhz as f64 / 1000.0).clamp(30.0, 360.0))
+                    .unwrap_or(60.0);
+                let target_hz = if self.screen == AppScreen::Playing {
+                    hz
+                } else {
+                    hz.min(60.0)
+                };
+                let target_dt = std::time::Duration::from_secs_f64(1.0 / target_hz);
+                let next_redraw = self.last_frame + target_dt;
+                let now = Instant::now();
+                if now >= next_redraw {
+                    window.request_redraw();
+                } else {
+                    event_loop.set_control_flow(ControlFlow::WaitUntil(next_redraw));
+                }
+            }
+            #[cfg(target_arch = "wasm32")]
+            {
+                let _ = event_loop;
                 window.request_redraw();
-            } else {
-                #[cfg(not(target_arch = "wasm32"))]
-                event_loop.set_control_flow(ControlFlow::WaitUntil(next_redraw));
-                #[cfg(target_arch = "wasm32")]
-                event_loop.set_control_flow(ControlFlow::Wait);
             }
         }
     }

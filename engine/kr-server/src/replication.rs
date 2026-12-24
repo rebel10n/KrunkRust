@@ -114,8 +114,11 @@ pub fn encode_init_load_round_teams_with_host(
     host_id: Option<&str>,
     is_official: bool,
 ) -> Vec<u8> {
+    let send_freq = crate::protocol::DEFAULT_SEND_FREQUENCY_HZ
+        .min(tick_rate)
+        .max(1);
     let net_map = MpValue::Map(vec![
-        (MpValue::Str("snf".to_string()), MpValue::Uint(u64::from(tick_rate))),
+        (MpValue::Str("snf".to_string()), MpValue::Uint(u64::from(send_freq))),
         (MpValue::Str("tf".to_string()), MpValue::Uint(u64::from(tick_rate))),
         (MpValue::Str("sf".to_string()), MpValue::Uint(1)),
     ]);

@@ -25,8 +25,10 @@ pub const HEARTBEAT_INTERVAL_MS: u64 = 5_000;
 pub const HEARTBEAT_STALE_MS: u64 = 10_000;
 /// Idle disconnect timeout if no frames arrive.
 pub const HEARTBEAT_TIMEOUT_MS: u64 = 30_000;
-/// Authoritative simulation tick rate (Hz).
-pub const DEFAULT_TICK_RATE_HZ: u32 = 20;
+/// Authoritative simulation tick rate (Hz), matching v10 `tickFrequency = 30`.
+pub const DEFAULT_TICK_RATE_HZ: u32 = 30;
+/// Default `"k"` (`UPDATE_PLAYERS`) snapshot broadcast rate (Hz), matching v10 `sendFrequency = 10`.
+pub const DEFAULT_SEND_FREQUENCY_HZ: u32 = 10;
 /// Default Luau query parameter from `CONTRACT.json`.
 pub const DEFAULT_LUAU_VERSION: u8 = 2;
 

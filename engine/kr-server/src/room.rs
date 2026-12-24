@@ -2,7 +2,8 @@
 //! heartbeat scheduling (`5,000 ms`), and matchmaker game-list projection.
 
 use crate::protocol::{
-    axes_from_move_dir, ClientPacket, MpValue, DEFAULT_TICK_RATE_HZ, HEARTBEAT_INTERVAL_MS,
+    axes_from_move_dir, ClientPacket, MpValue, DEFAULT_SEND_FREQUENCY_HZ, DEFAULT_TICK_RATE_HZ,
+    HEARTBEAT_INTERVAL_MS,
 };
 use crate::replication::{
     encode_add_players, encode_change_health, encode_chat, encode_do_damage,
@@ -51,6 +52,7 @@ pub struct Room {
     pub mode_index: u32,
     pub round_number: u32,
     pub tick_rate: u32,
+    pub send_frequency: u32,
     pub tick_count: u32,
     pub world: SpatialWorld,
     pub weapon_table: Vec<WeaponDef>,
@@ -195,6 +197,7 @@ impl Room {
             mode_index: 0,
             round_number: 1,
             tick_rate: tick_rate.max(1),
+            send_frequency: DEFAULT_SEND_FREQUENCY_HZ.min(tick_rate.max(1)).max(1),
             tick_count: 0,
             world,
             weapon_table: default_weapon_table(),
@@ -1422,23 +1425,28 @@ impl Room {
             self.broadcast(encode_update_leaders(&refs));
         }
 
-        // Delta UPDATE_PLAYERS ("k", stride 13). Always emit the frame while any player is alive
-        // or the room is empty with loaded clients so `Game.servTim` advances at `snf` Hz
-        // (`deob-10.0.3.js:222350`, `v10_bridge.c:728-733`), even when `changed` is empty (16 B).
-        // When every player in the room is dead, suppress `"k"` (checked by `kill_plane`).
-        if self.players.iter().any(|p| p.alive) {
-            let changed = self.replication.select_delta(&self.players);
-            self.prev_k_ms = self.last_k_ms;
-            self.last_k_ms = Some(now);
-            let frame = encode_update_players(&changed, self.tick_rate, now);
-            self.broadcast(frame);
-        } else if !self.players.is_empty() {
-            let _ = self.replication.select_delta(&self.players);
-        } else if self.clients.values().any(|c| c.load_received) {
-            self.prev_k_ms = self.last_k_ms;
-            self.last_k_ms = Some(now);
-            let frame = encode_update_players(&[], self.tick_rate, now);
-            self.broadcast(frame);
+        // Delta UPDATE_PLAYERS ("k", stride 13). Decoupled from the authoritative tick rate
+        // (`tickFrequency = 30`) so `"k"` broadcasts at `send_frequency` (10 Hz default, matching
+        // v10 `game.deob.js:220054, 226603`). Always emit when due while any player is alive or
+        // the room is empty with loaded clients so `Game.servTim` advances at `snf` Hz; when every
+        // player in the room is dead, suppress `"k"` (checked by `kill_plane`).
+        let send_divider = (self.tick_rate / self.send_frequency.max(1)).max(1);
+        let should_broadcast_k = self.tick_count % send_divider == 0;
+        if should_broadcast_k {
+            if self.players.iter().any(|p| p.alive) {
+                let changed = self.replication.select_delta(&self.players);
+                self.prev_k_ms = self.last_k_ms;
+                self.last_k_ms = Some(now);
+                let frame = encode_update_players(&changed, self.send_frequency, now);
+                self.broadcast(frame);
+            } else if !self.players.is_empty() {
+                let _ = self.replication.select_delta(&self.players);
+            } else if self.clients.values().any(|c| c.load_received) {
+                self.prev_k_ms = self.last_k_ms;
+                self.last_k_ms = Some(now);
+                let frame = encode_update_players(&[], self.send_frequency, now);
+                self.broadcast(frame);
+            }
         }
 
         // 5,000 ms heartbeat cadence ("pi" -> client replies "po"), kept flowing even with 0 players

@@ -27,8 +27,9 @@ pub use listener::{
 };
 pub use protocol::{
     axes_from_move_dir, encode_s2c_with_trailer, parse_client_packet, s2c_opcode_to_wire,
-    ClientPacket, WsHandshakeParams, DEFAULT_LUAU_VERSION, DEFAULT_TICK_RATE_HZ,
-    HEARTBEAT_INTERVAL_MS, HEARTBEAT_STALE_MS, HEARTBEAT_TIMEOUT_MS, S2C_OPCODE_TABLE,
+    ClientPacket, WsHandshakeParams, DEFAULT_LUAU_VERSION, DEFAULT_SEND_FREQUENCY_HZ,
+    DEFAULT_TICK_RATE_HZ, HEARTBEAT_INTERVAL_MS, HEARTBEAT_STALE_MS, HEARTBEAT_TIMEOUT_MS,
+    S2C_OPCODE_TABLE,
 };
 pub use room::{Room, RoomManager};
 pub use scoring::{KillRecord, MatchEndSummary, MatchPhase, ScoringState};
