@@ -306,6 +306,218 @@ impl DevConsole {
         outcome
     }
 
+    /// Submit a command line without requiring a `KrUiDocument` (used by `wasm32`
+    /// and headless tests). Uses the exact same `CommandRegistry`, `history`,
+    /// `logs`, `mods`, `pending_mod_actions`, and `pending_server_actions`.
+    pub fn submit_headless(&mut self, line: &str) -> CommandOutcome {
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            return CommandOutcome::Output(String::new());
+        }
+        self.history.push(trimmed);
+        self.log(ConsoleLogLevel::Info, format!("> {trimmed}"));
+        let outcome = self.registry.execute(trimmed);
+        match &outcome {
+            CommandOutcome::Output(msg) => {
+                if !msg.is_empty() {
+                    self.log(ConsoleLogLevel::Info, msg.clone());
+                }
+            }
+            CommandOutcome::Clear => {
+                self.logs.clear();
+            }
+            CommandOutcome::ServerAction { command, args } => {
+                self.pending_server_actions
+                    .push((command.clone(), args.clone()));
+                self.log(
+                    ConsoleLogLevel::Server,
+                    format!("[queued server action] {command} {}", args.join(" "))
+                        .trim()
+                        .to_string(),
+                );
+            }
+            CommandOutcome::ClientToggle { key, arg } => {
+                let enabled = match arg.as_deref() {
+                    Some("0") | Some("off") | Some("false") => false,
+                    Some("1") | Some("on") | Some("true") => true,
+                    _ => !self
+                        .toggles
+                        .iter()
+                        .find(|(k, _)| k == key)
+                        .map(|(_, v)| *v)
+                        .unwrap_or(false),
+                };
+                if let Some(entry) = self.toggles.iter_mut().find(|(k, _)| k == key) {
+                    entry.1 = enabled;
+                } else {
+                    self.toggles.push((key.clone(), enabled));
+                }
+                self.log(ConsoleLogLevel::Info, format!("{key} = {enabled}"));
+            }
+            CommandOutcome::ModAction(cmd) => {
+                self.apply_mod_command_headless(cmd.clone());
+            }
+            CommandOutcome::Unknown(name) => {
+                self.log(ConsoleLogLevel::Warn, format!("unknown command: {name}"));
+            }
+        }
+        self.input_buffer.clear();
+        self.tab_prefix.clear();
+        self.tab_index = 0;
+        outcome
+    }
+
+    fn apply_mod_command_headless(&mut self, cmd: ModCommand) {
+        match cmd {
+            ModCommand::Bhop(None) => {
+                let mode = self.mods.config.bhop_mode;
+                self.log(
+                    ConsoleLogLevel::Info,
+                    format!("Bhop - {} ({})", mode.label(), mode.short_name()),
+                );
+            }
+            ModCommand::Bhop(Some(raw)) => match BhopMode::parse(&raw) {
+                Some(mode) => {
+                    self.mods.set_bhop_mode(mode);
+                    self.log(
+                        ConsoleLogLevel::Info,
+                        format!("Bhop - {} ({})", mode.label(), mode.short_name()),
+                    );
+                }
+                None => {
+                    self.log(
+                        ConsoleLogLevel::Warn,
+                        format!("invalid bhop mode '{raw}' (expected off|jump|slide|auto)"),
+                    );
+                }
+            },
+            ModCommand::CycleMap => {
+                self.pending_mod_actions.push(ModCommand::CycleMap);
+                self.log(ConsoleLogLevel::Info, "cycling map...");
+            }
+            ModCommand::Reconnect => {
+                self.pending_mod_actions.push(ModCommand::Reconnect);
+                self.log(ConsoleLogLevel::Info, "reconnecting...");
+            }
+            ModCommand::Bind { key: None, .. } => {
+                let binds = self.mods.list_binds();
+                if binds.is_empty() {
+                    self.log(ConsoleLogLevel::Info, "no binds");
+                } else {
+                    let lines: Vec<String> =
+                        binds.iter().map(|(k, v)| format!("{k} = {v}")).collect();
+                    self.log(ConsoleLogLevel::Info, lines.join(" | "));
+                }
+            }
+            ModCommand::Bind {
+                key: Some(key),
+                command: None,
+            } => {
+                let cur = self.mods.get_bind(&key).unwrap_or("(unbound)").to_string();
+                self.log(ConsoleLogLevel::Info, format!("{key} = {cur}"));
+            }
+            ModCommand::Bind {
+                key: Some(key),
+                command: Some(command),
+            } => {
+                self.mods.bind_key(&key, &command);
+                self.log(ConsoleLogLevel::Info, format!("bound {key} -> {command}"));
+            }
+            ModCommand::Unbind { target } => {
+                if target.eq_ignore_ascii_case("all") {
+                    let count = self.mods.unbind_all();
+                    self.log(ConsoleLogLevel::Info, format!("cleared {count} binds"));
+                } else if self.mods.unbind_key(&target) {
+                    self.log(ConsoleLogLevel::Info, format!("unbound {target}"));
+                } else {
+                    self.log(ConsoleLogLevel::Warn, format!("{target} is not bound"));
+                }
+            }
+            ModCommand::ResolutionScaleMillis(val) => {
+                self.pending_mod_actions
+                    .push(ModCommand::ResolutionScaleMillis(val));
+                if let Some(m) = val {
+                    self.log(
+                        ConsoleLogLevel::Info,
+                        format!("resolution scale -> {:.2}", m as f32 / 1000.0),
+                    );
+                } else {
+                    self.log(ConsoleLogLevel::Info, "resolution scale query");
+                }
+            }
+            ModCommand::Shadows(val) => {
+                self.pending_mod_actions.push(ModCommand::Shadows(val));
+                self.log(ConsoleLogLevel::Info, format!("shadows -> {val:?}"));
+            }
+            ModCommand::ShowFps(val) => {
+                self.pending_mod_actions.push(ModCommand::ShowFps(val));
+                self.log(ConsoleLogLevel::Info, format!("fps -> {val:?}"));
+            }
+            ModCommand::ChangeMap(name) => {
+                self.pending_mod_actions
+                    .push(ModCommand::ChangeMap(name.clone()));
+                self.log(ConsoleLogLevel::Info, format!("map -> {name}"));
+            }
+        }
+    }
+
+    /// Build the asset-free `OverlayDrawList` (quads + text) using `kr_console::overlay`.
+    pub fn build_overlay_draw_list(
+        &self,
+        viewport_w: f32,
+        viewport_h: f32,
+        blink_secs: f32,
+    ) -> crate::overlay::OverlayDrawList {
+        let cfg = crate::overlay::ConsoleConfig::default();
+        let entries: Vec<crate::overlay::LogEntry> =
+            self.logs.iter().map(crate::overlay::LogEntry::from).collect();
+        let refs: Vec<&crate::overlay::LogEntry> = entries.iter().collect();
+        let mut input = crate::overlay::InputLine::new();
+        input.set_text(&self.input_buffer);
+        crate::overlay::build_draw_list(viewport_w, viewport_h, &cfg, &refs, 0, &input, blink_secs)
+    }
+
+    /// Build pure-quad overlay geometry using the embedded 8x8 ASCII bitmap font (`kr_console::font`).
+    pub fn build_overlay_bitmap_quads(
+        &self,
+        viewport_w: f32,
+        viewport_h: f32,
+        blink_secs: f32,
+    ) -> Vec<crate::overlay::OverlayQuad> {
+        let cfg = crate::overlay::ConsoleConfig::default();
+        let entries: Vec<crate::overlay::LogEntry> =
+            self.logs.iter().map(crate::overlay::LogEntry::from).collect();
+        let refs: Vec<&crate::overlay::LogEntry> = entries.iter().collect();
+        let mut input = crate::overlay::InputLine::new();
+        input.set_text(&self.input_buffer);
+        crate::overlay::build_bitmap_quads(viewport_w, viewport_h, &cfg, &refs, 0, &input, blink_secs)
+    }
+
+    /// Drain queued mod and server actions as `ClientPredictionIntent` values for the frame loop.
+    pub fn drain_prediction_intents(&mut self) -> Vec<crate::commands::ClientPredictionIntent> {
+        use crate::commands::ClientPredictionIntent;
+        let mut out = Vec::new();
+        for cmd in self.pending_mod_actions.drain(..) {
+            match cmd {
+                ModCommand::Bhop(Some(m)) => out.push(ClientPredictionIntent::SetBhopMode(m)),
+                ModCommand::Bhop(None) => {}
+                ModCommand::CycleMap => out.push(ClientPredictionIntent::CycleMap),
+                ModCommand::ChangeMap(m) => out.push(ClientPredictionIntent::ChangeMap(m)),
+                ModCommand::ResolutionScaleMillis(v) => {
+                    out.push(ClientPredictionIntent::SetResolutionScaleMillis(v))
+                }
+                ModCommand::Shadows(v) => out.push(ClientPredictionIntent::SetShadows(v)),
+                ModCommand::ShowFps(v) => out.push(ClientPredictionIntent::SetShowFps(v)),
+                ModCommand::Reconnect => out.push(ClientPredictionIntent::Reconnect),
+                ModCommand::Bind { .. } | ModCommand::Unbind { .. } => {}
+            }
+        }
+        for (command, args) in self.pending_server_actions.drain(..) {
+            out.push(ClientPredictionIntent::ServerChat { command, args });
+        }
+        out
+    }
+
     fn apply_mod_command(&mut self, cmd: ModCommand, ui: &mut KrUiDocument) {
         match cmd {
             ModCommand::Bhop(None) => {
@@ -594,12 +806,17 @@ mod tests {
         assert_eq!(hints.len(), 1);
         assert!(hints[0].contains("bhop [off|jump|slide|auto]"));
 
-        // Tab cycling
+        // Tab cycling ("ban" sorts ahead of "bhop" and "bind" with parity commands merged)
         console.input_buffer = "b".to_string();
         let first = console.apply_tab_completion().expect("first tab");
-        let second = console.apply_tab_completion().expect("second tab");
-        assert_eq!(first, "bhop");
-        assert_eq!(second, "bind");
+        assert_eq!(first, "ban");
+        assert!(matches.contains(&"ban"));
+        console.input_buffer = "bh".to_string();
+        let bh_match = console.apply_tab_completion().expect("bh tab");
+        assert_eq!(bh_match, "bhop");
+        console.input_buffer = "bi".to_string();
+        let bi_match = console.apply_tab_completion().expect("bi tab");
+        assert_eq!(bi_match, "bind");
 
         // Mod commands
         assert_eq!(
@@ -637,5 +854,27 @@ mod tests {
         assert_eq!(console.mods.config.bhop_mode, BhopMode::AutoSlide);
         assert!(!console.handle_chat_command("/ping", &mut ui));
         assert!(!console.handle_chat_command("hello world", &mut ui));
+    }
+
+    #[test]
+    fn headless_overlay_bitmap_quads_and_prediction_intents_work() {
+        let mut console = DevConsole::new();
+        assert!(console.registry.specs().len() >= 140);
+        console.submit_headless("echo hello krunkrust");
+        console.submit_headless("bhop auto");
+        console.submit_headless("map burg");
+        console.submit_headless("god");
+
+        assert_eq!(console.mods.config.bhop_mode, BhopMode::AutoSlide);
+        let draw = console.build_overlay_draw_list(1280.0, 720.0, 0.1);
+        assert!(!draw.quads.is_empty());
+        assert!(!draw.texts.is_empty());
+
+        let bitmap = console.build_overlay_bitmap_quads(1280.0, 720.0, 0.1);
+        assert!(!bitmap.is_empty());
+
+        let intents = console.drain_prediction_intents();
+        assert!(intents.len() >= 2);
+        assert!(console.drain_prediction_intents().is_empty());
     }
 }
