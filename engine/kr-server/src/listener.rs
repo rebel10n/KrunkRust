@@ -528,10 +528,20 @@ fn handle_connection(
             )?;
         }
         ("GET", "/ping-list") => {
-            let body = format!(
-                r#"{{"{}":"{}:{}"}}"#,
-                cfg.region, cfg.public_host, cfg.public_port
-            );
+            // Keep the real backend region key ("VA") while also exposing "us-nj"
+            // because the shipped v10.0.11 kr_app.wasm filters /ping-list against a
+            // fixed allowlist that omits "VA" (causing "No pingable regions.").
+            let body = if cfg.region.eq_ignore_ascii_case("va") {
+                format!(
+                    r#"{{"{}":"{}:{}","us-nj":"{}:{}"}}"#,
+                    cfg.region, cfg.public_host, cfg.public_port, cfg.public_host, cfg.public_port
+                )
+            } else {
+                format!(
+                    r#"{{"{}":"{}:{}"}}"#,
+                    cfg.region, cfg.public_host, cfg.public_port
+                )
+            };
             write_http_response(
                 stream.as_mut(),
                 200,
