@@ -14,6 +14,7 @@ use kr_bots::policy::{
     KRBOT_HIDDEN1, KRBOT_HIDDEN2, WEIGHTS_SCHEMA_V1,
 };
 use std::alloc::{GlobalAlloc, Layout, System};
+use std::cell::Cell;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::thread;
@@ -21,13 +22,33 @@ use std::time::{Duration, Instant};
 
 struct CountingAlloc;
 
-static ALLOC_COUNT: AtomicUsize = AtomicUsize::new(0);
-static ALLOC_BYTES: AtomicUsize = AtomicUsize::new(0);
+// Thread-local counters so sibling tests running in parallel under `cargo test`
+// (for example the fuzz and JSON tests) do not contaminate zero-alloc checks.
+thread_local! {
+    static THREAD_ALLOC_COUNT: Cell<usize> = const { Cell::new(0) };
+    static THREAD_ALLOC_BYTES: Cell<usize> = const { Cell::new(0) };
+}
+
+#[inline]
+fn record_alloc(bytes: usize) {
+    // Use `try_with` to stay safe during thread-local teardown at thread exit.
+    let _ = THREAD_ALLOC_COUNT.try_with(|c| c.set(c.get().saturating_add(1)));
+    let _ = THREAD_ALLOC_BYTES.try_with(|b| b.set(b.get().saturating_add(bytes)));
+}
+
+#[inline]
+fn thread_alloc_count() -> usize {
+    THREAD_ALLOC_COUNT.with(Cell::get)
+}
+
+#[inline]
+fn thread_alloc_bytes() -> usize {
+    THREAD_ALLOC_BYTES.with(Cell::get)
+}
 
 unsafe impl GlobalAlloc for CountingAlloc {
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
-        ALLOC_COUNT.fetch_add(1, Ordering::Relaxed);
-        ALLOC_BYTES.fetch_add(layout.size(), Ordering::Relaxed);
+        record_alloc(layout.size());
         System.alloc(layout)
     }
 
@@ -36,8 +57,7 @@ unsafe impl GlobalAlloc for CountingAlloc {
     }
 
     unsafe fn realloc(&self, ptr: *mut u8, layout: Layout, new_size: usize) -> *mut u8 {
-        ALLOC_COUNT.fetch_add(1, Ordering::Relaxed);
-        ALLOC_BYTES.fetch_add(new_size, Ordering::Relaxed);
+        record_alloc(new_size);
         System.realloc(ptr, layout, new_size)
     }
 }
@@ -364,8 +384,8 @@ fn zero_alloc_hot_path_47_lobbies_x_16_bots() {
     let _ = v1.forward(&obs);
     let _ = v2.forward(&obs, &mode_ctx, 1);
 
-    let allocs_before = ALLOC_COUNT.load(Ordering::Relaxed);
-    let bytes_before = ALLOC_BYTES.load(Ordering::Relaxed);
+    let allocs_before = thread_alloc_count();
+    let bytes_before = thread_alloc_bytes();
 
     for state in &mut states {
         build_feature_vector_into(&feat, &mut obs);
@@ -377,8 +397,8 @@ fn zero_alloc_hot_path_47_lobbies_x_16_bots() {
         std::hint::black_box((raw_c[0], raw_v2[0]));
     }
 
-    let delta_allocs = ALLOC_COUNT.load(Ordering::Relaxed).saturating_sub(allocs_before);
-    let delta_bytes = ALLOC_BYTES.load(Ordering::Relaxed).saturating_sub(bytes_before);
+    let delta_allocs = thread_alloc_count().saturating_sub(allocs_before);
+    let delta_bytes = thread_alloc_bytes().saturating_sub(bytes_before);
     assert_eq!(
         delta_allocs, 0,
         "hot path allocated {delta_allocs} times ({delta_bytes} B) across 47x16 bots"
@@ -400,7 +420,7 @@ fn soak_30_minutes_continuous_play_16_bots() {
     let mut obs = [0.0f32; OBS_DIM];
     let mut states: Vec<HumanizerState> = (0..16u64).map(HumanizerState::new).collect();
 
-    let allocs_before = ALLOC_COUNT.load(Ordering::Relaxed);
+    let allocs_before = thread_alloc_count();
     for tick in 0..ticks {
         let on_ground = (tick % 40) < 25;
         feat.yaw = (tick as f32) * 0.01;
@@ -429,6 +449,6 @@ fn soak_30_minutes_continuous_play_16_bots() {
             assert!(out.strafe_bias.is_finite() && out.strafe_bias.abs() <= 1.0);
         }
     }
-    let delta_allocs = ALLOC_COUNT.load(Ordering::Relaxed).saturating_sub(allocs_before);
+    let delta_allocs = thread_alloc_count().saturating_sub(allocs_before);
     assert_eq!(delta_allocs, 0, "soak loop leaked/allocated {delta_allocs} times");
 }
