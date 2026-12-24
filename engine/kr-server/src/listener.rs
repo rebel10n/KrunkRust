@@ -487,8 +487,9 @@ fn handle_connection(
         return run_ws_session(stream, params, rooms, cfg, shutdown);
     }
 
-    // Matchmaker + Health + Auth REST contract
-    match (req.method.as_str(), path) {
+    // Matchmaker + Health + Auth REST contract (accept optional /mm prefix on matchmaker routes)
+    let mm_path = path.strip_prefix("/mm").unwrap_or(path);
+    match (req.method.as_str(), mm_path) {
         ("GET", "/ping") => {
             write_http_response(
                 stream.as_mut(),

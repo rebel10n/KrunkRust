@@ -191,6 +191,17 @@ fn matchmaker_rest_contract_matches_captured_beta_format() {
     assert_eq!(gi_legacy.status, 200);
     assert_eq!(gi_legacy.body, gi_resp.body);
 
+    let gi_mm = http_request(
+        "GET",
+        &format!("{base}/mm/game-info?game=SSS%3Afyz64"),
+        &[],
+        None,
+        Duration::from_secs(3),
+    )
+    .expect("GET /mm/game-info legacy");
+    assert_eq!(gi_mm.status, 200);
+    assert_eq!(gi_mm.body, gi_resp.body);
+
     let gi_404 = http_request(
         "GET",
         &format!("{base}/game-info?game=VA%3Anope999"),
