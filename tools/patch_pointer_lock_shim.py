@@ -58,6 +58,7 @@ from pathlib import Path
 
 V1_MARKER = "/*__KRUNK_PLOCK_SHIM_V1__*/"
 V2_MARKER = "/*__KRUNK_PLOCK_SHIM_V2__*/"
+V3_MARKER = "/*__KRUNK_PLOCK_SHIM_V3__*/"
 
 # (name, original_exact, v1_exact) - used only to cleanly upgrade V1 -> V2
 V1_REPLACEMENTS: list[tuple[str, str, str]] = [
@@ -311,6 +312,145 @@ V2_REPLACEMENTS: list[tuple[str, str, str]] = [
 ]
 
 
+# (name, original_exact, v3_exact) - V2 state machine + single-flight guard in tryPointerLock()
+V3_REPLACEMENTS: list[tuple[str, str, str]] = [
+    (
+        "state_vars",
+        "wantLock=![],mouseHeld=![]",
+        (
+            V3_MARKER
+            + "wantLock=![],__krGameDropped=![],__krDeliberateUnlock=![],__krLastEscAt=0x0,"
+            "__krLastOutFalseAt=0x0,__krHadLock=![],__krLockInFlight=null,"
+            "__krLockLog=(e,x)=>{try{const a=globalThis['__krLockEvents']||(globalThis['__krLockEvents']=[]);"
+            "if(a['length']>=0x40)a['shift']();"
+            "a['push']({'t':Math['round'](performance['now']()),'ev':e,'locked':document['pointerLockElement']===canvas,"
+            "'want':wantLock,'gameDropped':__krGameDropped,'delib':__krDeliberateUnlock,'x':x||''});}catch{}},"
+            "mouseHeld=![]"
+        ),
+    ),
+    (
+        "tryPointerLock",
+        (
+            "function tryPointerLock(){if(document['pointerLockElement']===canvas)return;"
+            "const a=()=>{try{const b=canvas['requestPointerLock']();"
+            "if(b&&b['catch'])b['catch'](()=>{});}catch{}};"
+            "try{const b=canvas['requestPointerLock']({'unadjustedMovement':![]});"
+            "if(b&&b['catch'])b['catch'](a);}catch{a();}}"
+        ),
+        (
+            "function tryPointerLock(){if(document['pointerLockElement']===canvas){__krLockInFlight=null;return;}"
+            "if(__krLockInFlight)return __krLockInFlight;"
+            "__krLockLog('req_try');"
+            "const __done=()=>{__krLockInFlight=null;};"
+            "const a=()=>{try{const b=canvas['requestPointerLock']();"
+            "if(b&&b['then'])return b['then'](__done,e=>{__done();__krLockLog('req_fb_err',e&&e['name']);});"
+            "__done();return b;}catch(e){__done();__krLockLog('req_fb_throw',e&&e['name']);}};"
+            "try{const b=canvas['requestPointerLock']({'unadjustedMovement':![]});"
+            "if(b&&b['then']){const __p=b['then'](__done,e=>{const n=e&&e['name']||'';"
+            "if(n==='NotAllowedError'||n==='SecurityError'){__done();__krLockLog('req_blocked',n);return;}"
+            "__krLockLog('req_fallback',n);return a();});"
+            "__krLockInFlight=__p;return __p;}"
+            "__done();return b;}catch{return a();}}"
+        ),
+    ),
+    (
+        "onKey_gesture",
+        "if(b)userGesture();",
+        (
+            "if(b){if(a['code']==='Escape'||c===0x1b){__krLastEscAt=Date['now'](),__krDeliberateUnlock=!![],"
+            "__krGameDropped=![],wantLock=![],__krLockInFlight=null;__krLockLog('esc_down');}"
+            "userGesture();}"
+        ),
+    ),
+    (
+        "onMouseButton_down",
+        "if(b){if(!textInputActive)canvas['focus']({'preventScroll':!![]});userGesture(c,d);}",
+        (
+            "if(b){if(!textInputActive)canvas['focus']({'preventScroll':!![]});"
+            "if(__krGameDropped&&!__krDeliberateUnlock&&!textInputActive&&document['pointerLockElement']!==canvas){"
+            "__krGameDropped=![],wantLock=!![];__krLockLog('click_relock');}"
+            "userGesture(c,d);}"
+        ),
+    ),
+    (
+        "onMouseButton_up",
+        "else{if(wantLock)tryPointerLock();}",
+        (
+            "else{if(__krGameDropped&&!__krDeliberateUnlock&&!textInputActive&&document['pointerLockElement']!==canvas){"
+            "__krGameDropped=![],wantLock=!![];__krLockLog('mouseup_relock');}"
+            "if(wantLock)tryPointerLock();}"
+        ),
+    ),
+    (
+        "out_pointer_lock",
+        (
+            "case OUT['POINTER_LOCK']:{const g=d['flag']();d['flag'](),wantLock=g;"
+            "if(g)tryPointerLock();else{if(document['pointerLockElement'])document['exitPointerLock']();}break;}"
+        ),
+        (
+            "case OUT['POINTER_LOCK']:{const g=d['flag']();d['flag']();"
+            "__krLockLog(g?'out_lock_true':'out_lock_false');"
+            "if(g){__krDeliberateUnlock=![],__krGameDropped=![],wantLock=!![];tryPointerLock();}"
+            "else{const __wasLocked=document['pointerLockElement']===canvas||__krHadLock,"
+            "__recentEsc=(Date['now']()-__krLastEscAt)<0x3e8;"
+            "__krLastOutFalseAt=Date['now'](),wantLock=![],__krLockInFlight=null;"
+            "if(__wasLocked&&!__recentEsc&&!__krDeliberateUnlock&&!textInputActive&&!document['hidden']&&document['hasFocus']()){"
+            "__krGameDropped=!![];__krLockLog('game_drop_armed');}"
+            "else{__krGameDropped=![];}"
+            "if(document['pointerLockElement'])document['exitPointerLock']();}break;}"
+        ),
+    ),
+    (
+        "out_cursor",
+        "case OUT['CURSOR']:canvas['style']['cursor']=d['str']()||'default';break;",
+        (
+            "case OUT['CURSOR']:{const __cur=d['str']()||'default';canvas['style']['cursor']=__cur;"
+            "if(__cur==='none'&&__krGameDropped&&!__krDeliberateUnlock&&!textInputActive&&document['pointerLockElement']!==canvas){"
+            "__krGameDropped=![],wantLock=!![];__krLockLog('cursor_none_relock');tryPointerLock();}break;}"
+        ),
+    ),
+    (
+        "out_text_input",
+        "case OUT['TEXT_INPUT']:{const o=d['flag'](),",
+        "case OUT['TEXT_INPUT']:{const o=d['flag']();if(o){__krDeliberateUnlock=!![],__krGameDropped=![],wantLock=![],__krLockInFlight=null;__krLockLog('text_input_open');}const ",
+    ),
+    (
+        "out_navigate",
+        "case OUT['NAVIGATE']:{const M=d['str']();audio['reset'](),wantLock=![];",
+        "case OUT['NAVIGATE']:{const M=d['str']();audio['reset'](),wantLock=![],__krDeliberateUnlock=!![],__krGameDropped=![],__krLockInFlight=null;__krLockLog('navigate');",
+    ),
+    (
+        "visibility_blur_plc",
+        (
+            "document['addEventListener']('visibilitychange',()=>batch['push'](IN['VISIBILITY'],document['hidden']?0x1:0x0)),"
+            "window['addEventListener']('focus',()=>batch['push'](IN['FOCUS'],0x1)),"
+            "window['addEventListener']('blur',()=>batch['push'](IN['FOCUS'],0x0));"
+            "const b=()=>{const d=document['pointerLockElement']===canvas;if(!d)wantLock=![];"
+            "batch['push'](IN['POINTER_LOCK'],d?0x1:0x0);};"
+        ),
+        (
+            "document['addEventListener']('visibilitychange',()=>{if(document['hidden']){__krDeliberateUnlock=!![],__krGameDropped=![],wantLock=![],__krLockInFlight=null;"
+            "__krLockLog('hidden');}batch['push'](IN['VISIBILITY'],document['hidden']?0x1:0x0);}),"
+            "window['addEventListener']('focus',()=>batch['push'](IN['FOCUS'],0x1)),"
+            "window['addEventListener']('blur',()=>{__krDeliberateUnlock=!![],__krGameDropped=![],wantLock=![],__krLockInFlight=null;"
+            "__krLockLog('blur');batch['push'](IN['FOCUS'],0x0);});"
+            "const b=()=>{const d=document['pointerLockElement']===canvas;__krLockInFlight=null;"
+            "__krLockLog(d?'plc_locked':'plc_unlocked');"
+            "if(d){__krHadLock=!![],__krGameDropped=![],__krDeliberateUnlock=![];}"
+            "else{const __recentEsc=(Date['now']()-__krLastEscAt)<0x3e8,"
+            "__fromGame=(Date['now']()-__krLastOutFalseAt)<0x1f4;"
+            "__krHadLock=![],wantLock=![];"
+            "if(__fromGame&&!__recentEsc&&!__krDeliberateUnlock&&!textInputActive&&!document['hidden']&&document['hasFocus']()){"
+            "__krGameDropped=!![];__krLockLog('plc_unlocked_by_game');}"
+            "else{__krDeliberateUnlock=!![],__krGameDropped=![];__krLockLog('plc_unlocked_delib');}}"
+            "batch['push'](IN['POINTER_LOCK'],d?0x1:0x0);};"
+        ),
+    ),
+]
+
+ACTIVE_REPLACEMENTS = V3_REPLACEMENTS
+
+
 def sha256_bytes(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
@@ -346,22 +486,30 @@ def syntax_check_js(path: Path) -> None:
     print(f"ok: node --input-type=module --check passed for {path}")
 
 
-def revert_v1(src: str) -> str:
+def revert_table(src: str, label: str, table: list[tuple[str, str, str]]) -> str:
     out = src
-    for name, orig, v1 in reversed(V1_REPLACEMENTS):
-        count = out.count(v1)
+    for name, orig, patched in reversed(table):
+        count = out.count(patched)
         if count != 1:
-            raise ValueError(f"v1 anchor '{name}' matched {count} times (expected exactly 1)")
-        out = out.replace(v1, orig, 1)
+            raise ValueError(f"{label} anchor '{name}' matched {count} times (expected exactly 1)")
+        out = out.replace(patched, orig, 1)
     return out
 
 
-def apply_v2(src: str) -> str:
+def revert_v1(src: str) -> str:
+    return revert_table(src, "v1", V1_REPLACEMENTS)
+
+
+def revert_v2(src: str) -> str:
+    return revert_table(src, "v2", V2_REPLACEMENTS)
+
+
+def apply_v3(src: str) -> str:
     out = src
-    for name, orig, repl in V2_REPLACEMENTS:
+    for name, orig, repl in V3_REPLACEMENTS:
         count = out.count(orig)
         if count != 1:
-            raise ValueError(f"v2 anchor '{name}' matched {count} times (expected exactly 1)")
+            raise ValueError(f"v3 anchor '{name}' matched {count} times (expected exactly 1)")
         out = out.replace(orig, repl, 1)
     return out
 
@@ -426,14 +574,21 @@ def main() -> int:
         print(f"error: invalid utf-8 in {js_path}: {exc}", file=sys.stderr)
         return 1
 
-    if V2_MARKER in src:
-        print(f"ok: already patched v2 ({js_path}) sha256={before_sha} bytes={len(raw)}")
+    if V3_MARKER in src:
+        print(f"ok: already patched v3 ({js_path}) sha256={before_sha} bytes={len(raw)}")
         return 0
 
-    mode = "unpatched -> v2"
+    mode = "unpatched -> v3"
     base_src = src
-    if V1_MARKER in src:
-        mode = "v1 -> v2"
+    if V2_MARKER in src:
+        mode = "v2 -> v3"
+        try:
+            base_src = revert_v2(src)
+        except ValueError as exc:
+            print(f"error: failed to strip v2 shim: {exc}", file=sys.stderr)
+            return 1
+    elif V1_MARKER in src:
+        mode = "v1 -> v3"
         try:
             base_src = revert_v1(src)
         except ValueError as exc:
@@ -441,7 +596,7 @@ def main() -> int:
             return 1
 
     try:
-        patched_src = apply_v2(base_src)
+        patched_src = apply_v3(base_src)
     except ValueError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
@@ -451,7 +606,7 @@ def main() -> int:
     new_name = f"main-{after_sha[:12]}.js"
     backup_path = args.backup or default_backup_path(js_path)
 
-    print(f"patch: pointer-lock shim ({mode}, {len(V2_REPLACEMENTS)} anchors)")
+    print(f"patch: pointer-lock shim ({mode}, {len(V3_REPLACEMENTS)} anchors)")
     print(f"before: sha256={before_sha} bytes={len(raw)}")
     print(f"after:  sha256={after_sha} bytes={len(patched_bytes)} name={new_name}")
     print(f"delta:  {len(patched_bytes) - len(raw):+d} bytes")
