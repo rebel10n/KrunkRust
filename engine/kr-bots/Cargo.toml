@@ -1,0 +1,8 @@
+[package]
+name = "kr-bots"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+description = "Zero-dependency MLP policy loader, feature builder, and seeded human-likeness layer for KrunkRust bots"
+
+[dependencies]

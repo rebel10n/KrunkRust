@@ -7,6 +7,7 @@ members = [
     "engine/kr-app",
     "engine/kr-assets",
     "engine/kr-audio",
+    "engine/kr-bots",
     "engine/kr-clipboard",
     "engine/kr-connect",
     "engine/kr-console",

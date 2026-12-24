@@ -1228,6 +1228,9 @@ dependencies = [
  "kr-uijs",
  "serde_json",
  "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
+ "wgpu",
  "winit",
 ]
 
@@ -1254,6 +1257,10 @@ dependencies = [
  "kr-platform",
  "symphonia",
 ]
+
+[[package]]
+name = "kr-bots"
+version = "0.1.0"
 
 [[package]]
 name = "kr-clipboard"
@@ -1289,6 +1296,16 @@ dependencies = [
  "bytemuck",
  "glam",
  "serde",
+]
+
+[[package]]
+name = "kr-frvr-sidecar"
+version = "0.1.0"
+dependencies = [
+ "kr-console",
+ "serde",
+ "serde_json",
+ "wasm-bindgen",
 ]
 
 [[package]]
@@ -1378,6 +1395,7 @@ dependencies = [
  "fontdue",
  "glam",
  "kr-assets",
+ "kr-console",
  "kr-data",
  "kr-entity",
  "kr-platform",
@@ -1410,6 +1428,7 @@ name = "kr-server"
 version = "0.1.0"
 dependencies = [
  "kr-assets",
+ "kr-bots",
  "kr-entity",
  "kr-live",
 ]

@@ -174,7 +174,7 @@ impl BotSkillTier {
                 ground_wait_max_s: 0.0,
                 forget_slide_prob: 1.0,
                 skip_landing_prob: 1.0,
-                aim_fire_gate_rad: 0.24,
+                aim_fire_gate_rad: 0.14,
             },
             Self::Casual => BotSkillProfile {
                 bhop_enabled: true,
@@ -193,7 +193,7 @@ impl BotSkillTier {
                 ground_wait_max_s: 0.20,
                 forget_slide_prob: 0.35,
                 skip_landing_prob: 0.15,
-                aim_fire_gate_rad: 0.32,
+                aim_fire_gate_rad: 0.12,
             },
             Self::Skilled => BotSkillProfile {
                 bhop_enabled: true,
@@ -212,7 +212,7 @@ impl BotSkillTier {
                 ground_wait_max_s: 0.0,
                 forget_slide_prob: 0.0,
                 skip_landing_prob: 0.0,
-                aim_fire_gate_rad: 0.36,
+                aim_fire_gate_rad: 0.095,
             },
             Self::Pro => BotSkillProfile {
                 bhop_enabled: true,
@@ -231,7 +231,7 @@ impl BotSkillTier {
                 ground_wait_max_s: 0.0,
                 forget_slide_prob: 0.0,
                 skip_landing_prob: 0.0,
-                aim_fire_gate_rad: 0.38,
+                aim_fire_gate_rad: 0.075,
             },
         }
     }
@@ -1081,6 +1081,10 @@ pub struct SimAgent {
     pub fired_last_tick: bool,
     /// Previous tick's horizontal speed (diagnostic / test friendly).
     pub last_horiz_speed: f64,
+    /// Seeded human-likeness state used when a trained `kr-bots` policy is loaded.
+    pub humanizer: kr_bots::HumanizerState,
+    /// Stochastic human reaction latency gate for target acquisition in the NN path.
+    pub reaction_state: kr_bots::ReactionLatencyState,
     /// Whether `last_pos` / `last_hp` have been initialized.
     pos_initialized: bool,
 }
@@ -1131,6 +1135,11 @@ impl SimAgent {
             recover_strafe: 1.0,
             fired_last_tick: false,
             last_horiz_speed: 0.0,
+            humanizer: kr_bots::HumanizerState::new(
+                0x9E37_79B9_7F4A_7C15u64
+                    ^ u64::from(player_id).wrapping_mul(0x2545_F491_4F6C_DD1D),
+            ),
+            reaction_state: kr_bots::ReactionLatencyState::default(),
             pos_initialized: false,
         };
         s.strafe_dir = if s.next_rand() >= 0.5 { 1.0 } else { -1.0 };
@@ -1680,6 +1689,7 @@ pub fn step_simulated_players_with_flags(
 ) {
     let dt = dt.clamp(0.0, 0.1);
     let policy = global_policy();
+    let loaded_policy = kr_bots::global_loaded_policy();
 
     for agent in agents.iter_mut() {
         let Some(idx) = players.iter().position(|p| p.id == agent.player_id) else {
@@ -1697,6 +1707,8 @@ pub fn step_simulated_players_with_flags(
             agent.last_damaged_from = None;
             agent.fired_last_tick = false;
             agent.pos_initialized = false;
+            agent.humanizer.reset_for_death();
+            agent.reaction_state.reset_for_death();
             continue;
         }
 
@@ -1884,6 +1896,200 @@ pub fn step_simulated_players_with_flags(
                 wrap_angle_delta(yaw_to - self_yaw) as f32
             })
             .unwrap_or(0.0);
+
+        // When a trained `kr-bots` policy is loaded, evaluate it through the stochastic
+        // AC-02 reaction latency gate, seeded human-likeness layer, and tightened fire gate.
+        if let Some(trained_policy) = loaded_policy.as_deref() {
+            let react_cfg = kr_bots::ReactionLatencyConfig {
+                base_s: (profile.reaction_delay_s as f32).max(0.130),
+                ..kr_bots::ReactionLatencyConfig::default()
+            };
+            let reacted = agent.reaction_state.update(
+                agent.target_has_los && target_snapshot.is_some(),
+                agent.target_id,
+                dt as f32,
+                &react_cfg,
+                &mut agent.humanizer.rng,
+            );
+            let perceived_snap = if reacted { target_snapshot.as_ref() } else { None };
+            let features = kr_bots::BotFeatures {
+                self_pos: [self_x as f32, self_y as f32, self_z as f32],
+                self_vel: [self_vx as f32, self_vy as f32, self_vz as f32],
+                self_speed: self_vx.hypot(self_vz) as f32,
+                on_ground: self_on_ground,
+                crouching: self_crouching,
+                slide_timer: self_slide_timer as f32,
+                can_slide: self_can_slide,
+                ammo_ratio: self_ammo_ratio as f32,
+                hp_ratio: self_hp_ratio as f32,
+                reload_active: self_reload_timer > 0.0,
+                yaw: self_yaw as f32,
+                pitch: self_pitch as f32,
+                has_enemy: perceived_snap.is_some(),
+                enemy_rel_pos: perceived_snap
+                    .map(|s| {
+                        [
+                            (s.0[0] - self_x) as f32,
+                            (s.0[1] - self_y) as f32,
+                            (s.0[2] - self_z) as f32,
+                        ]
+                    })
+                    .unwrap_or([0.0; 3]),
+                enemy_rel_vel: perceived_snap
+                    .map(|s| {
+                        [
+                            (s.1[0] - self_vx) as f32,
+                            (s.1[1] - self_vy) as f32,
+                            (s.1[2] - self_vz) as f32,
+                        ]
+                    })
+                    .unwrap_or([0.0; 3]),
+                enemy_dist: perceived_snap.map(|s| s.4 as f32).unwrap_or(100.0),
+                enemy_los: reacted && agent.target_has_los,
+                enemy_yaw_err: perceived_snap
+                    .map(|s| wrap_angle_delta(s.2 - self_yaw) as f32)
+                    .unwrap_or(0.0),
+                enemy_pitch_err: perceived_snap
+                    .map(|s| (s.3 - self_pitch) as f32)
+                    .unwrap_or(0.0),
+                enemy_hp_ratio: perceived_snap.map(|s| s.6 as f32).unwrap_or(1.0),
+                rays_8,
+                weapon_class: self_class as f32,
+                weapon_range: self_weapon_range as f32,
+                bhop_chain: agent.bhop_chain as f32,
+                arc_clearance: agent.last_arc_clearance,
+                threat_yaw_err,
+                goal_dist: goal_dist as f32,
+                goal_yaw_err: goal_yaw_err as f32,
+                next_turn_angle: next_turn_angle as f32,
+                stuck_ratio: (agent.stuck_s / STUCK_TRIGGER_S).clamp(0.0, 1.0) as f32,
+                behavior_code: match agent.behavior {
+                    SimBehavior::Roam => 0.0,
+                    SimBehavior::Engage => 0.5,
+                    SimBehavior::Reload => 0.85,
+                    SimBehavior::Retreat => 1.0,
+                },
+                air_time: self_air_time as f32,
+                strafe_phase: agent.strafe_phase as f32,
+            };
+            let feat_vec = kr_bots::build_feature_vector(&features);
+            let raw_out = match trained_policy {
+                kr_bots::LoadedPolicy::V1(v1) => v1.forward(&feat_vec),
+                kr_bots::LoadedPolicy::V2(v2) => {
+                    let mode_ctx = [0.0f32; kr_bots::KRBOT2_MODE_OBS_DIM];
+                    match v2.checked_forward(&feat_vec, &mode_ctx, 0) {
+                        Ok(out) => out,
+                        Err(e) => {
+                            eprintln!("kr-server simbots KRBOT2 checked_forward error: {e}");
+                            [0.0f32; kr_bots::ACT_DIM]
+                        }
+                    }
+                }
+            };
+            let proposed = kr_bots::DecodedAction::from_raw(raw_out);
+            let act_ctx = kr_bots::ActionContext {
+                alive: true,
+                on_ground: self_on_ground,
+                did_jump: players[idx].did_jump,
+                can_slide: self_can_slide,
+                vel_y: self_vy as f32,
+                has_los: agent.target_has_los,
+                ammo_ratio: self_ammo_ratio as f32,
+                horiz_speed: self_vx.hypot(self_vz) as f32,
+            };
+            let h_cfg = kr_bots::HumanizerConfig {
+                skip_bhop_prob: profile.skip_landing_prob as f32,
+                jump_delay_min_s: profile.ground_wait_min_s as f32,
+                jump_delay_max_s: profile.ground_wait_max_s as f32,
+                forget_slide_prob: profile.forget_slide_prob as f32,
+                aim_yaw_jitter: profile.aim_jitter_rad as f32,
+                aim_pitch_jitter: (profile.aim_jitter_rad * 0.5) as f32,
+                ..kr_bots::HumanizerConfig::default()
+            };
+            let decision = kr_bots::apply_humanizer(
+                &proposed,
+                &act_ctx,
+                &h_cfg,
+                &mut agent.humanizer,
+                dt as f32,
+            );
+            let (p_fwd, p_right, p_jump, p_crouch, p_reload) = if flags.follow {
+                (
+                    f64::from(decision.move_z),
+                    f64::from(decision.move_x),
+                    decision.jump,
+                    decision.crouch,
+                    decision.reload,
+                )
+            } else {
+                (0.0, 0.0, false, false, false)
+            };
+            let (p_yaw, p_pitch) = if flags.look {
+                (
+                    wrap_angle_delta(
+                        self_yaw + f64::from(decision.aim_dyaw) * profile.aim_yaw_rate * dt,
+                    ),
+                    (self_pitch + f64::from(decision.aim_dpitch) * profile.aim_pitch_rate * dt)
+                        .clamp(-0.78, 0.78),
+                )
+            } else {
+                (self_yaw, self_pitch)
+            };
+            let nn_yaw_err = perceived_snap
+                .map(|s| wrap_angle_delta(s.2 - self_yaw).abs())
+                .unwrap_or(f64::INFINITY);
+            let nn_pitch_err = perceived_snap
+                .map(|s| (s.3 - self_pitch).abs())
+                .unwrap_or(f64::INFINITY);
+            let p_fire = flags.shoot
+                && reacted
+                && decision.fire
+                && agent.fire_cooldown_s <= 0.0
+                && nn_yaw_err < profile.aim_fire_gate_rad
+                && nn_pitch_err < (profile.aim_fire_gate_rad * 1.35);
+
+            let player = &mut players[idx];
+            let step = PlayerInputStep {
+                seq: player.last_input_seq.wrapping_add(1),
+                forward: p_fwd as f32,
+                right: p_right as f32,
+                yaw: p_yaw as f32,
+                pitch: p_pitch as f32,
+                scope: false,
+                jump: p_jump,
+                crouch: p_crouch,
+                reload: p_reload,
+                scroll: 0,
+                weapon_slot: Some(agent.weapon_slot),
+                slowdown: 0.0,
+                reset: 0,
+                interact: false,
+            };
+            proc_inputs_step(player, &step, world, weapon_table, dt);
+            player.input_applied_this_tick = true;
+            if p_jump {
+                agent.bhop_chain = agent.bhop_chain.saturating_add(1);
+            } else if player.on_ground && !player.did_jump {
+                agent.bhop_chain = 0;
+            }
+            let hspd = player.vel_x.hypot(player.vel_z);
+            agent.last_horiz_speed = hspd;
+            if hspd > agent.peak_horiz_speed {
+                agent.peak_horiz_speed = hspd;
+            }
+            let ammo_after = active_ammo_ratio(player);
+            if p_fire && ammo_after > 0.0 && player.reload_timer <= 0.0 && agent.target_has_los {
+                let wid = player.active_weapon_id();
+                if let Some(weapon) = weapon_table.get(wid.max(0) as usize) {
+                    let origin = player.eye_pos();
+                    let dir = weapon_fire_direction(player.yaw, player.pitch);
+                    let _ = resolve_hitscan_at(player.id, origin, dir, weapon, world, players, None);
+                    agent.fire_cooldown_s = weapon.fire_cooldown_s;
+                    agent.fired_last_tick = true;
+                }
+            }
+            continue;
+        }
 
         // Build enriched 48-feature observation vector and evaluate the zero-alloc CPU MLP.
         let obs = BotObservation {
