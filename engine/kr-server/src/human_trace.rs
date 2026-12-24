@@ -1027,8 +1027,8 @@ mod tests {
             .duration_since(std::time::UNIX_EPOCH)
             .map(|d| d.as_nanos())
             .unwrap_or(0);
-        let dir = PathBuf::from(format!(
-            "/var/tmp/krunk-data/mem10_test_{}_{nanos}",
+        let dir = std::env::temp_dir().join(format!(
+            "mem10_test_{}_{nanos}",
             std::process::id()
         ));
         let _ = fs::remove_dir_all(&dir);
