@@ -550,7 +550,11 @@ pub fn connect_and_join_live_with_map(
         .map_err(|e| format!("send load failed: {e}"))?;
     c2s_trace.push("load".to_string());
 
-    for _ in 0..32 {
+    let handshake_deadline = std::time::Instant::now() + Duration::from_secs(5);
+    for _ in 0..64 {
+        if std::time::Instant::now() >= handshake_deadline {
+            break;
+        }
         match client.poll_once() {
             Ok(MatchEvent::SocketPing) => {
                 s2c_trace.push("pi".to_string());
@@ -566,6 +570,10 @@ pub fn connect_and_join_live_with_map(
                 s2c_trace.push(format!("0(len={})", ids.len()));
             }
             Ok(MatchEvent::Other { wire, .. }) if wire == "ready" => {
+                s2c_trace.push("ready".to_string());
+                break;
+            }
+            Ok(MatchEvent::Numeric { opcode: 0x11, .. }) => {
                 s2c_trace.push("ready".to_string());
                 break;
             }
@@ -847,144 +855,212 @@ mod tests {
         let loadout = UiLoadoutState::default(); // class_index = 1 (Hunter)
         assert_eq!(loadout.class_index, 1);
 
-        let (mut client, c2s_trace, s2c_trace) = connect_and_join_live_with_retry(
-            DEFAULT_MATCHMAKER_BASE,
-            DEFAULT_COORDINATOR_WS_BASE,
-            DEFAULT_GAME_ID,
-            client_key,
-            &loadout,
-            5,
-            2_000,
-            "connect and join public edge as Hunter",
-        )
-        .expect("connect and join public edge as Hunter");
+        const MAX_LIVE_ATTEMPTS: u32 = 3;
+        let mut last_failure = String::new();
 
-        assert!(
-            c2s_trace.iter().any(|s| s == "load"),
-            "must send C2S ['load'], trace={c2s_trace:?}"
-        );
-        assert!(
-            c2s_trace.iter().any(|s| s == "en(35)"),
-            "must send C2S ['en', enter[35]], trace={c2s_trace:?}"
-        );
+        for attempt in 1..=MAX_LIVE_ATTEMPTS {
+            let (mut client, c2s_trace, s2c_trace) = connect_and_join_live_with_retry(
+                DEFAULT_MATCHMAKER_BASE,
+                DEFAULT_COORDINATOR_WS_BASE,
+                DEFAULT_GAME_ID,
+                client_key,
+                &loadout,
+                5,
+                2_000,
+                "connect and join public edge as Hunter",
+            )
+            .expect("connect and join public edge as Hunter");
 
-        let mut enc = InputWindowEncoder::default();
-        let mut first_pos: Option<Vec3> = None;
-        let mut last_pos: Option<Vec3> = None;
-        let mut k_updates = 0usize;
+            assert!(
+                c2s_trace.iter().any(|s| s == "load"),
+                "must send C2S ['load'], trace={c2s_trace:?}"
+            );
+            assert!(
+                c2s_trace.iter().any(|s| s == "en(35)"),
+                "must send C2S ['en', enter[35]], trace={c2s_trace:?}"
+            );
 
-        // Wait for the live room to leave intermission if it happened to end mid-test.
-        let mut saw_end_game = false;
-        let mut end_game_since: Option<Instant> = None;
-        let mut frame_idx = 0u32;
-        while frame_idx < 200 {
-            if saw_end_game {
-                let waited = end_game_since.get_or_insert_with(Instant::now).elapsed();
-                if waited > Duration::from_secs(35) {
-                    let _ = client.close();
-                    let msg = format!(
-                        "LIVE JOIN SKIP: joined cleanly (c2s={c2s_trace:?} s2c={s2c_trace:?}), but live room stayed in EndGame intermission for {:.1}s",
-                        waited.as_secs_f64()
-                    );
-                    eprintln!("{msg}");
-                    println!("{msg}");
-                    return;
+            let mut enc = InputWindowEncoder::default();
+            let mut first_pos: Option<Vec3> = None;
+            let mut last_pos: Option<Vec3> = None;
+            let mut k_updates = 0usize;
+            let mut last_poll_err: Option<String> = None;
+            let mut transient_drop: Option<String> = None;
+
+            // Wait for the live room to leave intermission if it happened to end mid-test.
+            let mut saw_end_game = false;
+            let mut end_game_since: Option<Instant> = None;
+            let mut frame_idx = 0u32;
+            while frame_idx < 200 {
+                if saw_end_game {
+                    let waited = end_game_since.get_or_insert_with(Instant::now).elapsed();
+                    if waited > Duration::from_secs(35) {
+                        let _ = client.close();
+                        let msg = format!(
+                            "LIVE JOIN SKIP: joined cleanly (c2s={c2s_trace:?} s2c={s2c_trace:?}), but live room stayed in EndGame intermission for {:.1}s",
+                            waited.as_secs_f64()
+                        );
+                        eprintln!("{msg}");
+                        println!("{msg}");
+                        return;
+                    }
+                    let q_noop = enc.encode_single_frame(INPUT_INTERVAL_MS as u32, 0.0, 0.0, -1, false, false, false, false, false);
+                    if let Err(err) = client.send_packet(&C2sPacketId::Input, &q_noop) {
+                        let msg = format!(
+                            "LIVE JOIN SKIP: joined cleanly (c2s={c2s_trace:?} s2c={s2c_trace:?}), but socket closed during EndGame intermission after {:.1}s ({err})",
+                            waited.as_secs_f64()
+                        );
+                        eprintln!("{msg}");
+                        println!("{msg}");
+                        return;
+                    }
+                    let dl = Instant::now() + Duration::from_millis(200);
+                    while Instant::now() < dl {
+                        match client.poll_once() {
+                            Ok(MatchEvent::SocketPing) => { let _ = client.send_ping_reply(); }
+                            Ok(MatchEvent::SelfSynced { input_sn, .. }) => { let _ = client.send_sync_pong(input_sn); }
+                            Ok(MatchEvent::Numeric { opcode: 0x12, .. }) => {
+                                saw_end_game = false;
+                                end_game_since = None;
+                                first_pos = None;
+                                last_pos = None;
+                                k_updates = 0;
+                                frame_idx = 0;
+                                break;
+                            }
+                            Ok(_) => {}
+                            Err(err) => {
+                                last_poll_err = Some(err.to_string());
+                                break;
+                            }
+                        }
+                    }
+                    continue;
                 }
-                let q_noop = enc.encode_single_frame(INPUT_INTERVAL_MS as u32, 0.0, 0.0, -1, false, false, false, false, false);
-                if let Err(err) = client.send_packet(&C2sPacketId::Input, &q_noop) {
-                    let msg = format!(
-                        "LIVE JOIN SKIP: joined cleanly (c2s={c2s_trace:?} s2c={s2c_trace:?}), but socket closed during EndGame intermission after {:.1}s ({err})",
-                        waited.as_secs_f64()
-                    );
-                    eprintln!("{msg}");
-                    println!("{msg}");
-                    return;
+                // Send C2S "q" walking forward (moveDir = 1).
+                let q_args = enc.encode_single_frame(
+                    INPUT_INTERVAL_MS as u32,
+                    0.0,
+                    0.0,
+                    1,
+                    false,
+                    false,
+                    frame_idx % 20 == 0,
+                    false,
+                    false,
+                );
+                if let Err(err) = client.send_packet(&C2sPacketId::Input, &q_args) {
+                    let err_str = err.to_string();
+                    if is_transient_ws_error(&err_str) {
+                        transient_drop = Some(format!("send C2S q input frame failed at frame {frame_idx}: {err_str}"));
+                        break;
+                    }
+                    panic!("send C2S q input frame failed (non-transient) at frame {frame_idx}: {err_str}");
                 }
-                let dl = Instant::now() + Duration::from_millis(200);
-                while Instant::now() < dl {
+
+                // Drain available S2C frames for ~INPUT_INTERVAL_MS.
+                let deadline = Instant::now() + Duration::from_millis(INPUT_INTERVAL_MS);
+                while Instant::now() < deadline {
                     match client.poll_once() {
-                        Ok(MatchEvent::SocketPing) => { let _ = client.send_ping_reply(); }
-                        Ok(MatchEvent::SelfSynced { input_sn, .. }) => { let _ = client.send_sync_pong(input_sn); }
-                        Ok(MatchEvent::Numeric { opcode: 0x12, .. }) => {
-                            saw_end_game = false;
-                            end_game_since = None;
-                            first_pos = None;
-                            last_pos = None;
-                            k_updates = 0;
-                            frame_idx = 0;
+                        Ok(MatchEvent::SocketPing) => {
+                            let _ = client.send_ping_reply();
+                        }
+                        Ok(MatchEvent::SelfSynced { input_sn, .. }) => {
+                            let _ = client.send_sync_pong(input_sn);
+                            if let Some(self_sid) = client.state().self_sid {
+                                if let Some(me) = client.state().players.get(&self_sid) {
+                                    let tf = apply_k_stride_player(me, None);
+                                    if first_pos.is_none() {
+                                        first_pos = Some(tf.pos);
+                                    }
+                                    last_pos = Some(tf.pos);
+                                }
+                            }
+                        }
+                        Ok(MatchEvent::EndGame) => {
+                            saw_end_game = true;
+                            break;
+                        }
+                        Ok(MatchEvent::PlayersUpdated { count, .. }) => {
+                            if count == 0 {
+                                continue;
+                            }
+                            k_updates += 1;
+                            if let Some(self_sid) = client.state().self_sid {
+                                if let Some(me) = client.state().players.get(&self_sid) {
+                                    let tf = apply_k_stride_player(me, None);
+                                    if first_pos.is_none() {
+                                        first_pos = Some(tf.pos);
+                                    }
+                                    last_pos = Some(tf.pos);
+                                }
+                            }
                             break;
                         }
                         Ok(_) => {}
-                        Err(_) => break,
-                    }
-                }
-                continue;
-            }
-            // Send C2S "q" at 20 Hz (50 ms) walking forward (moveDir = 1)
-            let q_args = enc.encode_single_frame(
-                INPUT_INTERVAL_MS as u32,
-                0.0,
-                0.0,
-                1,
-                false,
-                false,
-                frame_idx % 20 == 0,
-                false,
-                false,
-            );
-            client
-                .send_packet(&C2sPacketId::Input, &q_args)
-                .expect("send C2S q input frame");
-
-            // Drain available S2C frames for ~50 ms
-            let deadline = Instant::now() + Duration::from_millis(INPUT_INTERVAL_MS);
-            while Instant::now() < deadline {
-                match client.poll_once() {
-                    Ok(MatchEvent::SocketPing) => {
-                        let _ = client.send_ping_reply();
-                    }
-                    Ok(MatchEvent::SelfSynced { input_sn, .. }) => {
-                        let _ = client.send_sync_pong(input_sn);
-                    }
-                    Ok(MatchEvent::EndGame) => {
-                        saw_end_game = true;
-                        break;
-                    }
-                    Ok(MatchEvent::PlayersUpdated { count, .. }) => {
-                        if count == 0 {
-                            continue;
-                        }
-                        k_updates += 1;
-                        if let Some(self_sid) = client.state().self_sid {
-                            if let Some(me) = client.state().players.get(&self_sid) {
-                                let tf = apply_k_stride_player(me, None);
-                                if first_pos.is_none() {
-                                    first_pos = Some(tf.pos);
-                                }
-                                last_pos = Some(tf.pos);
+                        Err(err) => {
+                            let err_str = err.to_string();
+                            last_poll_err = Some(err_str.clone());
+                            if is_transient_ws_error(&err_str) {
+                                transient_drop = Some(format!("poll_once failed at frame {frame_idx}: {err_str}"));
                             }
+                            break;
                         }
-                        break;
                     }
-                    Ok(_) => {}
-                    Err(_) => break,
+                }
+                if transient_drop.is_some() {
+                    break;
+                }
+                if !saw_end_game {
+                    frame_idx += 1;
                 }
             }
-            if !saw_end_game {
-                frame_idx += 1;
+
+            let self_sid = client.state().self_sid;
+            let players_len = client.state().players.len();
+            let _ = client.close();
+
+            if let Some(drop_reason) = transient_drop {
+                last_failure = format!(
+                    "attempt {attempt}/{MAX_LIVE_ATTEMPTS} transient drop: {drop_reason} (k_updates={k_updates} self_sid={self_sid:?} players={players_len} saw_end_game={saw_end_game})"
+                );
+                if attempt < MAX_LIVE_ATTEMPTS {
+                    eprintln!("LIVE JOIN RETRY: {last_failure}; retrying in 2000ms");
+                    std::thread::sleep(Duration::from_millis(2_000));
+                    continue;
+                }
+                panic!("{last_failure}");
             }
+
+            if first_pos.is_none() {
+                last_failure = format!(
+                    "attempt {attempt}/{MAX_LIVE_ATTEMPTS} missing initial self position in ['k']/['l'] after {frame_idx} frames (c2s={c2s_trace:?} s2c={s2c_trace:?} k_updates={k_updates} self_sid={self_sid:?} players={players_len} saw_end_game={saw_end_game} last_poll_err={last_poll_err:?})"
+                );
+                if attempt < MAX_LIVE_ATTEMPTS {
+                    eprintln!("LIVE JOIN RETRY: {last_failure}; retrying in 2000ms");
+                    std::thread::sleep(Duration::from_millis(2_000));
+                    continue;
+                }
+                panic!("must receive initial self position in ['k']: {last_failure}");
+            }
+
+            let p0 = first_pos.expect("must receive initial self position in ['k']");
+            let p1 = last_pos.expect("must receive updated self position in ['k']");
+            assert!(
+                k_updates > 0,
+                "must receive at least one ['k'] update (c2s={c2s_trace:?} s2c={s2c_trace:?} self_sid={self_sid:?})"
+            );
+            let delta = (p1 - p0).length();
+            println!(
+                "LIVE JOIN OK: c2s={c2s_trace:?} s2c={s2c_trace:?} k_updates={k_updates} first_pos={p0:?} last_pos={p1:?} delta={delta:.3}"
+            );
+            assert!(
+                delta > 0.1,
+                "expected player position delta > 0.1 after 200 input frames, got {delta:.4} (p0={p0:?}, p1={p1:?})"
+            );
+            return;
         }
-        let _ = client.close();
-        let p0 = first_pos.expect("must receive initial self position in ['k']");
-        let p1 = last_pos.expect("must receive updated self position in ['k']");
-        let delta = (p1 - p0).length();
-        println!(
-            "LIVE JOIN OK: c2s={c2s_trace:?} s2c={s2c_trace:?} k_updates={k_updates} first_pos={p0:?} last_pos={p1:?} delta={delta:.3}"
-        );
-        assert!(
-            delta > 0.1,
-            "expected player position delta > 0.1 after 200 input frames, got {delta:.4} (p0={p0:?}, p1={p1:?})"
-        );
+        panic!("test_live_edge_join_hunter_and_move exhausted {MAX_LIVE_ATTEMPTS} attempts: {last_failure}");
     }
 
     #[test]
