@@ -84,6 +84,22 @@ pub const fn mode_rules_for(mode_index: u32) -> ModeRules {
             no_score_c: false,
             no_streaks: false,
         },
+        3 => ModeRules {
+            mode_index: 3,
+            teams: true,
+            multi_team: 0,
+            objective: true,
+            no_score_c: true,
+            no_streaks: false,
+        },
+        19 => ModeRules {
+            mode_index: 19,
+            teams: true,
+            multi_team: 0,
+            objective: false,
+            no_score_c: true,
+            no_streaks: false,
+        },
         25 => ModeRules {
             mode_index: 25,
             teams: true,
@@ -771,5 +787,27 @@ pub fn build_match_end_summary(players: &[PlayerSim]) -> MatchEndSummary {
         win_team: 0,
         empty_lobby_override: false,
         scoreboard,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn mode_rules_for_ctf_and_kill_confirmed() {
+        let ctf = mode_rules_for(3);
+        assert_eq!(ctf.mode_index, 3);
+        assert!(ctf.teams);
+        assert_eq!(ctf.multi_team, 0);
+        assert!(ctf.objective);
+        assert!(ctf.no_score_c);
+
+        let kc = mode_rules_for(19);
+        assert_eq!(kc.mode_index, 19);
+        assert!(kc.teams);
+        assert_eq!(kc.multi_team, 0);
+        assert!(!kc.objective);
+        assert!(kc.no_score_c);
     }
 }
