@@ -886,19 +886,117 @@ impl NavGraph {
     }
 }
 
+/// Maximum number of distinct `(map_name, collider_count, ramp_count)` [`NavGraph`]
+/// entries retained in the process-wide LRU cache.
+///
+/// With 47 live lobbies running simultaneously across official maps plus rotating
+/// custom maps, 64 entries keep hot maps resident while placing a hard upper bound
+/// on heap growth from unique or adversarial map keys.
+pub const NAVGRAPH_CACHE_MAX_ENTRIES: usize = 64;
+
+/// Live snapshot of the bounded [`NavGraph`] LRU cache counters.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct NavGraphCacheStats {
+    pub size: usize,
+    pub capacity: usize,
+    pub hits: u64,
+    pub misses: u64,
+    pub evictions: u64,
+}
+
+static NAVGRAPH_CACHE_SIZE: std::sync::atomic::AtomicUsize =
+    std::sync::atomic::AtomicUsize::new(0);
+static NAVGRAPH_CACHE_HITS: std::sync::atomic::AtomicU64 =
+    std::sync::atomic::AtomicU64::new(0);
+static NAVGRAPH_CACHE_MISSES: std::sync::atomic::AtomicU64 =
+    std::sync::atomic::AtomicU64::new(0);
+static NAVGRAPH_CACHE_EVICTIONS: std::sync::atomic::AtomicU64 =
+    std::sync::atomic::AtomicU64::new(0);
+static NAVGRAPH_CACHE_TICK: std::sync::atomic::AtomicU64 =
+    std::sync::atomic::AtomicU64::new(1);
+
+/// Return current size, capacity, hit, miss, and eviction counters for the
+/// process-wide [`NavGraph`] cache.
+pub fn navgraph_cache_stats() -> NavGraphCacheStats {
+    use std::sync::atomic::Ordering::Relaxed;
+    NavGraphCacheStats {
+        size: NAVGRAPH_CACHE_SIZE.load(Relaxed),
+        capacity: NAVGRAPH_CACHE_MAX_ENTRIES,
+        hits: NAVGRAPH_CACHE_HITS.load(Relaxed),
+        misses: NAVGRAPH_CACHE_MISSES.load(Relaxed),
+        evictions: NAVGRAPH_CACHE_EVICTIONS.load(Relaxed),
+    }
+}
+
 /// Return the cached [`NavGraph`] for `world`, building it once per map.
+///
+/// Uses an explicit LRU bound (`NAVGRAPH_CACHE_MAX_ENTRIES`) with atomic
+/// `last_used` stamps so read hits never take a write lock. On capacity
+/// overflow, the single least-recently-used entry is evicted with `swap_remove`
+/// rather than clearing the whole cache (which would cause rebuild spikes across
+/// all live lobbies).
 pub fn get_or_build_navgraph(world: &SpatialWorld) -> Arc<NavGraph> {
-    static CACHE: OnceLock<Mutex<HashMap<(String, usize, usize), Arc<NavGraph>>>> = OnceLock::new();
-    let cache = CACHE.get_or_init(|| Mutex::new(HashMap::new()));
-    let key = (world.map_name.clone(), world.colliders.len(), world.ramps.len());
-    if let Ok(guard) = cache.lock() {
-        if let Some(existing) = guard.get(&key) {
-            return Arc::clone(existing);
+    use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
+
+    struct NavCacheEntry {
+        map_name: String,
+        colliders: usize,
+        ramps: usize,
+        last_used: AtomicU64,
+        graph: Arc<NavGraph>,
+    }
+
+    static CACHE: OnceLock<std::sync::RwLock<Vec<NavCacheEntry>>> = OnceLock::new();
+    let cache = CACHE.get_or_init(|| {
+        std::sync::RwLock::new(Vec::with_capacity(NAVGRAPH_CACHE_MAX_ENTRIES))
+    });
+    let cc = world.colliders.len();
+    let rc = world.ramps.len();
+    {
+        let guard = cache.read().unwrap_or_else(|e| e.into_inner());
+        for entry in guard.iter() {
+            if entry.colliders == cc && entry.ramps == rc && entry.map_name == world.map_name {
+                let stamp = NAVGRAPH_CACHE_TICK.fetch_add(1, Relaxed);
+                entry.last_used.store(stamp, Relaxed);
+                NAVGRAPH_CACHE_HITS.fetch_add(1, Relaxed);
+                return Arc::clone(&entry.graph);
+            }
         }
     }
+    NAVGRAPH_CACHE_MISSES.fetch_add(1, Relaxed);
     let built = Arc::new(NavGraph::build(world));
-    if let Ok(mut guard) = cache.lock() {
-        guard.insert(key, Arc::clone(&built));
+    {
+        let mut guard = cache.write().unwrap_or_else(|e| e.into_inner());
+        for entry in guard.iter() {
+            if entry.colliders == cc && entry.ramps == rc && entry.map_name == world.map_name {
+                let stamp = NAVGRAPH_CACHE_TICK.fetch_add(1, Relaxed);
+                entry.last_used.store(stamp, Relaxed);
+                NAVGRAPH_CACHE_HITS.fetch_add(1, Relaxed);
+                return Arc::clone(&entry.graph);
+            }
+        }
+        while guard.len() >= NAVGRAPH_CACHE_MAX_ENTRIES {
+            let mut lru_idx = 0usize;
+            let mut lru_stamp = guard[0].last_used.load(Relaxed);
+            for (idx, entry) in guard.iter().enumerate().skip(1) {
+                let s = entry.last_used.load(Relaxed);
+                if s < lru_stamp {
+                    lru_stamp = s;
+                    lru_idx = idx;
+                }
+            }
+            guard.swap_remove(lru_idx);
+            NAVGRAPH_CACHE_EVICTIONS.fetch_add(1, Relaxed);
+        }
+        let stamp = NAVGRAPH_CACHE_TICK.fetch_add(1, Relaxed);
+        guard.push(NavCacheEntry {
+            map_name: world.map_name.clone(),
+            colliders: cc,
+            ramps: rc,
+            last_used: AtomicU64::new(stamp),
+            graph: Arc::clone(&built),
+        });
+        NAVGRAPH_CACHE_SIZE.store(guard.len(), Relaxed);
     }
     built
 }
@@ -2708,5 +2806,62 @@ mod tests {
         assert!(has_non_bhop, "spawned lobby must include at least one non-bhopping Novice bot");
         assert!(has_bhop, "spawned lobby must include at least one bhopping bot");
         assert!(has_casual && has_pro, "spawned lobby must include Casual and Pro tiers");
+    }
+
+    #[test]
+    fn navgraph_cache_bounded_lru_and_metrics() {
+        let prefix = "mem09_lru_flood_";
+        let make_world = |i: usize| {
+            let mut w = flat_test_world();
+            w.map_name = format!("{prefix}{i}");
+            w
+        };
+
+        let first = make_world(0);
+        let first_arc = get_or_build_navgraph(&first);
+        let second = make_world(1);
+        let second_arc = get_or_build_navgraph(&second);
+
+        let flood_count = NAVGRAPH_CACHE_MAX_ENTRIES + 40;
+        let mut last_arc = Arc::clone(&second_arc);
+        for i in 2..flood_count {
+            if i == NAVGRAPH_CACHE_MAX_ENTRIES / 2 {
+                let hit = get_or_build_navgraph(&second);
+                assert!(Arc::ptr_eq(&hit, &second_arc), "world 1 must still be resident before overflow");
+            }
+            last_arc = get_or_build_navgraph(&make_world(i));
+        }
+
+        let stats_after = navgraph_cache_stats();
+        assert_eq!(stats_after.capacity, NAVGRAPH_CACHE_MAX_ENTRIES);
+        assert!(
+            stats_after.size <= NAVGRAPH_CACHE_MAX_ENTRIES,
+            "cache size {} exceeded cap {}",
+            stats_after.size,
+            NAVGRAPH_CACHE_MAX_ENTRIES
+        );
+        assert!(
+            stats_after.evictions >= 40,
+            "expected at least 40 evictions after {flood_count} distinct maps, got {}",
+            stats_after.evictions
+        );
+
+        let hits_before = stats_after.hits;
+        let last_hit = get_or_build_navgraph(&make_world(flood_count - 1));
+        assert!(Arc::ptr_eq(&last_hit, &last_arc), "most recent entry must remain cached");
+        assert!(
+            navgraph_cache_stats().hits >= hits_before + 1,
+            "cache hit counter must increment on hit"
+        );
+
+        let rebuilt_first = get_or_build_navgraph(&first);
+        assert!(
+            !Arc::ptr_eq(&rebuilt_first, &first_arc),
+            "oldest LRU entry (world 0) must be evicted after flood"
+        );
+        assert!(
+            navgraph_cache_stats().size <= NAVGRAPH_CACHE_MAX_ENTRIES,
+            "cache size must stay bounded after rebuild"
+        );
     }
 }

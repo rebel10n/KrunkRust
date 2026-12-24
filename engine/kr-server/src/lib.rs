@@ -8,6 +8,7 @@
 
 pub mod bot_nn;
 pub mod commands;
+pub mod human_trace;
 pub mod listener;
 pub mod protocol;
 pub mod replication;
@@ -33,6 +34,7 @@ pub use protocol::{
     S2C_OPCODE_TABLE,
 };
 pub use commands::{ClientToggleState, CommandResult, ServerCommand};
+pub use human_trace::{HumanTraceRecorder, PreStepState, TraceDamageEvent, TRACE_SCHEMA_VERSION};
 pub use room::{Room, RoomManager};
 pub use scoring::{KillRecord, MatchEndSummary, MatchPhase, ScoringState};
 pub use session::{AccountSession, SessionStore};
