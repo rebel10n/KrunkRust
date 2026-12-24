@@ -591,6 +591,13 @@ mod tests {
 
         for transient in [
             "disconnected: Disconnected. Try connecting to another server. Some(1006) Some(\"\")",
+            "disconnected: Some(1006) Some(\"\")",
+            "disconnected: server restart (code 1012)",
+            "server restart",
+            "1012",
+            "code 1012",
+            "code 1001 going away",
+            "code 1013 try again later",
             "poll failed x3: websocket error: code 1006 abnormal closure",
             "connect to wss://coordinator.krunk.io/ws failed (1006 Connection refused)",
             "send q failed: connection reset by peer",
