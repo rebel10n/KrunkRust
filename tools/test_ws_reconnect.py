@@ -218,6 +218,12 @@ async function flush() { for (let i = 0; i < 6; i++) await Promise.resolve(); }
   const cs = new e6.ctx.WebSocket('wss://coordinator.krunk.io/ws?gameId=VA:fyz64&clientKey=abc');
   assert.equal(cs instanceof e6.FakeWS, false, 'coordinator game socket must be supervised');
 
+  // 7. stripAhTrailer must only strip when msgpack outer array ends exactly 2 bytes before buffer end
+  const plainNoTrailer = new Uint8Array([0x93, 0xa1, 0x71, 0x00, 0x05]); // ["q", 0, 5] - last 2 bytes <= 0x0f, NO trailer!
+  assert.equal(s.stripAhTrailer(plainNoTrailer).length, 5, 'must not chop legitimate frame ending in <=0x0f');
+  const withTrailer = new Uint8Array([0x93, 0xa1, 0x71, 0x00, 0x05, 0x00, 0x02]); // ["q", 0, 5] + [0x00, 0x02]
+  assert.equal(s.stripAhTrailer(withTrailer).length, 5, 'must strip actual 2-byte ah trailer');
+
   console.log('ALL_WS_RECONNECT_CHECKS_PASSED');
 })().catch(err => { console.error(err); process.exit(1); });
 """.replace("__SUPERVISOR__", json.dumps(supervisor))

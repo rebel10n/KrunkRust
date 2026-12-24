@@ -130,10 +130,42 @@ function withAhTrailer(payload,ahNum){
   out[payload.length+1]=ahNum&0x0f;
   return out;
 }
+function msgpackSkip(bytes,off,depth){
+  if(depth>64||off>=bytes.length)return -1;
+  const b=bytes[off++];
+  if(b<=0x7f||b>=0xe0)return off;
+  if((b&0xe0)===0xa0){const n=b&0x1f;return off+n<=bytes.length?off+n:-1;}
+  if((b&0xf0)===0x90){let c=b&0x0f;while(c-->0){off=msgpackSkip(bytes,off,depth+1);if(off<0)return -1;}return off;}
+  if((b&0xf0)===0x80){let c=(b&0x0f)*2;while(c-->0){off=msgpackSkip(bytes,off,depth+1);if(off<0)return -1;}return off;}
+  if(b===0xc0||b===0xc2||b===0xc3)return off;
+  if(b===0xcc||b===0xd0)return off+1<=bytes.length?off+1:-1;
+  if(b===0xcd||b===0xd1)return off+2<=bytes.length?off+2:-1;
+  if(b===0xca||b===0xce||b===0xd2)return off+4<=bytes.length?off+4:-1;
+  if(b===0xcb||b===0xcf||b===0xd3)return off+8<=bytes.length?off+8:-1;
+  if(b===0xc4||b===0xd9){if(off>=bytes.length)return -1;const n=bytes[off++];return off+n<=bytes.length?off+n:-1;}
+  if(b===0xc5||b===0xda){if(off+2>bytes.length)return -1;const n=(bytes[off]<<8)|bytes[off+1];off+=2;return off+n<=bytes.length?off+n:-1;}
+  if(b===0xc6||b===0xdb){if(off+4>bytes.length)return -1;const n=((bytes[off]<<24)|(bytes[off+1]<<16)|(bytes[off+2]<<8)|bytes[off+3])>>>0;off+=4;return off+n<=bytes.length?off+n:-1;}
+  if(b===0xdc){if(off+2>bytes.length)return -1;let c=(bytes[off]<<8)|bytes[off+1];off+=2;while(c-->0){off=msgpackSkip(bytes,off,depth+1);if(off<0)return -1;}return off;}
+  if(b===0xdd){if(off+4>bytes.length)return -1;let c=((bytes[off]<<24)|(bytes[off+1]<<16)|(bytes[off+2]<<8)|bytes[off+3])>>>0;off+=4;while(c-->0){off=msgpackSkip(bytes,off,depth+1);if(off<0)return -1;}return off;}
+  if(b===0xde){if(off+2>bytes.length)return -1;let c=((bytes[off]<<8)|bytes[off+1])*2;off+=2;while(c-->0){off=msgpackSkip(bytes,off,depth+1);if(off<0)return -1;}return off;}
+  if(b===0xdf){if(off+4>bytes.length)return -1;let c=(((bytes[off]<<24)|(bytes[off+1]<<16)|(bytes[off+2]<<8)|bytes[off+3])>>>0)*2;off+=4;while(c-->0){off=msgpackSkip(bytes,off,depth+1);if(off<0)return -1;}return off;}
+  if(b===0xd4)return off+2<=bytes.length?off+2:-1;
+  if(b===0xd5)return off+3<=bytes.length?off+3:-1;
+  if(b===0xd6)return off+5<=bytes.length?off+5:-1;
+  if(b===0xd7)return off+9<=bytes.length?off+9:-1;
+  if(b===0xd8)return off+17<=bytes.length?off+17:-1;
+  if(b===0xc7){if(off+2>bytes.length)return -1;const n=bytes[off]+1;off++;return off+n<=bytes.length?off+n:-1;}
+  if(b===0xc8){if(off+3>bytes.length)return -1;const n=((bytes[off]<<8)|bytes[off+1])+1;off+=2;return off+n<=bytes.length?off+n:-1;}
+  if(b===0xc9){if(off+5>bytes.length)return -1;const n=(((bytes[off]<<24)|(bytes[off+1]<<16)|(bytes[off+2]<<8)|bytes[off+3])>>>0)+1;off+=4;return off+n<=bytes.length?off+n:-1;}
+  return -1;
+}
 function stripAhTrailer(bytes){
-  if(!bytes||bytes.length<2)return bytes;
-  const hi=bytes[bytes.length-2],lo=bytes[bytes.length-1];
-  if(hi<=0x0f&&lo<=0x0f)return bytes.slice(0,bytes.length-2);
+  if(!bytes||bytes.length<3)return bytes;
+  const end=msgpackSkip(bytes,0,0);
+  if(end===bytes.length-2){
+    const hi=bytes[bytes.length-2],lo=bytes[bytes.length-1];
+    if(hi<=0x0f&&lo<=0x0f)return bytes.slice(0,end);
+  }
   return bytes;
 }
 function patchQResync(bytes){
@@ -157,7 +189,8 @@ const state={
   classifyClose:isTransientClose,
   isRejectedText,
   backoffDelayMs,
-  isGameSocketUrl
+  isGameSocketUrl,
+  stripAhTrailer
 };
 globalThis.__krWsReconnect=state;
 const origFetch=globalThis.fetch;
