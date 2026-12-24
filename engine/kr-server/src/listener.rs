@@ -566,7 +566,9 @@ fn handle_connection(
             // Never echo a bogus client filter (for example region=sss) back as a room prefix.
             let _requested_region = query_param(query, "region");
             let effective_region = cfg.region.clone();
-            let requested_game = query_param(query, "gameId");
+            // Official v10.0.3 matchmakerSeek sends `game=`, not `gameId=`; accept both like /game-info.
+            let requested_game = query_param(query, "game")
+                .or_else(|| query_param(query, "gameId"));
             let game_id = requested_game
                 .map(|gid| crate::room::normalize_legacy_game_id(&gid, &effective_region))
                 .unwrap_or_else(|| {

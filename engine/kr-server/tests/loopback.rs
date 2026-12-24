@@ -2285,3 +2285,49 @@ fn sandbox_seek_game_and_sbxh_handshake_enters_game() {
         *id == S2cPacketId::StartGame
     });
 }
+
+#[test]
+fn seek_game_honors_game_and_game_id_query_params() {
+    let server = KrServer::spawn(ServerConfig {
+        bind_addr: "127.0.0.1:0".to_string(),
+        public_host: "127.0.0.1".to_string(),
+        public_port: 0,
+        region: "sss".to_string(),
+        tick_rate: 20,
+        lobby_bots: 0,
+        ..ServerConfig::default()
+    })
+    .expect("spawn kr-server");
+    let port = server.local_addr.port();
+
+    // v10.0.3 matchmakerSeek sends `?game=<id>` instead of `?gameId=<id>`.
+    let game_resp = http_request(
+        "GET",
+        &format!("http://127.0.0.1:{port}/seek-game?hostname=rust.krunk.io&region=us-nj&autoChangeGame=false&game=VA%3Afyz64-m3"),
+        &[],
+        None,
+        Duration::from_secs(3),
+    )
+    .expect("GET /seek-game?game=");
+    assert_eq!(game_resp.status, 200);
+    assert!(
+        game_resp.body.contains(r#""gameId":"VA:fyz64-m3""#),
+        "expected seek-game to honor game=, got: {}",
+        game_resp.body
+    );
+
+    let game_id_resp = http_request(
+        "GET",
+        &format!("http://127.0.0.1:{port}/seek-game?hostname=rust.krunk.io&region=us-nj&autoChangeGame=false&gameId=VA%3Acustom9"),
+        &[],
+        None,
+        Duration::from_secs(3),
+    )
+    .expect("GET /seek-game?gameId=");
+    assert_eq!(game_id_resp.status, 200);
+    assert!(
+        game_id_resp.body.contains(r#""gameId":"VA:custom9""#),
+        "expected seek-game to keep honoring gameId=, got: {}",
+        game_id_resp.body
+    );
+}
