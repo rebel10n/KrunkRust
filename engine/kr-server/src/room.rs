@@ -186,8 +186,10 @@ impl Room {
         tick_rate: u32,
         world: SpatialWorld,
     ) -> Self {
+        let game_id = game_id.into();
+        let is_sandbox = game_id.starts_with("SBX:");
         Self {
-            game_id: game_id.into(),
+            game_id,
             region: region.into(),
             max_players: 8,
             mode_index: 0,
@@ -214,7 +216,7 @@ impl Room {
             resumed_sids: HashSet::new(),
             sim_agents: Vec::new(),
             sim_active: true,
-            is_sandbox: false,
+            is_sandbox,
             host_socket_id: None,
         }
     }
@@ -1305,16 +1307,31 @@ impl Room {
                     zone.capture_progress = 0.0;
                 }
                 let round_id = format!("round-{}", self.round_number);
-                let init_frame = encode_init_load_round_teams(
-                    self.world.map_index,
-                    self.mode_index,
-                    &self.world.map_name,
-                    self.tick_rate,
-                    &self.game_id,
-                    &round_id,
-                    (self.scoring.match_duration_s * 1000.0) as u64,
-                    &self.scoring.team_scores,
-                );
+                let init_frame = if self.is_sandbox {
+                    encode_init_load_round_teams_with_host(
+                        self.world.map_index,
+                        self.mode_index,
+                        &self.world.map_name,
+                        self.tick_rate,
+                        &self.game_id,
+                        &round_id,
+                        (self.scoring.match_duration_s * 1000.0) as u64,
+                        &self.scoring.team_scores,
+                        self.host_socket_id.as_deref(),
+                        false,
+                    )
+                } else {
+                    encode_init_load_round_teams(
+                        self.world.map_index,
+                        self.mode_index,
+                        &self.world.map_name,
+                        self.tick_rate,
+                        &self.game_id,
+                        &round_id,
+                        (self.scoring.match_duration_s * 1000.0) as u64,
+                        &self.scoring.team_scores,
+                    )
+                };
                 let sec = self.scoring.time_left_s.ceil() as i64;
                 self.last_timer_sec = sec;
                 self.broadcast(init_frame);
@@ -1594,6 +1611,7 @@ impl RoomManager {
         let entries: Vec<String> = self
             .rooms
             .values()
+            .filter(|r| !r.is_sandbox)
             .map(|r| r.to_game_list_json(data_query_v))
             .collect();
         format!(
@@ -1946,6 +1964,22 @@ mod tests {
             }
         }
         assert!(saw_init, "Load in sandbox room must emit S2C init with host_id");
+    }
+
+    #[test]
+    fn sandbox_sbx_prefix_sets_is_sandbox_and_hides_from_game_list() {
+        let mut mgr = RoomManager::new("VA", 20);
+        let pub_room = mgr.get_or_create("VA:pub01");
+        assert!(!pub_room.is_sandbox);
+        let sbx_room = mgr.get_or_create("SBX:priv1");
+        assert!(sbx_room.is_sandbox, "SBX: prefix must mark room as sandbox");
+
+        let list = mgr.game_list_json("10.0.3");
+        assert!(list.contains("VA:pub01"), "public room must appear in /game-list");
+        assert!(
+            !list.contains("SBX:priv1"),
+            "private sandbox room must not appear in /game-list: {list}"
+        );
     }
 
     #[test]

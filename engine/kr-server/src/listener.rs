@@ -67,6 +67,10 @@ pub struct ServerConfig {
     pub bind_addr: String,
     pub public_host: String,
     pub public_port: u16,
+    /// Optional host/port override returned by `/seek-game?sandbox=1` (and `SBX:*` seeks)
+    /// when `public_host` fronts a WS bridge that does not handle C2S `"sbxh"`.
+    pub sandbox_host: Option<String>,
+    pub sandbox_port: Option<u16>,
     pub region: String,
     pub tick_rate: u32,
     pub data_query_v: String,
@@ -87,6 +91,8 @@ impl Default for ServerConfig {
             bind_addr: "127.0.0.1:0".to_string(),
             public_host: "127.0.0.1".to_string(),
             public_port: 3000,
+            sandbox_host: None,
+            sandbox_port: None,
             region: crate::room::DEFAULT_REGION.to_string(),
             tick_rate: DEFAULT_TICK_RATE_HZ,
             data_query_v: DEFAULT_DATA_QUERY_VERSION.to_string(),
@@ -629,9 +635,15 @@ fn handle_connection(
                     }
                 }
             }
+            let (resp_host, resp_port) =
+                if is_sandbox || resolved_game_id.starts_with("SBX:") {
+                    sandbox_endpoint(&cfg)
+                } else {
+                    (cfg.public_host.as_str(), cfg.public_port)
+                };
             let body = format!(
                 r#"{{"changeReason":null,"gameId":"{}","host":"{}","port":{},"clientId":"{}","data":{{"t":"e"}}}}"#,
-                resolved_game_id, cfg.public_host, cfg.public_port, client_id
+                resolved_game_id, resp_host, resp_port, client_id
             );
             write_http_response(
                 stream.as_mut(),
@@ -1349,6 +1361,23 @@ fn forward_ashburn_seek(addr: &str, target: &str) -> Option<String> {
     let forwarded = strip_query_param(target, "validationToken");
     http_get_json(addr, &forwarded)
         .filter(|b| b.trim_start().starts_with('{') && b.contains("\"host\"") && !b.contains("\"error\""))
+}
+
+fn sandbox_endpoint(cfg: &ServerConfig) -> (&str, u16) {
+    if let Some(host) = cfg
+        .sandbox_host
+        .as_deref()
+        .map(str::trim)
+        .filter(|h| !h.is_empty())
+    {
+        return (host, cfg.sandbox_port.unwrap_or(cfg.public_port));
+    }
+    // On edge, coordinator.krunk.io/ws proxies to kn-v10-bridge (127.0.0.1:8085), which drops
+    // C2S "sbxh". staging.krunk.io proxies WS directly to kr-server (127.0.0.1:8084).
+    if cfg.public_host == "coordinator.krunk.io" {
+        return ("staging.krunk.io", cfg.public_port);
+    }
+    (cfg.public_host.as_str(), cfg.public_port)
 }
 
 fn matchmaker_brain_addr(cfg: &ServerConfig) -> Option<String> {

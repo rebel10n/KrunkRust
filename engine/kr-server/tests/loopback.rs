@@ -2332,3 +2332,68 @@ fn seek_game_honors_game_and_game_id_query_params() {
         game_id_resp.body
     );
 }
+
+#[test]
+fn sandbox_seek_routes_coordinator_to_staging_and_hides_from_game_list() {
+    let server = KrServer::spawn(ServerConfig {
+        bind_addr: "127.0.0.1:0".to_string(),
+        public_host: "coordinator.krunk.io".to_string(),
+        public_port: 443,
+        region: "VA".to_string(),
+        tick_rate: 20,
+        lobby_bots: 0,
+        ..ServerConfig::default()
+    })
+    .expect("spawn kr-server");
+    let port = server.local_addr.port();
+
+    let pub_resp = http_request(
+        "GET",
+        &format!("http://127.0.0.1:{port}/seek-game?hostname=rust.krunk.io"),
+        &[],
+        None,
+        Duration::from_secs(3),
+    )
+    .expect("GET /seek-game public");
+    assert_eq!(pub_resp.status, 200);
+    assert!(
+        pub_resp.body.contains(r#""host":"coordinator.krunk.io""#),
+        "public seek should keep coordinator.krunk.io, got: {}",
+        pub_resp.body
+    );
+
+    let sbx_resp = http_request(
+        "GET",
+        &format!("http://127.0.0.1:{port}/seek-game?sandbox=true&hostname=rust.krunk.io"),
+        &[],
+        None,
+        Duration::from_secs(3),
+    )
+    .expect("GET /seek-game?sandbox=true");
+    assert_eq!(sbx_resp.status, 200);
+    assert!(
+        sbx_resp.body.contains(r#""gameId":"SBX:"#),
+        "expected SBX: room, got: {}",
+        sbx_resp.body
+    );
+    assert!(
+        sbx_resp.body.contains(r#""host":"staging.krunk.io""#),
+        "sandbox seek on coordinator.krunk.io must route WS to staging.krunk.io (kr-server:8084), got: {}",
+        sbx_resp.body
+    );
+
+    let list_resp = http_request(
+        "GET",
+        &format!("http://127.0.0.1:{port}/game-list"),
+        &[],
+        None,
+        Duration::from_secs(3),
+    )
+    .expect("GET /game-list");
+    assert_eq!(list_resp.status, 200);
+    assert!(
+        !list_resp.body.contains("SBX:"),
+        "private SBX: room must not leak into /game-list: {}",
+        list_resp.body
+    );
+}

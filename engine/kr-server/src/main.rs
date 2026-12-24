@@ -11,6 +11,13 @@ fn main() {
             .ok()
             .and_then(|s| s.parse().ok())
             .unwrap_or(3000),
+        sandbox_host: env::var("KR_SANDBOX_HOST")
+            .ok()
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty()),
+        sandbox_port: env::var("KR_SANDBOX_PORT")
+            .ok()
+            .and_then(|s| s.parse().ok()),
         region: env::var("KR_REGION")
             .map(|v| kr_server::room::resolve_backend_region(&v))
             .unwrap_or_else(|_| kr_server::room::DEFAULT_REGION.to_string()),
@@ -64,6 +71,21 @@ fn main() {
                 if let Some(v) = args.next() {
                     if let Ok(p) = v.parse() {
                         cfg.public_port = p;
+                    }
+                }
+            }
+            "--sandbox-host" => {
+                if let Some(v) = args.next() {
+                    let trimmed = v.trim();
+                    if !trimmed.is_empty() {
+                        cfg.sandbox_host = Some(trimmed.to_string());
+                    }
+                }
+            }
+            "--sandbox-port" => {
+                if let Some(v) = args.next() {
+                    if let Ok(p) = v.parse() {
+                        cfg.sandbox_port = Some(p);
                     }
                 }
             }
