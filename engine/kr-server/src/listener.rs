@@ -530,20 +530,14 @@ fn handle_connection(
             )?;
         }
         ("GET", "/ping-list") => {
-            // Keep the real backend region key ("VA") while also exposing "us-nj"
-            // because the shipped v10.0.11 kr_app.wasm filters /ping-list against a
-            // fixed allowlist that omits "VA" (causing "No pingable regions.").
-            let body = if cfg.region.eq_ignore_ascii_case("va") {
-                format!(
-                    r#"{{"{}":"{}:{}","us-nj":"{}:{}"}}"#,
-                    cfg.region, cfg.public_host, cfg.public_port, cfg.public_host, cfg.public_port
-                )
-            } else {
-                format!(
-                    r#"{{"{}":"{}:{}"}}"#,
-                    cfg.region, cfg.public_host, cfg.public_port
-                )
-            };
+            // Emit the client-recognized region key ("us-nj" for "VA") so the
+            // shipped v10.0.11 kr_app.wasm accepts it and displays "New York"
+            // instead of "> undefined" / "Region: 0".
+            let display_region = crate::room::client_region(&cfg.region);
+            let body = format!(
+                r#"{{"{}":"{}:{}"}}"#,
+                display_region, cfg.public_host, cfg.public_port
+            );
             write_http_response(
                 stream.as_mut(),
                 200,
@@ -569,6 +563,35 @@ fn handle_connection(
             // Official v10.0.3 matchmakerSeek sends `game=`, not `gameId=`; accept both like /game-info.
             let requested_game = query_param(query, "game")
                 .or_else(|| query_param(query, "gameId"));
+            if let (Some(gid), Some(addr)) =
+                (requested_game.as_deref(), matchmaker_brain_addr(&cfg))
+            {
+                if is_ashburn_room_id(gid) {
+                    match forward_ashburn_seek(&addr, &req.target) {
+                        Some(body) => {
+                            write_http_response(
+                                stream.as_mut(),
+                                200,
+                                "OK",
+                                "application/json",
+                                &origin,
+                                &body,
+                            )?;
+                        }
+                        None => {
+                            write_http_response(
+                                stream.as_mut(),
+                                404,
+                                "Not Found",
+                                "application/json",
+                                &origin,
+                                r#"{"error":"not found"}"#,
+                            )?;
+                        }
+                    }
+                    return Ok(());
+                }
+            }
             let game_id = requested_game
                 .map(|gid| crate::room::normalize_legacy_game_id(&gid, &effective_region))
                 .unwrap_or_else(|| {
@@ -655,7 +678,7 @@ fn handle_connection(
                 if let (Some(gid), Some(addr)) =
                     (requested_game.as_deref(), matchmaker_brain_addr(&cfg))
                 {
-                    if gid.len() >= 7 && gid[..7].eq_ignore_ascii_case("ASHBURN") {
+                    if is_ashburn_room_id(gid) {
                         let path = format!("/game-info?game={gid}");
                         if let Some(body) = http_get_json(&addr, &path) {
                             let expected = format!(r#"["{gid}""#);
@@ -1297,6 +1320,15 @@ fn query_param(query: &str, key: &str) -> Option<String> {
     None
 }
 
+fn is_ashburn_room_id(gid: &str) -> bool {
+    gid.len() >= 7 && gid[..7].eq_ignore_ascii_case("ASHBURN")
+}
+
+fn forward_ashburn_seek(addr: &str, target: &str) -> Option<String> {
+    http_get_json(addr, target)
+        .filter(|b| b.trim_start().starts_with('{') && b.contains("\"host\"") && !b.contains("\"error\""))
+}
+
 fn matchmaker_brain_addr(cfg: &ServerConfig) -> Option<String> {
     if let Ok(v) = std::env::var("KR_BRAIN_ADDR") {
         let trimmed = v.trim();
@@ -1552,4 +1584,41 @@ fn sha256(data: &[u8]) -> [u8; 32] {
         out[4 * i..4 * i + 4].copy_from_slice(&word.to_be_bytes());
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn forward_ashburn_seek_returns_remote_host_and_ignores_404() {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind mock brain");
+        let addr = listener.local_addr().unwrap().to_string();
+        let handle = thread::spawn(move || {
+            for _ in 0..2 {
+                let (mut sock, _) = listener.accept().unwrap();
+                let mut buf = [0u8; 1024];
+                let n = sock.read(&mut buf).unwrap_or(0);
+                let req = String::from_utf8_lossy(&buf[..n]);
+                let resp = if req.contains("ASHBURN5%3A3ezc5") || req.contains("ASHBURN5:3ezc5") {
+                    let body = r#"{"changeReason":null,"gameId":"ASHBURN5:3ezc5","host":"ashburn-5.krunk.io","port":21019,"clientId":"cid-1"}"#;
+                    format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n{}", body.len(), body)
+                } else {
+                    let body = r#"{"error":"not found"}"#;
+                    format!("HTTP/1.1 404 Not Found\r\nContent-Length: {}\r\n\r\n{}", body.len(), body)
+                };
+                sock.write_all(resp.as_bytes()).unwrap();
+            }
+        });
+
+        let ok = forward_ashburn_seek(&addr, "/seek-game?gameId=ASHBURN5:3ezc5");
+        assert!(
+            ok.as_deref().is_some_and(|b| b.contains(r#""host":"ashburn-5.krunk.io""#) && b.contains(r#""port":21019"#)),
+            "expected remote ASHBURN5 seek response, got: {ok:?}"
+        );
+
+        let missing = forward_ashburn_seek(&addr, "/seek-game?gameId=ASHBURN99:nope");
+        assert!(missing.is_none(), "expected None on 404, got: {missing:?}");
+        handle.join().unwrap();
+    }
 }

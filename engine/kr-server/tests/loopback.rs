@@ -104,9 +104,10 @@ fn matchmaker_rest_contract_matches_captured_beta_format() {
     assert_eq!(plist_resp.status, 200);
     let plist_body = plist_resp.body;
     assert!(
-        plist_body.contains("\"VA\":\"127.0.0.1:"),
-        "expected resolved region VA in ping-list, got: {plist_body}"
+        plist_body.contains("\"us-nj\":\"127.0.0.1:"),
+        "expected client-recognized region us-nj in ping-list, got: {plist_body}"
     );
+    assert!(!plist_body.contains("\"VA\":"));
     assert!(!plist_body.contains("\"sss\""));
 
     // 3. GET /ping -> "ok"
@@ -157,8 +158,8 @@ fn matchmaker_rest_contract_matches_captured_beta_format() {
     assert_eq!(gl_resp.status, 200);
     let gl_body = gl_resp.body;
     assert!(
-        gl_body.contains("[\"VA:fyz64\",\"VA\","),
-        "expected VA:fyz64 in region VA in game-list, got: {gl_body}"
+        gl_body.contains("[\"VA:fyz64\",\"us-nj\","),
+        "expected VA:fyz64 with client region us-nj in game-list, got: {gl_body}"
     );
     assert!(!gl_body.contains("\"SSS:"));
     assert!(gl_body.contains("\"totalPlayerCount\":0"));
@@ -174,8 +175,8 @@ fn matchmaker_rest_contract_matches_captured_beta_format() {
     .expect("GET /game-info");
     assert_eq!(gi_resp.status, 200);
     assert!(
-        gi_resp.body.starts_with(r#"["VA:fyz64","VA",0,8,{"#),
-        "expected 5-tuple for VA:fyz64, got: {}",
+        gi_resp.body.starts_with(r#"["VA:fyz64","us-nj",0,8,{"#),
+        "expected 5-tuple for VA:fyz64 with client region us-nj, got: {}",
         gi_resp.body
     );
     assert!(gi_resp.body.ends_with("}]"));

@@ -120,6 +120,17 @@ pub fn resolve_backend_region(region: &str) -> String {
     }
 }
 
+/// Map a backend region code (`"VA"`) to the client display-table key (`"us-nj"`).
+/// `kr_app` WASM looks up the region string in its compiled `hf`/`Vu` tables,
+/// which have `"us-nj"` ("New York") and omit `"VA"`.
+pub fn client_region(region: &str) -> &str {
+    if region.eq_ignore_ascii_case("va") {
+        "us-nj"
+    } else {
+        region
+    }
+}
+
 /// Build the default lobby `gameId` for `region` (e.g. `"VA:fyz64"`).
 pub fn default_lobby_game_id(region: &str) -> String {
     let code = resolve_backend_region(region);
@@ -1438,7 +1449,7 @@ impl Room {
         format!(
             r#"["{}","{}",{},{},{{"c":0,"m":0,"g":0,"cm":0,"i":"{}","v":"{}"}},0]"#,
             self.game_id,
-            self.region,
+            client_region(&self.region),
             self.human_player_count(),
             self.max_players,
             self.world.map_name,
@@ -1447,12 +1458,12 @@ impl Room {
     }
 
     /// Format this room as the 5-tuple expected by `GET /game-info?game=<id>`:
-    /// `["VA:fyz64", "VA", players, maxPlayers, {"c":0,"m":0,"g":0,"cm":0,"i":"Burg","v":"..."}]`
+    /// `["VA:fyz64", "us-nj", players, maxPlayers, {"c":0,"m":0,"g":0,"cm":0,"i":"Burg","v":"..."}]`
     pub fn to_game_info_json(&self, data_query_v: &str) -> String {
         format!(
             r#"["{}","{}",{},{},{{"c":0,"m":0,"g":0,"cm":0,"i":"{}","v":"{}"}}]"#,
             self.game_id,
-            self.region,
+            client_region(&self.region),
             self.human_player_count(),
             self.max_players,
             self.world.map_name,
