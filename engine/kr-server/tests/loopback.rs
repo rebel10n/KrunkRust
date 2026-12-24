@@ -103,7 +103,11 @@ fn matchmaker_rest_contract_matches_captured_beta_format() {
     .expect("GET /ping-list");
     assert_eq!(plist_resp.status, 200);
     let plist_body = plist_resp.body;
-    assert!(plist_body.contains("\"sss\":\"127.0.0.1:"));
+    assert!(
+        plist_body.contains("\"VA\":\"127.0.0.1:"),
+        "expected resolved region VA in ping-list, got: {plist_body}"
+    );
+    assert!(!plist_body.contains("\"sss\""));
 
     // 3. GET /ping -> "ok"
     let ping_resp = http_request(
@@ -132,7 +136,11 @@ fn matchmaker_rest_contract_matches_captured_beta_format() {
     assert_eq!(seek_resp.status, 200);
     let seek_body = seek_resp.body;
     assert!(seek_body.contains("\"changeReason\":null"));
-    assert!(seek_body.contains("\"gameId\":\"SSS:fyz64\""));
+    assert!(
+        seek_body.contains("\"gameId\":\"VA:fyz64\""),
+        "expected VA:fyz64 when client sends region=sss, got: {seek_body}"
+    );
+    assert!(!seek_body.contains("\"SSS:"));
     assert!(seek_body.contains("\"host\":\"127.0.0.1\""));
     assert!(seek_body.contains("\"clientId\":\""));
     assert!(seek_body.contains("\"data\":{\"t\":\"e\"}"));
@@ -148,8 +156,51 @@ fn matchmaker_rest_contract_matches_captured_beta_format() {
     .expect("GET /game-list");
     assert_eq!(gl_resp.status, 200);
     let gl_body = gl_resp.body;
-    assert!(gl_body.contains("\"SSS:fyz64\""));
+    assert!(
+        gl_body.contains("[\"VA:fyz64\",\"VA\","),
+        "expected VA:fyz64 in region VA in game-list, got: {gl_body}"
+    );
+    assert!(!gl_body.contains("\"SSS:"));
     assert!(gl_body.contains("\"totalPlayerCount\":0"));
+
+    // 6. GET /game-info (existing room -> 5-tuple; legacy SSS: alias -> same room; missing -> 404)
+    let gi_resp = http_request(
+        "GET",
+        &format!("{base}/game-info?game=VA%3Afyz64"),
+        &[],
+        None,
+        Duration::from_secs(3),
+    )
+    .expect("GET /game-info");
+    assert_eq!(gi_resp.status, 200);
+    assert!(
+        gi_resp.body.starts_with(r#"["VA:fyz64","VA",0,8,{"#),
+        "expected 5-tuple for VA:fyz64, got: {}",
+        gi_resp.body
+    );
+    assert!(gi_resp.body.ends_with("}]"));
+
+    let gi_legacy = http_request(
+        "GET",
+        &format!("{base}/game-info?game=SSS%3Afyz64"),
+        &[],
+        None,
+        Duration::from_secs(3),
+    )
+    .expect("GET /game-info legacy");
+    assert_eq!(gi_legacy.status, 200);
+    assert_eq!(gi_legacy.body, gi_resp.body);
+
+    let gi_404 = http_request(
+        "GET",
+        &format!("{base}/game-info?game=VA%3Anope999"),
+        &[],
+        None,
+        Duration::from_secs(3),
+    )
+    .expect("GET /game-info missing");
+    assert_eq!(gi_404.status, 404);
+    assert_eq!(gi_404.body, r#"{"error":"not found"}"#);
 }
 
 #[test]
@@ -211,7 +262,7 @@ fn loopback_handshake_snapshot_input_and_hit_registration() {
     });
     assert_eq!(init_args.len(), 22);
     assert_eq!(init_args[0].as_u64(), Some(0));
-    assert_eq!(init_args[17].as_str(), Some("SSS:fyz64"));
+    assert_eq!(init_args[17].as_str(), Some("VA:fyz64"));
 
     let _ = read_until(&mut ws1, Duration::from_secs(3), |id, _| {
         *id == S2cPacketId::SocketPing
@@ -332,7 +383,7 @@ fn loopback_handshake_snapshot_input_and_hit_registration() {
     assert_eq!(sync2_state[4].as_f64().unwrap(), -402.0);
     {
         let mut mgr = server.rooms.lock().unwrap();
-        let room = mgr.rooms.get_mut("SSS:fyz64").unwrap();
+        let room = mgr.rooms.get_mut("VA:fyz64").unwrap();
         assert_eq!(room.world.map_index, 0);
         assert_eq!(room.world.spawns[0], [-84.0, 14.0, 58.0]);
         if let Some(p2) = room.players.iter_mut().find(|p| p.name == "target") {
@@ -946,7 +997,7 @@ fn dump_raw_join_and_tick_hex_frames() {
         },
     );
     let join_frames = room.drain_outbound(sid);
-    assert_eq!(join_frames.len(), 5); // frs, start, 0 (ADD_PLAYERS stride 53), l (SYNC_PLAYER 26), t (UPDATE_TIMER)
+    assert_eq!(join_frames.len(), 6); // frs, start, 0 (ADD_PLAYERS stride 53), l (SYNC_PLAYER 27), uamo (UPDATE_AMMO), t (UPDATE_TIMER)
     for (i, frame) in join_frames.iter().enumerate() {
         assert_eq!(&frame[frame.len() - 2..], &[0x00, 0x00]);
         eprintln!("JOIN[{i}] ({}B): {}", frame.len(), to_hex(frame));

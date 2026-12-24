@@ -10,8 +10,8 @@ use crate::replication::{
     encode_init_load_round_teams, encode_init_load_round_teams_with_host, encode_init_load_signal,
     encode_io_init, encode_kill_player, encode_ready, encode_remove_player, encode_rounds,
     encode_socket_ping, encode_speech_bubble, encode_start_game, encode_sync_failed,
-    encode_sync_player_v27, encode_team_score, encode_text_popup, encode_update_leaders,
-    encode_update_players, encode_update_timer, ReplicationTracker,
+    encode_sync_player_v27, encode_team_score, encode_text_popup, encode_update_ammo,
+    encode_update_leaders, encode_update_players, encode_update_timer, ReplicationTracker,
 };
 use crate::scoring::{mode_rules_for, MatchPhase, RoundEvent, ScoringState, MODE_TEAMS};
 use crate::sim::{
@@ -100,8 +100,42 @@ pub struct ResumablePlayer {
 /// How long a disconnected player stays resumable.
 pub const RESUME_GRACE_MS: u64 = 120_000;
 
+/// Real region code of the Ashburn, Virginia backend servers.
+pub const DEFAULT_REGION: &str = "VA";
+
 /// Game id of the room that is always present and prewarmed with simulated players.
-pub const DEFAULT_LOBBY_GAME_ID: &str = "SSS:fyz64";
+pub const DEFAULT_LOBBY_GAME_ID: &str = "VA:fyz64";
+
+/// Resolve a configured or requested region to the real backend region code.
+///
+/// The legacy `"sss"` placeholder ("EU Super Secret Servers", Frankfurt) was
+/// historically hardcoded in defaults and in systemd flags; resolve it (and
+/// empty values) to `DEFAULT_REGION` (`"VA"`).
+pub fn resolve_backend_region(region: &str) -> String {
+    let trimmed = region.trim();
+    if trimmed.is_empty() || trimmed.eq_ignore_ascii_case("sss") {
+        DEFAULT_REGION.to_string()
+    } else {
+        trimmed.to_string()
+    }
+}
+
+/// Build the default lobby `gameId` for `region` (e.g. `"VA:fyz64"`).
+pub fn default_lobby_game_id(region: &str) -> String {
+    let code = resolve_backend_region(region);
+    format!("{}:fyz64", code.to_ascii_uppercase())
+}
+
+/// Rewrite a legacy `SSS:` room prefix to the real backend region prefix.
+pub fn normalize_legacy_game_id(game_id: &str, region: &str) -> String {
+    if let Some((prefix, rest)) = game_id.split_once(':') {
+        if prefix.eq_ignore_ascii_case("sss") {
+            let code = resolve_backend_region(region);
+            return format!("{}:{rest}", code.to_ascii_uppercase());
+        }
+    }
+    game_id.to_string()
+}
 
 impl Room {
     pub fn new(game_id: impl Into<String>, region: impl Into<String>, tick_rate: u32) -> Self {
@@ -470,6 +504,7 @@ impl Room {
                 let add_frame = encode_add_players(&[(&sock, &player)]);
                 self.broadcast(add_frame);
                 self.send_to(sid, encode_sync_player_v27(&player, 0));
+                self.send_to(sid, encode_update_ammo(&player));
                 self.send_to(sid, encode_update_timer(sec, timer_state));
             }
             ClientPacket::InputBatch(frames) => {
@@ -482,6 +517,7 @@ impl Room {
                 // When client sends resync=1, it is already resyncing in reply to "f" — do NOT re-emit "f"!
                 let mut emit_sync_failed = false;
                 let mut fell_to_death = false;
+                let mut ammo_changed = false;
                 let mut shots: Vec<(i64, [f64; 3], [f64; 3], Option<u64>, Option<f64>)> = Vec::new();
                 let mut synced_player: Option<PlayerSim> = None;
 
@@ -533,7 +569,11 @@ impl Room {
                             interact: f.interact,
                         };
                         proc_inputs_step(p, &step, &self.world, &self.weapon_table, dt);
+                        if f.reload {
+                            ammo_changed = true;
+                        }
                         p.input_applied_this_tick = true;
+                        p.last_input_at_ms = now_ms();
                         if p.y <= self.world.death_y {
                             fell_to_death = true;
                             break;
@@ -583,6 +623,9 @@ impl Room {
                     }
                     if should_sync {
                         self.send_to(sid, encode_sync_player_v27(&p, ping_ms));
+                    }
+                    if ammo_changed {
+                        self.send_to(sid, encode_update_ammo(&p));
                     }
                 }
             }
@@ -645,6 +688,8 @@ impl Room {
                         needs_resync = true;
                     }
                     proc_inputs_step(p, &step, &self.world, &self.weapon_table, dt);
+                    p.input_applied_this_tick = true;
+                    p.last_input_at_ms = now_ms();
                     if p.y <= self.world.death_y {
                         fell_to_death = true;
                     } else if shoot && p.alive && p.fire_cooldown <= 0.0 {
@@ -1105,25 +1150,34 @@ impl Room {
         }
 
         // Advance airborne gravity, kill plane, and cooldowns while active (game.c:1118).
+        // Human clients advance solely via C2S `"q"` input batches (`proc_inputs_step`);
+        // stepping gravity again between 10 Hz `"q"` batches on a 20 Hz server tick caused
+        // 1.5x-2x gravity and severe vertical rubberbanding.
         if self.scoring.phase == MatchPhase::Active {
             let mut fell_sids = Vec::new();
             for p in &mut self.players {
                 if !p.alive {
                     continue;
                 }
+                let is_human = self.clients.contains_key(&p.id);
+                let has_recent_input = is_human
+                    && p.last_input_at_ms > 0
+                    && now.saturating_sub(p.last_input_at_ms) < 250;
                 let ran_input = p.input_applied_this_tick;
                 p.input_applied_this_tick = false;
-                if (!p.on_ground && !ran_input && step_vertical(p, &self.world, dt))
+                if (!has_recent_input && !p.on_ground && !ran_input && step_vertical(p, &self.world, dt))
                     || p.y <= self.world.death_y
                 {
                     fell_sids.push(p.id);
                     continue;
                 }
-                if p.fire_cooldown > 0.0 {
-                    p.fire_cooldown = (p.fire_cooldown - dt).max(0.0);
-                }
-                if p.reload_timer > 0.0 {
-                    p.reload_timer = (p.reload_timer - dt).max(0.0);
+                if !has_recent_input && !ran_input {
+                    if p.fire_cooldown > 0.0 {
+                        p.fire_cooldown = (p.fire_cooldown - dt).max(0.0);
+                    }
+                    if p.reload_timer > 0.0 {
+                        p.reload_timer = (p.reload_timer - dt).max(0.0);
+                    }
                 }
                 p.record_state(now);
             }
@@ -1219,12 +1273,15 @@ impl Room {
                         .map(|c| c.socket_id.clone())
                         .unwrap_or_default();
                     let ping_ms = self.clients.get(&p.id).map(|c| c.ping_ms).unwrap_or(0);
+                    // Send "start" before "0" so game.deob.js runs qwe() -> kt.reset() and clears kill-cam kt.target.
+                    self.send_to(p.id, encode_start_game(sec, p.team, false, p.class_index));
                     self.broadcast(encode_add_players(&[(&sock, p)]));
                     self.send_to(
                         p.id,
                         encode_change_health(p.health, None, p.x, p.z, true, true),
                     );
                     self.send_to(p.id, encode_sync_player_v27(p, ping_ms));
+                    self.send_to(p.id, encode_update_ammo(p));
                 }
                 self.leaders_dirty = true;
             }
@@ -1267,17 +1324,22 @@ impl Room {
                         .map(|c| c.socket_id.clone())
                         .unwrap_or_default();
                     let ping_ms = self.clients.get(&p.id).map(|c| c.ping_ms).unwrap_or(0);
+                    // Send "start" before "0" so game.deob.js runs qwe() -> kt.reset() and clears kill-cam kt.target.
+                    self.send_to(p.id, encode_start_game(sec, p.team, false, p.class_index));
                     self.broadcast(encode_add_players(&[(&sock, p)]));
                     self.send_to(
                         p.id,
                         encode_change_health(p.health, None, p.x, p.z, true, true),
                     );
                     self.send_to(p.id, encode_sync_player_v27(p, ping_ms));
+                    self.send_to(p.id, encode_update_ammo(p));
                 }
                 self.leaders_dirty = true;
             }
             None => {
-                // Emit ADD_PLAYERS ("0") + CHANGE_HEALTH ("h") + SYNC_PLAYER ("l") for respawned players
+                // Emit START_GAME ("start") + ADD_PLAYERS ("0") + CHANGE_HEALTH ("h") + SYNC_PLAYER ("l")
+                // for respawned players so game.deob.js runs qwe() -> kt.reset() and clears kill-cam kt.target.
+                let sec = self.scoring.time_left_s.ceil() as i64;
                 let respawned: Vec<PlayerSim> = self
                     .players
                     .iter_mut()
@@ -1294,12 +1356,14 @@ impl Room {
                         .map(|c| c.socket_id.clone())
                         .unwrap_or_default();
                     let ping_ms = self.clients.get(&p.id).map(|c| c.ping_ms).unwrap_or(0);
+                    self.send_to(p.id, encode_start_game(sec, p.team, false, p.class_index));
                     self.broadcast(encode_add_players(&[(&sock, p)]));
                     self.send_to(
                         p.id,
                         encode_change_health(p.health, None, p.x, p.z, true, true),
                     );
                     self.send_to(p.id, encode_sync_player_v27(p, ping_ms));
+                    self.send_to(p.id, encode_update_ammo(p));
                 }
             }
         }
@@ -1382,6 +1446,20 @@ impl Room {
         )
     }
 
+    /// Format this room as the 5-tuple expected by `GET /game-info?game=<id>`:
+    /// `["VA:fyz64", "VA", players, maxPlayers, {"c":0,"m":0,"g":0,"cm":0,"i":"Burg","v":"..."}]`
+    pub fn to_game_info_json(&self, data_query_v: &str) -> String {
+        format!(
+            r#"["{}","{}",{},{},{{"c":0,"m":0,"g":0,"cm":0,"i":"{}","v":"{}"}}]"#,
+            self.game_id,
+            self.region,
+            self.human_player_count(),
+            self.max_players,
+            self.world.map_name,
+            data_query_v
+        )
+    }
+
     /// The number of human players in the room, ignoring the simulated ones.
     pub fn human_player_count(&self) -> usize {
         self.players
@@ -1400,11 +1478,12 @@ pub struct RoomManager {
 
 impl RoomManager {
     pub fn new(default_region: impl Into<String>, tick_rate: u32) -> Self {
-        let region = default_region.into();
+        let region = resolve_backend_region(&default_region.into());
+        let lobby_id = default_lobby_game_id(&region);
         let mut rooms = HashMap::new();
         rooms.insert(
-            DEFAULT_LOBBY_GAME_ID.to_string(),
-            Room::new(DEFAULT_LOBBY_GAME_ID, region.clone(), tick_rate),
+            lobby_id.clone(),
+            Room::new(lobby_id, region.clone(), tick_rate),
         );
         Self {
             default_region: region,
@@ -1413,41 +1492,67 @@ impl RoomManager {
         }
     }
 
-    /// Like `get_or_create`, but the map comes from `map_hint`. An unknown hint, or a hint that
-    /// names a different map than the room already runs, is an error and creates nothing.
+    /// Like `get_or_create`, but the map comes from `map_hint`. An unknown hint is an error
+    /// and creates nothing. If `game_id` already exists on a different map, leave that room
+    /// untouched for its current players and route the request to a deterministic room keyed
+    /// by `{game_id}-m{want}` running the requested map.
     pub fn try_get_or_create(
         &mut self,
         game_id: &str,
         map_hint: Option<&str>,
     ) -> Result<&mut Room, MapError> {
-        if let Some(existing) = self.rooms.get(game_id) {
-            if let Some(h) = map_hint {
-                let want = official_map_index(h).ok_or_else(|| {
+        let normalized_id = normalize_legacy_game_id(game_id, &self.default_region);
+        let game_id = normalized_id.as_str();
+        let want = match map_hint {
+            Some(h) => Some((
+                h,
+                official_map_index(h).ok_or_else(|| {
                     MapError::UnknownMap(format!("{h} (not an official map slug, alias or index)"))
-                })?;
-                if want != existing.world.map_index {
-                    return Err(MapError::UnknownMap(format!(
-                        "room {game_id} runs map {} but the client asked for map {want} ({h})",
-                        existing.world.map_index
-                    )));
+                })?,
+            )),
+            None => None,
+        };
+        let existing_map = self.rooms.get(game_id).map(|r| r.world.map_index);
+        match (existing_map, want) {
+            (Some(have), Some((h, want_idx))) if have != want_idx => {
+                let map_game_id = format!("{game_id}-m{want_idx}");
+                if let Some(alt) = self.rooms.get(&map_game_id) {
+                    if alt.world.map_index != want_idx {
+                        return Err(MapError::UnknownMap(format!(
+                            "room {map_game_id} runs map {} but the client asked for map {want_idx} ({h})",
+                            alt.world.map_index
+                        )));
+                    }
+                } else {
+                    let room = Room::try_new(
+                        &map_game_id,
+                        self.default_region.clone(),
+                        self.tick_rate,
+                        Some(h),
+                    )?;
+                    self.rooms.insert(map_game_id.clone(), room);
                 }
+                Ok(self.rooms.get_mut(&map_game_id).expect("room present"))
             }
-        } else {
-            let room =
-                Room::try_new(game_id, self.default_region.clone(), self.tick_rate, map_hint)?;
-            self.rooms.insert(game_id.to_string(), room);
+            (Some(_), _) => Ok(self.rooms.get_mut(game_id).expect("room present")),
+            (None, _) => {
+                let room =
+                    Room::try_new(game_id, self.default_region.clone(), self.tick_rate, map_hint)?;
+                self.rooms.insert(game_id.to_string(), room);
+                Ok(self.rooms.get_mut(game_id).expect("room present"))
+            }
         }
-        Ok(self.rooms.get_mut(game_id).expect("room present"))
     }
 
     pub fn get_or_create(&mut self, game_id: &str) -> &mut Room {
-        if !self.rooms.contains_key(game_id) {
+        let normalized_id = normalize_legacy_game_id(game_id, &self.default_region);
+        if !self.rooms.contains_key(&normalized_id) {
             self.rooms.insert(
-                game_id.to_string(),
-                Room::new(game_id, self.default_region.clone(), self.tick_rate),
+                normalized_id.clone(),
+                Room::new(&normalized_id, self.default_region.clone(), self.tick_rate),
             );
         }
-        self.rooms.get_mut(game_id).expect("room inserted")
+        self.rooms.get_mut(&normalized_id).expect("room inserted")
     }
 
     pub fn tick_all(&mut self, dt: f64) {
@@ -1460,8 +1565,9 @@ impl RoomManager {
     /// Prewarm the default lobby room with server-driven simulated players so the map
     /// has traffic before the first human connects.
     pub fn prewarm_lobby(&mut self, cfg: &crate::simbots::SimConfig) {
-        let room = self.rooms.entry(DEFAULT_LOBBY_GAME_ID.to_string()).or_insert_with(|| {
-            Room::new(DEFAULT_LOBBY_GAME_ID, self.default_region.clone(), self.tick_rate)
+        let lobby_id = default_lobby_game_id(&self.default_region);
+        let room = self.rooms.entry(lobby_id.clone()).or_insert_with(|| {
+            Room::new(lobby_id, self.default_region.clone(), self.tick_rate)
         });
         room.enable_simulated_players(cfg);
     }
@@ -1484,6 +1590,21 @@ impl RoomManager {
             entries.join(","),
             self.total_players()
         )
+    }
+
+    /// Look up a room by `game_id` (falling back to the normalized backend region prefix
+    /// for legacy `SSS:` lookups) and format it as a 5-tuple for `GET /game-info`.
+    pub fn game_info_json(&self, game_id: &str, data_query_v: &str) -> Option<String> {
+        if let Some(room) = self.rooms.get(game_id) {
+            return Some(room.to_game_info_json(data_query_v));
+        }
+        let normalized = normalize_legacy_game_id(game_id, &self.default_region);
+        if normalized != game_id {
+            if let Some(room) = self.rooms.get(&normalized) {
+                return Some(room.to_game_info_json(data_query_v));
+            }
+        }
+        None
     }
 
     /// Broadcast an `"error"` (`0x1A`) + `"dc"` (`0x1B`) notice to every connected client across
@@ -1510,11 +1631,12 @@ impl RoomManager {
                 MatchPhase::Ended => 2u8,
             };
             lines.push_str(&format!(
-                "{}|{}|{:.3}|{:.3}\n",
+                "{}|{}|{:.3}|{:.3}|{}\n",
                 room.game_id,
                 phase_id,
                 room.scoring.time_left_s,
-                room.scoring.intermission_left_s
+                room.scoring.intermission_left_s,
+                room.world.map_index
             ));
         }
         let tmp = format!("{path}.tmp");
@@ -1530,10 +1652,10 @@ impl RoomManager {
         };
         for line in content.lines() {
             let parts: Vec<&str> = line.split('|').collect();
-            if parts.len() != 4 {
+            if parts.len() != 4 && parts.len() != 5 {
                 continue;
             }
-            let game_id = parts[0];
+            let game_id = normalize_legacy_game_id(parts[0], &self.default_region);
             let phase = match parts[1] {
                 "0" => MatchPhase::Waiting,
                 "2" => MatchPhase::Ended,
@@ -1541,7 +1663,23 @@ impl RoomManager {
             };
             let time_left_s = parts[2].parse::<f64>().unwrap_or(240.0).clamp(1.0, 240.0);
             let inter_s = parts[3].parse::<f64>().unwrap_or(0.0).clamp(0.0, 30.0);
-            let room = self.get_or_create(game_id);
+            let explicit_map = parts
+                .get(4)
+                .copied()
+                .filter(|s| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()));
+            let suffix_map = game_id
+                .rsplit_once("-m")
+                .map(|(_, suffix)| suffix)
+                .filter(|s| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()));
+            let map_hint = explicit_map.or(suffix_map);
+            let room = if let Some(hint) = map_hint {
+                match self.try_get_or_create(&game_id, Some(hint)) {
+                    Ok(r) => r,
+                    Err(_) => self.get_or_create(&game_id),
+                }
+            } else {
+                self.get_or_create(&game_id)
+            };
             room.scoring.phase = phase;
             room.scoring.time_left_s = time_left_s;
             room.scoring.intermission_left_s = inter_s;
@@ -1551,7 +1689,7 @@ impl RoomManager {
 
 impl Default for RoomManager {
     fn default() -> Self {
-        Self::new("sss", DEFAULT_TICK_RATE_HZ)
+        Self::new(DEFAULT_REGION, DEFAULT_TICK_RATE_HZ)
     }
 }
 
@@ -1560,6 +1698,31 @@ mod tests {
     use super::*;
     use crate::sim::{SpawnMeta, WorldCollider, DEFAULT_DEATH_Y, SPATIAL_CELL_SIZE};
     use crate::simbots::SimConfig;
+
+    #[test]
+    fn state_file_round_trip_normalizes_legacy_sss_and_preserves_map_index() {
+        let path = format!("/tmp/kr-server-state-test-{}.txt", std::process::id());
+        // Legacy 4-column file with SSS: prefix and -m3 suffix
+        std::fs::write(&path, "SSS:fyz64-m3|1|123.500|0.000\n").unwrap();
+        let mut mgr = RoomManager::new("sss", 20);
+        mgr.load_state_file(&path);
+        assert!(
+            !mgr.rooms.contains_key("SSS:fyz64-m3"),
+            "legacy SSS room id must be normalized on load"
+        );
+        let room = mgr.rooms.get("VA:fyz64-m3").expect("VA:fyz64-m3 must exist");
+        assert_eq!(room.region, "VA");
+        assert_eq!(room.world.map_index, 3);
+
+        // Save in 5-column format and reload into a fresh manager
+        mgr.save_state_file(&path);
+        let mut mgr2 = RoomManager::new("VA", 20);
+        mgr2.load_state_file(&path);
+        let _ = std::fs::remove_file(&path);
+        let room2 = mgr2.rooms.get("VA:fyz64-m3").expect("VA:fyz64-m3 reloaded");
+        assert_eq!(room2.region, "VA");
+        assert_eq!(room2.world.map_index, 3);
+    }
 
     #[test]
     fn enter_game_with_prewarmed_bots_avoids_comp_and_team_only_spawns() {
@@ -1772,6 +1935,88 @@ mod tests {
             }
         }
         assert!(saw_init, "Load in sandbox room must emit S2C init with host_id");
+    }
+
+    #[test]
+    fn legacy_sss_game_id_normalizes_in_room_manager_lookups() {
+        let mut mgr = RoomManager::new("sss", 20);
+        assert_eq!(normalize_legacy_game_id("SSS:fyz64", "sss"), "VA:fyz64");
+        assert_eq!(normalize_legacy_game_id("sss:fyz64-m3", "sss"), "VA:fyz64-m3");
+        {
+            let room = mgr.get_or_create("SSS:fyz64");
+            assert_eq!(room.game_id, "VA:fyz64");
+        }
+        assert!(mgr.rooms.contains_key("VA:fyz64"));
+        assert!(!mgr.rooms.contains_key("SSS:fyz64"));
+        let room2 = mgr
+            .try_get_or_create("SSS:fyz64", None)
+            .expect("try_get_or_create normalizes legacy SSS prefix");
+        assert_eq!(room2.game_id, "VA:fyz64");
+        assert!(!mgr.rooms.contains_key("SSS:fyz64"));
+    }
+
+    #[test]
+    fn respawn_emits_start_before_add_health_sync_and_uamo() {
+        use kr_live::protocol::{decode_s2c_frame, S2cPacketId};
+        let mut room = Room::new("VA:respawn", "VA", 20);
+        let sid = room.add_client(None);
+        room.handle_packet(sid, ClientPacket::Load);
+        room.handle_packet(
+            sid,
+            ClientPacket::EnterGame {
+                name: Some("Tester".to_string()),
+                class_index: 0, // Sniper Rifle: 3 clip, 12 reserve
+                team: Some(0),
+                spectate: false,
+            },
+        );
+        let _ = room.drain_outbound(sid);
+
+        // Force player dead with expired respawn timer so the next tick respawns them.
+        if let Some(p) = room.players.iter_mut().find(|p| p.id == sid) {
+            p.alive = false;
+            p.health = 0;
+            p.respawn_timer = 0.05;
+            p.ammos = vec![0.0];
+        }
+        room.scoring.phase = MatchPhase::Active;
+        room.tick(0.1);
+
+        let frames = room.drain_outbound(sid);
+        let ids: Vec<S2cPacketId> = frames
+            .iter()
+            .filter_map(|f| decode_s2c_frame(f).ok().map(|(id, _, _)| id))
+            .collect();
+        let pos_start = ids
+            .iter()
+            .position(|id| *id == S2cPacketId::StartGame)
+            .expect("respawn must emit StartGame");
+        let pos_add = ids
+            .iter()
+            .position(|id| *id == S2cPacketId::AddPlayers)
+            .expect("respawn must emit AddPlayers");
+        let pos_health = ids
+            .iter()
+            .position(|id| *id == S2cPacketId::ChangeHealth)
+            .expect("respawn must emit ChangeHealth");
+        let pos_sync = ids
+            .iter()
+            .position(|id| *id == S2cPacketId::SyncPlayer)
+            .expect("respawn must emit SyncPlayer");
+        let pos_uamo = ids
+            .iter()
+            .position(|id| *id == S2cPacketId::UpdateAmmo)
+            .expect("respawn must emit UpdateAmmo");
+        assert!(pos_start < pos_add, "start must precede 0");
+        assert!(pos_add < pos_health, "0 must precede h");
+        assert!(pos_health < pos_sync, "h must precede l");
+        assert!(pos_sync < pos_uamo, "l must precede uamo");
+
+        let (_, uamo_args, _) = decode_s2c_frame(&frames[pos_uamo]).expect("decode uamo");
+        let clip = uamo_args[0].as_array().expect("ammos array")[0]
+            .as_i64()
+            .expect("nonzero primary clip");
+        assert!(clip > 0, "respawn uamo must carry nonzero primary clip, got {clip}");
     }
 }
 

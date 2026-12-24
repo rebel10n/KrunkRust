@@ -116,7 +116,7 @@ fn a_reconnecting_client_resumes_its_previous_player_slot() {
     let ws_base = format!("ws://127.0.0.1:{}/ws", server.local_addr.port());
 
     let (_frvr, token) = login(&base, None);
-    let game_id = "SSS:resume-test";
+    let game_id = "VA:resume-test";
     let client_key = "resume-client-key";
 
     // --- First connection: join the match and enter the game.
@@ -192,7 +192,7 @@ fn a_reconnecting_client_resumes_its_previous_player_slot() {
 
     // Record the room state for this client.
     let rooms = server.rooms.lock().expect("rooms lock");
-    let room = rooms.rooms.get(game_id).expect("room exists");
+    let room = rooms.rooms.get("VA:resume-test").expect("room exists");
     let player_count_before = room.player_count();
     assert_eq!(player_count_before, 1, "exactly one player in the room");
     let sid_before = room.players[0].id;
@@ -206,7 +206,7 @@ fn a_reconnecting_client_resumes_its_previous_player_slot() {
 
     {
         let rooms = server.rooms.lock().expect("rooms lock");
-        let room = rooms.rooms.get(game_id).expect("room exists");
+        let room = rooms.rooms.get("VA:resume-test").expect("room exists");
         assert_eq!(
             room.player_count(),
             1,
@@ -260,7 +260,7 @@ fn a_reconnecting_client_resumes_its_previous_player_slot() {
 
     {
         let rooms = server.rooms.lock().expect("rooms lock");
-        let room = rooms.rooms.get(game_id).expect("room exists");
+        let room = rooms.rooms.get("VA:resume-test").expect("room exists");
         assert_eq!(
             room.player_count(),
             1,
@@ -272,7 +272,7 @@ fn a_reconnecting_client_resumes_its_previous_player_slot() {
     }
 
     // The server logs the resume.
-    let resumed = server.rooms.lock().expect("rooms lock").rooms.get(game_id).is_some();
+    let resumed = server.rooms.lock().expect("rooms lock").rooms.get("VA:resume-test").is_some();
     assert!(resumed);
 }
 

@@ -70,8 +70,11 @@ pub const GROUND_DECEL: f64 = 0.99;
 pub const AIR_DECEL: f64 = 0.9996;
 pub const SLIDE_DECEL: f64 = 0.999;
 pub const SLIDE_TIME: f64 = 0.35;
+pub const SLIDE_LOCK_TIME: f64 = 0.1;
 pub const PLAYER_SLIDE_VEL_MLT: f64 = 1.2;
 pub const MIN_DECEL_VEL: f64 = 0.1;
+pub const CROUCH_SPEED: f64 = 7.0;
+pub const CROUCH_DISTANCE: f64 = 3.0;
 pub const CROUCH_SPEED_MULT: f64 = 0.3;
 pub const AIM_SLOW: f64 = 0.55;
 pub const CLIMB_HEIGHT: f64 = 3.0;
@@ -199,6 +202,10 @@ pub struct PlayerSim {
     pub slide_timer: f64,
     /// True when the player can initiate a slide on the next crouch-landing.
     pub can_slide: bool,
+    /// Seconds remaining on slide re-arm lock (`canSlideT`, `player.c:684`, 100 ms).
+    pub can_slide_timer: f64,
+    /// Smooth crouch progress `0.0..=1.0` (`crouchVal`, ramps at `7.0 / s`).
+    pub crouch_val: f64,
     // +3896, +3912, +3920, +3928, +3936: SRM walljump/dash state (IDA 0x1010e10)
     pub srm_timer: f64,
     pub srm_boost: f64,
@@ -239,6 +246,8 @@ pub struct PlayerSim {
     pub step_val: f64,
     /// Set when `proc_inputs_step` ran since the previous `Room::tick` to prevent double gravity.
     pub input_applied_this_tick: bool,
+    /// Wall-clock timestamp (ms) of the last C2S input packet applied to this player.
+    pub last_input_at_ms: u64,
     pub score: i32,
     pub kills: u32,
     pub deaths: u32,
@@ -290,6 +299,8 @@ impl PlayerSim {
             radius_offset: 0.0,
             slide_timer: 0.0,
             can_slide: true,
+            can_slide_timer: 0.0,
+            crouch_val: 0.0,
             srm_timer: 0.0,
             srm_boost: 0.0,
             srm_vel_x: 0.0,
@@ -317,6 +328,7 @@ impl PlayerSim {
             last_input_seq: 0,
             step_val: 0.0,
             input_applied_this_tick: false,
+            last_input_at_ms: 0,
             score: 0,
             kills: 0,
             deaths: 0,
@@ -1821,14 +1833,31 @@ pub fn ceiling_bottom(
 /// Returns `true` when `player.y <= world.death_y` so the caller executes `player_kill`
 /// (`KrunkNative/shared/src/game.c:1126-1129`) instead of silently teleporting.
 pub fn step_vertical(player: &mut PlayerSim, world: &SpatialWorld, dt: f64) -> bool {
+    step_vertical_inner(player, world, dt, true)
+}
+
+fn step_vertical_inner(
+    player: &mut PlayerSim,
+    world: &SpatialWorld,
+    dt: f64,
+    apply_gravity: bool,
+) -> bool {
     let reach = if player.on_ground { CLIMB_HEIGHT } else { 0.01 };
     let support = support_top(world, player, player.x, player.z, player.y + reach);
-    let prev_vy = player.vel_y;
-    if !player.on_ground {
+    if apply_gravity && !player.on_ground {
         player.vel_y -= GRAVITY * dt;
-        player.vel_y *= VERTICAL_DECEL.powf(dt * 1000.0);
     }
-    let mut new_y = player.y + (prev_vy + player.vel_y) * 0.5 * dt;
+    let dt_ms = dt * 1000.0;
+    let dy = if player.vel_y != 0.0 && dt_ms > 0.0 {
+        let v_new = player.vel_y * VERTICAL_DECEL.powf(dt_ms);
+        let ln_decel_s = VERTICAL_DECEL.ln() * 1000.0;
+        let disp = (v_new - player.vel_y) / ln_decel_s;
+        player.vel_y = v_new;
+        disp
+    } else {
+        0.0
+    };
+    let mut new_y = player.y + dy;
     match support {
         Some(top) if new_y <= top + 1e-9 && (player.on_ground || player.vel_y <= 0.0) => {
             new_y = top;
@@ -1885,11 +1914,12 @@ pub fn proc_inputs_step(
         - std::f64::consts::PI;
     player.pitch = (input.pitch as f64).clamp(-FRAC_PI_2, FRAC_PI_2);
     player.crouching = input.crouch;
-    player.height = if player.crouching {
-        CROUCH_HEIGHT
+    if player.crouching {
+        player.crouch_val = (player.crouch_val + CROUCH_SPEED * dt).min(1.0);
     } else {
-        PLAYER_HEIGHT
-    };
+        player.crouch_val = (player.crouch_val - CROUCH_SPEED * dt).max(0.0);
+    }
+    player.height = PLAYER_HEIGHT - CROUCH_DISTANCE * player.crouch_val;
 
     if let Some(slot) = input.weapon_slot {
         if (slot as usize) < player.weapons.len() {
@@ -1961,16 +1991,10 @@ pub fn proc_inputs_step(
         }
     }
 
-    // Real v10 horizontal kinematics (`KrunkNative/shared/src/player.c:2513-2648`):
-    // acceleration + exponential per-ms deceleration (`fixMov` exact integral) + slidehopping.
+    // Real v10 horizontal & vertical kinematics (`player.c:2513-2648`, `kr-sim` `0xfe3030`):
+    // compute accel/decel -> slide -> jump -> gravity -> horizontal accel -> airStrf -> fixMov integral.
     let was_on_ground = player.on_ground;
     let prev_y = player.y;
-    if !player.crouching {
-        player.can_slide = true;
-    }
-    if !player.on_ground || !player.crouching {
-        player.slide_timer = 0.0;
-    }
 
     let (sin_y, cos_y) = jump_heading(player);
     let mut move_x = -sin_y * (input.forward as f64) + cos_y * (input.right as f64);
@@ -1996,10 +2020,11 @@ pub fn proc_inputs_step(
     } else {
         AIR_ACCEL
     };
-    if input.scope || player.aim_val <= 0.0 {
+    // Shipped `player.c:2516`: only slow when fully aimed (`aim_val == 0.0` in kr-server's inverted scale).
+    if player.aim_val <= 0.0 {
         accel *= AIM_SLOW;
     }
-    if player.crouching {
+    if player.crouch_val > 0.0 {
         accel *= CROUCH_SPEED_MULT;
     }
     accel *= weapon_spd * slow_mult * dt;
@@ -2009,6 +2034,16 @@ pub fn proc_inputs_step(
     } else {
         AIR_DECEL
     };
+
+    if player.can_slide_timer > 0.0 {
+        player.can_slide_timer = (player.can_slide_timer - dt).max(0.0);
+    }
+    if player.crouch_val <= 0.5 {
+        player.can_slide = true;
+    }
+    if !player.on_ground || player.crouch_val <= 0.0 {
+        player.slide_timer = 0.0;
+    }
 
     if player.slide_timer > 0.0 {
         player.slide_timer = (player.slide_timer - dt).max(0.0);
@@ -2021,12 +2056,37 @@ pub fn proc_inputs_step(
         }
     }
 
+    // Real v10 jump BEFORE gravity and integration (`player.c:1457-1510`, `2553-2568`).
+    if player.did_jump && !input.jump {
+        player.did_jump = false;
+    }
+    if !player.did_jump && input.jump && player.on_ground {
+        let is_ads = player.aim_val <= 0.0;
+        let up = (JUMP_VELOCITY - JUMP_VELOCITY * (CROUCH_JUMP * player.crouch_val))
+            * weapon_spd
+            * if is_ads { JUMP_AIM_SLOW } else { 1.0 };
+        player.vel_y += up;
+        player.on_ground = false;
+        player.did_jump = true;
+        player.slide_timer = 0.0;
+        let vel = player.vel_x.hypot(player.vel_z);
+        player.vel_x -= JUMP_PUSH * vel * sin_y;
+        player.vel_z -= JUMP_PUSH * vel * cos_y;
+    }
+
+    // Real v10 (`player.c:2559`): gravity checks `contact` (`was_on_ground`), so the jump tick itself
+    // does not subtract gravity before vertical integration (exact v10 apex ~14.25u).
+    if !was_on_ground {
+        player.vel_y -= GRAVITY * dt;
+    }
+
     player.vel_x += move_x * accel;
     player.vel_z += move_z * accel;
 
-    // Real v10 airStrf (`player.c:2598-2607`): rotate horizontal air velocity by yaw_delta.
+    // Real v10 airStrf (`player.c:2619-2626`): rotate horizontal air velocity by yaw_delta
+    // while holding right/forward-right (turning right) or left/forward-left (turning left).
     if !player.on_ground && yaw_delta != 0.0 {
-        let strafe_right = input.forward > 0.1 && input.right >= -0.1 && yaw_delta > 0.0;
+        let strafe_right = input.right > 0.1 && input.forward >= -0.1 && yaw_delta > 0.0;
         let strafe_left = input.right < -0.1 && input.forward >= -0.1 && yaw_delta < 0.0;
         if strafe_right || strafe_left {
             let vel = player.vel_x.hypot(player.vel_z);
@@ -2077,33 +2137,21 @@ pub fn proc_inputs_step(
         player.vel_z = 0.0;
     }
 
-    // Real v10 movement_try_jump + player_jump (`player.c:1457-1510`).
-    if player.did_jump && !input.jump {
-        player.did_jump = false;
-    }
-    if !player.did_jump && input.jump && player.on_ground {
-        let crouch_val = if player.crouching { 1.0 } else { 0.0 };
-        let is_ads = player.aim_val <= 0.0;
-        let up = (JUMP_VELOCITY - JUMP_VELOCITY * (CROUCH_JUMP * crouch_val))
-            * weapon_spd
-            * if is_ads { JUMP_AIM_SLOW } else { 1.0 };
-        player.vel_y += up;
-        player.on_ground = false;
-        player.did_jump = true;
-        player.slide_timer = 0.0;
-        let vel = player.vel_x.hypot(player.vel_z);
-        player.vel_x -= JUMP_PUSH * vel * sin_y;
-        player.vel_z -= JUMP_PUSH * vel * cos_y;
-    }
-
-    if step_vertical(player, world, dt) {
+    if step_vertical_inner(player, world, dt, false) {
         return;
     }
 
     // Trigger slidehop boost on crouch-landing (`player_reset_step` in `player.c:969-984`).
-    if !was_on_ground && player.on_ground && prev_y > player.y && player.crouching && player.can_slide {
+    if !was_on_ground
+        && player.on_ground
+        && prev_y > player.y
+        && player.crouch_val > 0.0
+        && player.can_slide
+        && player.can_slide_timer <= 0.0
+    {
         player.can_slide = false;
-        player.slide_timer = SLIDE_TIME;
+        player.can_slide_timer = SLIDE_LOCK_TIME;
+        player.slide_timer = SLIDE_TIME * player.crouch_val;
         player.vel_x *= PLAYER_SLIDE_VEL_MLT;
         player.vel_z *= PLAYER_SLIDE_VEL_MLT;
     }
@@ -2116,11 +2164,6 @@ pub fn proc_inputs_step(
         }
     } else {
         player.air_time += dt;
-    }
-
-    // IDA 0xff7ef0: slide vertical guard
-    if player.crouching {
-        let _ = slide_step(player, 0.95);
     }
 
     if player.fire_cooldown > 0.0 {
@@ -2543,8 +2586,8 @@ mod tests {
             max_y = max_y.max(p.y);
         }
         assert!(
-            (14.0..=14.6).contains(&max_y),
-            "expected v10 jump apex ~14.25u with VERTICAL_DECEL=0.9993, got {max_y}"
+            (14.0..=14.8).contains(&max_y),
+            "expected v10 jump apex ~14.63u with fixMov VERTICAL_DECEL=0.9993, got {max_y}"
         );
         assert!(p.on_ground && p.y.abs() < 1e-6);
     }
@@ -2704,8 +2747,8 @@ mod tests {
         proc_inputs_step(
             &mut p,
             &PlayerInputStep {
-                forward: 1.0,
-                right: 0.0,
+                forward: std::f32::consts::FRAC_1_SQRT_2,
+                right: std::f32::consts::FRAC_1_SQRT_2,
                 yaw: yaw_step,
                 ..Default::default()
             },

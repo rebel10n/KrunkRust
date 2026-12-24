@@ -87,7 +87,7 @@ impl Default for ServerConfig {
             bind_addr: "127.0.0.1:0".to_string(),
             public_host: "127.0.0.1".to_string(),
             public_port: 3000,
-            region: "sss".to_string(),
+            region: crate::room::DEFAULT_REGION.to_string(),
             tick_rate: DEFAULT_TICK_RATE_HZ,
             data_query_v: DEFAULT_DATA_QUERY_VERSION.to_string(),
             strict_ah_num: false,
@@ -188,6 +188,7 @@ impl KrServer {
         if config.public_port == 0 || config.bind_addr.ends_with(":0") {
             config.public_port = local_addr.port();
         }
+        config.region = crate::room::resolve_backend_region(&config.region);
         listener.set_nonblocking(true)?;
 
         let mut mgr = RoomManager::new(config.region.clone(), config.tick_rate);
@@ -560,19 +561,27 @@ fn handle_connection(
                 )
             });
             let client_id = next_uuid_v4();
+            // This server only hosts rooms in its real backend region (cfg.region).
+            // Never echo a bogus client filter (for example region=sss) back as a room prefix.
+            let _requested_region = query_param(query, "region");
+            let effective_region = cfg.region.clone();
             let requested_game = query_param(query, "gameId");
-            let game_id = requested_game.unwrap_or_else(|| {
-                if is_sandbox {
-                    let suffix = client_id.get(..5).unwrap_or("sbx01");
-                    format!("SBX:{suffix}")
-                } else {
-                    "SSS:fyz64".to_string()
-                }
-            });
+            let game_id = requested_game
+                .map(|gid| crate::room::normalize_legacy_game_id(&gid, &effective_region))
+                .unwrap_or_else(|| {
+                    if is_sandbox {
+                        let suffix = client_id.get(..5).unwrap_or("sbx01");
+                        format!("SBX:{suffix}")
+                    } else {
+                        crate::room::default_lobby_game_id(&effective_region)
+                    }
+                });
             let map_hint = query_param(query, "map").or_else(|| query_param(query, "mapIndex"));
+            let mut resolved_game_id = game_id.clone();
             if let Ok(mut mgr) = rooms.lock() {
                 match mgr.try_get_or_create(&game_id, map_hint.as_deref()) {
                     Ok(room) => {
+                        resolved_game_id = room.game_id.clone();
                         if is_sandbox {
                             room.is_sandbox = true;
                         }
@@ -596,7 +605,7 @@ fn handle_connection(
             }
             let body = format!(
                 r#"{{"changeReason":null,"gameId":"{}","host":"{}","port":{},"clientId":"{}","data":{{"t":"e"}}}}"#,
-                game_id, cfg.public_host, cfg.public_port, client_id
+                resolved_game_id, cfg.public_host, cfg.public_port, client_id
             );
             write_http_response(
                 stream.as_mut(),
@@ -608,10 +617,16 @@ fn handle_connection(
             )?;
         }
         ("GET", "/game-list") => {
-            let body = rooms
-                .lock()
-                .map(|m| m.game_list_json(&cfg.data_query_v))
-                .unwrap_or_else(|_| r#"{"games":[],"totalPlayerCount":0}"#.to_string());
+            let brain_body = matchmaker_brain_addr(&cfg).and_then(|addr| {
+                http_get_json(&addr, &req.target)
+                    .filter(|b| b.contains("\"games\""))
+            });
+            let body = brain_body.unwrap_or_else(|| {
+                rooms
+                    .lock()
+                    .map(|m| m.game_list_json(&cfg.data_query_v))
+                    .unwrap_or_else(|_| r#"{"games":[],"totalPlayerCount":0}"#.to_string())
+            });
             write_http_response(
                 stream.as_mut(),
                 200,
@@ -620,6 +635,56 @@ fn handle_connection(
                 &origin,
                 &body,
             )?;
+        }
+        ("GET", "/game-info") => {
+            let query = req.target.split_once('?').map(|(_, q)| q).unwrap_or("");
+            let requested_game = query_param(query, "game")
+                .or_else(|| query_param(query, "gameId"));
+            let mut info = requested_game.as_deref().and_then(|gid| {
+                rooms
+                    .lock()
+                    .ok()
+                    .and_then(|m| m.game_info_json(gid, &cfg.data_query_v))
+            });
+            // Reflect real ASHBURN gameserver lobbies from kn-brain-coord without
+            // returning its bogus fallback for unknown/non-ASHBURN room IDs.
+            if info.is_none() {
+                if let (Some(gid), Some(addr)) =
+                    (requested_game.as_deref(), matchmaker_brain_addr(&cfg))
+                {
+                    if gid.len() >= 7 && gid[..7].eq_ignore_ascii_case("ASHBURN") {
+                        let path = format!("/game-info?game={gid}");
+                        if let Some(body) = http_get_json(&addr, &path) {
+                            let expected = format!(r#"["{gid}""#);
+                            if body.trim_start().starts_with(&expected) {
+                                info = Some(body);
+                            }
+                        }
+                    }
+                }
+            }
+            match info {
+                Some(body) => {
+                    write_http_response(
+                        stream.as_mut(),
+                        200,
+                        "OK",
+                        "application/json",
+                        &origin,
+                        &body,
+                    )?;
+                }
+                None => {
+                    write_http_response(
+                        stream.as_mut(),
+                        404,
+                        "Not Found",
+                        "application/json",
+                        &origin,
+                        r#"{"error":"not found"}"#,
+                    )?;
+                }
+            }
         }
         ("POST", "/v1/auth")
         | ("POST", "/v1/auth/login")
@@ -911,22 +976,26 @@ fn run_ws_session(
     cfg: Arc<ServerConfig>,
     shutdown: Arc<AtomicBool>,
 ) -> io::Result<()> {
-    let game_id = params.game_id.clone();
+    let requested_game_id =
+        crate::room::normalize_legacy_game_id(&params.game_id, &cfg.region);
     // Account identity for resume: the `at=` access token names the FRVR account. A token
     // that names no account still connects, it just gets no resume.
     let account_id = params.access_token.as_deref().and_then(frvr_id_from_token);
-    let sid = {
+    let (game_id, sid) = {
         let mut mgr = rooms
             .lock()
             .map_err(|_| io::Error::other("room lock poisoned"))?;
-        match mgr.try_get_or_create(&game_id, params.map.as_deref()) {
+        match mgr.try_get_or_create(&requested_game_id, params.map.as_deref()) {
             Ok(room) => {
                 let sid = room.add_client_with_account(params.client_key.as_deref(), account_id.as_deref());
                 room.set_client_account(sid, account_id.as_deref());
-                sid
+                (room.game_id.clone(), sid)
             }
             Err(e) => {
-                eprintln!("kr-server: refusing ws join gameId={game_id} map={:?}: {e}", params.map);
+                eprintln!(
+                    "kr-server: refusing ws join gameId={requested_game_id} map={:?}: {e}",
+                    params.map
+                );
                 return Err(io::Error::other(format!("map resolution failed: {e}")));
             }
         }
@@ -1223,6 +1292,76 @@ fn query_param(query: &str, key: &str) -> Option<String> {
         }
     }
     None
+}
+
+fn matchmaker_brain_addr(cfg: &ServerConfig) -> Option<String> {
+    if let Ok(v) = std::env::var("KR_BRAIN_ADDR") {
+        let trimmed = v.trim();
+        if trimmed.is_empty() || trimmed.eq_ignore_ascii_case("none") {
+            return None;
+        }
+        return Some(trimmed.to_string());
+    }
+    if cfg.public_port == 443 {
+        Some("127.0.0.1:8083".to_string())
+    } else {
+        None
+    }
+}
+
+fn http_get_json(addr: &str, target: &str) -> Option<String> {
+    let sock_addr: SocketAddr = addr.parse().ok()?;
+    let timeout = Duration::from_millis(1500);
+    let mut stream = TcpStream::connect_timeout(&sock_addr, timeout).ok()?;
+    let _ = stream.set_read_timeout(Some(timeout));
+    let _ = stream.set_write_timeout(Some(timeout));
+    let req = format!(
+        "GET {target} HTTP/1.1\r\nHost: {addr}\r\nConnection: close\r\nAccept: application/json\r\n\r\n"
+    );
+    stream.write_all(req.as_bytes()).ok()?;
+    let mut raw = Vec::new();
+    stream.read_to_end(&mut raw).ok()?;
+    let sep = find_subslice(&raw, b"\r\n\r\n")?;
+    let header = std::str::from_utf8(&raw[..sep]).ok()?;
+    let status_line = header.lines().next()?;
+    let status_ok = status_line.split_whitespace().nth(1) == Some("200");
+    if !status_ok {
+        return None;
+    }
+    let body = &raw[sep + 4..];
+    let is_chunked = header
+        .lines()
+        .any(|l| l.to_ascii_lowercase().starts_with("transfer-encoding:") && l.to_ascii_lowercase().contains("chunked"));
+    let decoded = if is_chunked {
+        decode_chunked(body)?
+    } else {
+        body.to_vec()
+    };
+    String::from_utf8(decoded).ok()
+}
+
+fn decode_chunked(input: &[u8]) -> Option<Vec<u8>> {
+    let mut out = Vec::new();
+    let mut pos = 0;
+    while pos < input.len() {
+        let rel = find_subslice(&input[pos..], b"\r\n")?;
+        let size_str = std::str::from_utf8(&input[pos..pos + rel]).ok()?.trim();
+        let size_hex = size_str.split(';').next()?.trim();
+        let size = usize::from_str_radix(size_hex, 16).ok()?;
+        pos += rel + 2;
+        if size == 0 {
+            break;
+        }
+        if pos + size > input.len() {
+            return None;
+        }
+        out.extend_from_slice(&input[pos..pos + size]);
+        pos += size;
+        if input.get(pos..pos + 2) == Some(b"\r\n") {
+            pos += 2;
+        }
+    }
+    Some(out)
 }
 
 fn find_subslice(haystack: &[u8], needle: &[u8]) -> Option<usize> {

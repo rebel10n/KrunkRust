@@ -66,14 +66,44 @@ fn unknown_map_id_is_an_error_and_creates_no_room() {
 }
 
 #[test]
-fn conflicting_map_hint_for_existing_room_is_an_error() {
+fn conflicting_map_hint_routes_to_separate_room_for_requested_map() {
     if !maps_present() {
         return;
     }
     let mut mgr = RoomManager::new("sss", 20);
-    // SSS:fyz64 is created at startup on Burg.
-    assert!(mgr.try_get_or_create("SSS:fyz64", Some("burg")).is_ok());
-    assert!(mgr.try_get_or_create("SSS:fyz64", Some("sandstorm")).is_err());
+    // SSS:fyz64 is created at startup on Burg (map_index 0).
+    let burg_id = {
+        let room = mgr.try_get_or_create("SSS:fyz64", Some("burg")).expect("burg hint");
+        assert_eq!(room.world.map_index, 0);
+        room.game_id.clone()
+    };
+    assert_eq!(burg_id, "VA:fyz64");
+
+    // Asking for Sandstorm (map_index 2) against SSS:fyz64 must NOT error and must NOT
+    // mutate VA:fyz64. It must route to a separate room running map_index 2.
+    let sand_id = {
+        let room = mgr
+            .try_get_or_create("SSS:fyz64", Some("sandstorm"))
+            .expect("sandstorm hint on existing burg room");
+        assert_eq!(room.world.map_index, 2);
+        room.game_id.clone()
+    };
+    assert_ne!(sand_id, "VA:fyz64");
+    assert_eq!(mgr.rooms["VA:fyz64"].world.map_index, 0, "existing room map must stay Burg");
+    assert_eq!(mgr.rooms[&sand_id].world.map_index, 2);
+
+    // A second request for map 2 on the same base gameId reuses the same alternate room.
+    let sand_id_2 = mgr
+        .try_get_or_create("SSS:fyz64", Some("2"))
+        .expect("numeric hint for same map")
+        .game_id
+        .clone();
+    assert_eq!(sand_id_2, sand_id);
+
+    // An unknown map hint against an existing room still fails and creates nothing.
+    let count_before = mgr.rooms.len();
+    assert!(mgr.try_get_or_create("SSS:fyz64", Some("999")).is_err());
+    assert_eq!(mgr.rooms.len(), count_before);
 }
 
 #[test]

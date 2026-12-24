@@ -11,7 +11,9 @@ fn main() {
             .ok()
             .and_then(|s| s.parse().ok())
             .unwrap_or(3000),
-        region: env::var("KR_REGION").unwrap_or_else(|_| "sss".to_string()),
+        region: env::var("KR_REGION")
+            .map(|v| kr_server::room::resolve_backend_region(&v))
+            .unwrap_or_else(|_| kr_server::room::DEFAULT_REGION.to_string()),
         tick_rate: env::var("KR_TICK_RATE")
             .ok()
             .and_then(|s| s.parse().ok())
@@ -40,6 +42,11 @@ fn main() {
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty());
 
+    let mut assets_dir: Option<String> = env::var("KR_ASSETS_DIR")
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
+
     let mut args = env::args().skip(1);
     while let Some(arg) = args.next() {
         match arg.as_str() {
@@ -62,7 +69,7 @@ fn main() {
             }
             "--region" => {
                 if let Some(v) = args.next() {
-                    cfg.region = v;
+                    cfg.region = kr_server::room::resolve_backend_region(&v);
                 }
             }
             "--tick-rate" => {
@@ -95,17 +102,30 @@ fn main() {
                     bot_weights_path = Some(v);
                 }
             }
+            "--assets-dir" => {
+                if let Some(v) = args.next() {
+                    let trimmed = v.trim();
+                    if !trimmed.is_empty() {
+                        assets_dir = Some(trimmed.to_string());
+                    }
+                }
+            }
             "--help" | "-h" => {
                 println!(
                     "kr-server [--bind HOST:PORT] [--public-host HOST] [--public-port PORT] \
                      [--region REGION] [--tick-rate HZ] [--strict-ahnum] \
                      [--lobby-bots N] [--no-lobby-bots] [--session-file PATH] \
-                     [--bot-weights PATH]"
+                     [--bot-weights PATH] [--assets-dir PATH]"
                 );
                 return;
             }
             _ => {}
         }
+    }
+
+    if let Some(ref dir) = assets_dir {
+        env::set_var("KR_ASSETS_DIR", dir);
+        env::set_var("KRUNKER_NATIVE_ASSETS_DIR", dir);
     }
 
     if let Some(ref weights_path) = bot_weights_path {
@@ -129,8 +149,13 @@ fn main() {
         cfg.state_file.clone(),
     );
     println!(
-        "kr-server listening on http://{} (public {}:{}, region {}, tick {}Hz)",
-        server.local_addr, cfg.public_host, cfg.public_port, cfg.region, cfg.tick_rate
+        "kr-server listening on http://{} (public {}:{}, region {}, tick {}Hz, assets {})",
+        server.local_addr,
+        cfg.public_host,
+        cfg.public_port,
+        cfg.region,
+        cfg.tick_rate,
+        kr_assets::tex_loader::native_assets_dir().display()
     );
     server.wait();
 }

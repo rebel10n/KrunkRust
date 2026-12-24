@@ -266,7 +266,7 @@ impl WsHandshakeParams {
         }
 
         if game_id.is_empty() {
-            game_id = "SSS:fyz64".to_string();
+            game_id = crate::room::DEFAULT_LOBBY_GAME_ID.to_string();
         }
         Self {
             game_id,
@@ -1056,15 +1056,16 @@ pub fn parse_client_packet_adaptive(
 /// Convert Krunker 8-way `moveDir` (`krunker_link.c:13`: `1` = forward, `3` = right, `5` = back,
 /// `7` = left, `-1` = idle) to `(forward, right)`.
 pub fn axes_from_move_dir(move_dir: i64) -> (f32, f32) {
+    let d = std::f32::consts::FRAC_1_SQRT_2;
     match move_dir {
         1 => (1.0, 0.0),
-        2 => (0.7071, 0.7071),
+        2 => (d, d),
         3 => (0.0, 1.0),
-        4 => (-0.7071, 0.7071),
+        4 => (-d, d),
         5 => (-1.0, 0.0),
-        6 => (-0.7071, -0.7071),
+        6 => (-d, -d),
         7 => (0.0, -1.0),
-        0 => (0.7071, -0.7071),
+        0 => (d, -d),
         _ => (0.0, 0.0),
     }
 }
