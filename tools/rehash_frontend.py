@@ -1,10 +1,20 @@
 #!/usr/bin/env python3
-"""Content-hash publisher for the KrunkRust web frontend.
+"""Rehash frontend assets safely without breaking cached or live references.
 
-Strips ?v=perfN query-string hacks, rewrites mutable assets with 12-char
-SHA-256 content hashes in dependency order, updates window.KR_FILES and
-window.KR_BUILD_ID in index.html, regenerates .gz and .zst sidecars, and
-deletes superseded hash copies only after references are updated.
+Default behavior keeps the old hashed filenames on disk as aliases because
+assets are served with `Cache-Control: public, max-age=31536000, immutable`.
+After rewriting references across all active text files, the script scans the
+whole tree (including decompressed `.gz` and `.zst` sidecars and `pkg-gl/*.js`)
+and exits non-zero if:
+  1. Any explicitly forbidden or replaced hash/filename survives in an active file.
+  2. Any retired hash (from `*.retired*` files or superseded versions of an active
+     `window.KR_FILES` entry) survives in any active file or sidecar.
+  3. Any hashed asset reference (`<stem>-<12hex>.<ext>`) in an active text file
+     or sidecar points to a missing file on disk.
+  4. Any `.gz` or `.zst` sidecar does not match its uncompressed parent bytes.
+
+Supports `--remote <ssh-target>:<dir>` (for example `edge:/var/www/krunker-frontend`)
+to execute verification or rehashing directly against the edge tree over SSH.
 """
 
 from __future__ import annotations
@@ -20,62 +30,127 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
 
-PERF_QUERY_RE = re.compile(r"\?v=perf\d+")
-KR_BUILD_ID_RE = re.compile(
-    r'(window\.KR_BUILD_ID\s*=\s*")([0-9a-fA-F]+)(")'
+TEXT_EXTS = {
+    ".html",
+    ".htm",
+    ".js",
+    ".mjs",
+    ".cjs",
+    ".json",
+    ".css",
+    ".txt",
+    ".xml",
+    ".svg",
+    ".map",
+}
+
+HASHED_NAME_RE = re.compile(r"^(?P<stem>.+)-(?P<hash>[0-9a-f]{12})(?P<ext>\.[^.]+)$")
+HASHED_REF_RE = re.compile(
+    rb"(?<![0-9a-zA-Z_-])(?P<ref>(?:[a-zA-Z0-9_.-]+/)*[a-zA-Z0-9_.-]+-[0-9a-f]{12}\.(?:js|mjs|cjs|wasm|json|bin|txt|css))(?![0-9a-zA-Z_.-])"
 )
-KR_FILES_RE = re.compile(
-    r"(window\.KR_FILES\s*=\s*)(\{[^}]*\})"
-)
-
-# Processed in strict dependency order so downstream hashes include updated
-# upstream filenames. (logical_key, is_text)
-MUTABLE_ASSETS: List[Tuple[str, bool]] = [
-    ("frvr-config.js", True),
-    ("glcache.js", True),
-    ("netguard.js", True),
-    ("pkg-gl/kr_app.js", True),
-    ("pkg-gl/kr_app_bg.wasm", False),
-    ("pkg-gl/kr_app_bg.deferred.wasm", False),
-    ("worker.js", True),
-    ("main.js", True),
-]
+KR_FILES_RE = re.compile(r"(window\.KR_FILES\s*=\s*)(\{[^}]*\})")
+KR_BUILD_ID_RE = re.compile(r'(window\.KR_BUILD_ID\s*=\s*")([0-9a-fA-F]+)(")')
+SCRIPT_TAG_RE = re.compile(r"<script\b([^>]*)>(.*?)</script>", re.IGNORECASE | re.DOTALL)
+SRC_ATTR_RE = re.compile(r"""(\bsrc\s*=\s*)(["'])(.*?)\2""", re.IGNORECASE)
 
 
-def split_logical_key(logical_key: str) -> Tuple[str, str, str]:
-    """Return (subdir, stem, ext) for a logical key like pkg-gl/kr_app_bg.deferred.wasm."""
-    p = Path(logical_key)
-    subdir = "" if str(p.parent) == "." else p.parent.as_posix()
-    return subdir, p.stem, p.suffix
+def _normalize_src_hash(src: str) -> str:
+    """Normalize a hashed asset filename inside a src attribute to <stem>-<HASH><ext>."""
+    p = Path(src)
+    m = HASHED_NAME_RE.match(p.name)
+    if not m:
+        return src
+    norm_name = f"{m.group('stem')}-<HASH>{m.group('ext')}"
+    if "/" not in src:
+        return norm_name
+    prefix = src.rsplit("/", 1)[0]
+    return f"{prefix}/{norm_name}"
 
 
-def sha256_prefix(data: bytes, length: int = 12) -> str:
-    return hashlib.sha256(data).hexdigest()[:length]
+def _script_signature(html_text: str) -> list[tuple[str, str]]:
+    """Return ordered list of (normalized_attrs, has_kr_sdk_script_call) for every <script> tag."""
+    sig: list[tuple[str, str]] = []
+    for m in SCRIPT_TAG_RE.finditer(html_text):
+        attrs = m.group(1)
+        body = m.group(2)
+        norm_attrs = SRC_ATTR_RE.sub(
+            lambda sm: f"{sm.group(1)}{sm.group(2)}{_normalize_src_hash(sm.group(3))}{sm.group(2)}",
+            attrs,
+        )
+        norm_attrs = re.sub(r"\s+", " ", norm_attrs).strip()
+        marker = "kr_sdk_script" if "__krSdkScript" in body else ""
+        sig.append((norm_attrs, marker))
+    return sig
 
 
-def build_id_for_manifest(manifest: Dict[str, str]) -> str:
-    canonical = json.dumps(
-        manifest, sort_keys=True, separators=(",", ":")
-    ).encode("utf-8")
-    return sha256_prefix(canonical, 16)
+def verify_index_script_invariants(orig_html: str, new_html: str) -> list[str]:
+    """Fail if script tag count, order, attributes, or SDK load ordering changed."""
+    errs: list[str] = []
+    orig_sig = _script_signature(orig_html)
+    new_sig = _script_signature(new_html)
+    if len(orig_sig) != len(new_sig):
+        errs.append(f"script tag count changed: {len(orig_sig)} -> {len(new_sig)}")
+    elif orig_sig != new_sig:
+        for i, (old_s, new_s) in enumerate(zip(orig_sig, new_sig), 1):
+            if old_s != new_s:
+                errs.append(f"script tag #{i} changed: {old_s!r} -> {new_s!r}")
+
+    errs.extend(verify_sdk_load_order(new_html))
+    return errs
 
 
-def hashed_rel_path(logical_key: str, digest12: str) -> str:
-    subdir, stem, ext = split_logical_key(logical_key)
-    filename = f"{stem}-{digest12}{ext}"
-    return f"{subdir}/{filename}" if subdir else filename
+def verify_sdk_load_order(html_text: str) -> list[str]:
+    """Ensure sdkguard loads before any inline __krSdkScript() invocation and FRVR SDK refs remain."""
+    errs: list[str] = []
+    sdkguard_pos = -1
+    first_call_pos = -1
+    for m in SCRIPT_TAG_RE.finditer(html_text):
+        attrs = m.group(1)
+        body = m.group(2)
+        sm = SRC_ATTR_RE.search(attrs)
+        if sm and "sdkguard-" in sm.group(3) and sdkguard_pos == -1:
+            sdkguard_pos = m.start()
+        if "__krSdkScript(" in body and first_call_pos == -1:
+            first_call_pos = m.start()
+    if first_call_pos != -1 and sdkguard_pos == -1:
+        errs.append("index.html calls __krSdkScript() but has no <script src='...sdkguard-...'> tag")
+    elif first_call_pos != -1 and sdkguard_pos > first_call_pos:
+        errs.append("index.html loads sdkguard after the first __krSdkScript() call")
+    if "frvr-sdk.min-" not in html_text:
+        errs.append("index.html is missing frvr-sdk.min- reference")
+    if "frvr-channel-web.min-" not in html_text:
+        errs.append("index.html is missing frvr-channel-web.min- reference")
+    return errs
 
 
-def atomic_write_bytes(path: Path, data: bytes) -> None:
-    """Write via temp file in the same directory so readers never see partial files."""
-    path.parent.mkdir(parents=True, exist_ok=True)
+def sha256_bytes(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def is_ignored_file(rel: str, name: str) -> bool:
+    if (
+        name.endswith(".bak")
+        or name.endswith(".prev")
+        or name.endswith(".orig")
+        or ".bak-" in name
+        or ".prev-" in name
+        or ".retired" in name
+    ):
+        return True
+    if rel == "MANIFEST.tsv" or rel.startswith("MANIFEST.tsv."):
+        return True
+    if rel.startswith(("snapshot/", "builds/")):
+        return True
+    return False
+
+
+def atomic_write(path: Path, data: bytes, mode: int = 0o644) -> None:
     fd, tmp_name = tempfile.mkstemp(dir=str(path.parent), prefix=f".{path.name}.")
     try:
         with os.fdopen(fd, "wb") as f:
             f.write(data)
-        os.chmod(tmp_name, 0o644)
+        os.chmod(tmp_name, mode)
         os.replace(tmp_name, path)
     except Exception:
         if os.path.exists(tmp_name):
@@ -83,267 +158,509 @@ def atomic_write_bytes(path: Path, data: bytes) -> None:
         raise
 
 
-def write_compressed_sidecars(path: Path, data: bytes, zstd_bin: Optional[str]) -> None:
-    gz_path = path.with_name(path.name + ".gz")
-    gz_data = gzip.compress(data, compresslevel=9, mtime=0)
-    atomic_write_bytes(gz_path, gz_data)
-
-    if zstd_bin:
-        zst_path = path.with_name(path.name + ".zst")
-        fd, tmp_name = tempfile.mkstemp(
-            dir=str(path.parent), prefix=f".{zst_path.name}."
+def write_sidecars(path: Path, data: bytes, write_gz: bool = True, write_zst: bool = True) -> None:
+    if write_gz:
+        gz_bytes = gzip.compress(data, compresslevel=9, mtime=0)
+        atomic_write(path.with_name(path.name + ".gz"), gz_bytes)
+    if write_zst and shutil.which("zstd"):
+        zst_tmp = path.with_name(path.name + ".zst.tmp")
+        proc = subprocess.run(
+            ["zstd", "-q", "-19", "-f", "-o", str(zst_tmp), str(path)],
+            capture_output=True,
+            text=True,
+            check=False,
         )
-        os.close(fd)
-        try:
-            proc = subprocess.run(
-                [zstd_bin, "-q", "-f", "-19", str(path), "-o", tmp_name],
-                check=False,
-                capture_output=True,
-                text=True,
-            )
-            if proc.returncode != 0:
-                raise RuntimeError(
-                    f"zstd failed for {path}: {proc.stderr.strip()}"
-                )
-            os.chmod(tmp_name, 0o644)
-            os.replace(tmp_name, zst_path)
-        except Exception:
-            if os.path.exists(tmp_name):
-                os.unlink(tmp_name)
-            raise
+        if proc.returncode != 0:
+            if zst_tmp.exists():
+                zst_tmp.unlink()
+            raise RuntimeError(f"zstd failed for {path}: {proc.stderr.strip()}")
+        os.chmod(zst_tmp, 0o644)
+        os.replace(zst_tmp, path.with_name(path.name + ".zst"))
 
 
-def find_active_asset_path(
-    root: Path, logical_key: str, manifest: Dict[str, str]
-) -> Optional[Path]:
-    mapped = manifest.get(logical_key)
-    if mapped:
-        candidate = root / mapped
-        if candidate.is_file():
-            return candidate
-
-    subdir, stem, ext = split_logical_key(logical_key)
-    base_dir = root / subdir if subdir else root
-    if not base_dir.is_dir():
-        return None
-
-    pattern = re.compile(rf"^{re.escape(stem)}-[0-9a-f]{{12}}{re.escape(ext)}$")
-    matches = sorted(
-        (p for p in base_dir.iterdir() if p.is_file() and pattern.match(p.name)),
-        key=lambda p: p.stat().st_mtime,
-        reverse=True,
-    )
-    if matches:
-        return matches[0]
-
-    unhashed = base_dir / f"{stem}{ext}"
-    if unhashed.is_file():
-        return unhashed
-    return None
+def read_payload(path: Path) -> bytes:
+    name = path.name
+    if name.endswith(".gz"):
+        with gzip.open(path, "rb") as f:
+            return f.read()
+    if name.endswith(".zst"):
+        proc = subprocess.run(["zstd", "-dc", str(path)], capture_output=True, check=False)
+        if proc.returncode != 0:
+            raise RuntimeError(f"zstd -dc failed for {path}: {proc.stderr.decode('latin1', 'replace')}")
+        return proc.stdout
+    return path.read_bytes()
 
 
-def replace_asset_refs(text: str, rename_map: Dict[str, str]) -> str:
-    """Replace old relative paths and basenames with new hashed names."""
-    out = text
-    for old_rel, new_rel in rename_map.items():
-        if old_rel == new_rel:
-            continue
-        out = out.replace(old_rel, new_rel)
-        old_name = Path(old_rel).name
-        new_name = Path(new_rel).name
-        if old_name != new_name:
-            out = out.replace(old_name, new_name)
+def hashed_name_for(rel: str, data: bytes) -> str:
+    p = Path(rel)
+    digest12 = sha256_bytes(data)[:12]
+    m = HASHED_NAME_RE.match(p.name)
+    if m:
+        new_name = f"{m.group('stem')}-{digest12}{m.group('ext')}"
+    else:
+        new_name = f"{p.stem}-{digest12}{p.suffix}"
+    return str(p.parent / new_name) if str(p.parent) != "." else new_name
+
+
+def parse_mapping(spec: str) -> tuple[str, str]:
+    if "=" not in spec:
+        raise argparse.ArgumentTypeError(f"Expected OLD=NEW, got {spec!r}")
+    old, new = spec.split("=", 1)
+    old = old.lstrip("./")
+    new = new.lstrip("./")
+    if not old or not new:
+        raise argparse.ArgumentTypeError(f"Empty path in mapping {spec!r}")
+    return old, new
+
+
+def collect_active_text_files(root: Path) -> list[Path]:
+    out: list[Path] = []
+    for dp, _, fns in os.walk(root):
+        for fn in sorted(fns):
+            fp = Path(dp) / fn
+            rel = fp.relative_to(root).as_posix()
+            if is_ignored_file(rel, fn):
+                continue
+            if fn.endswith((".gz", ".zst")):
+                continue
+            if fp.suffix.lower() in TEXT_EXTS:
+                out.append(fp)
     return out
 
 
-def parse_index_manifest(index_text: str) -> Tuple[Optional[str], Dict[str, str]]:
-    build_match = KR_BUILD_ID_RE.search(index_text)
-    old_build_id = build_match.group(2) if build_match else None
+def parse_kr_files(root: Path) -> dict[str, str]:
+    index_fp = root / "index.html"
+    if not index_fp.is_file():
+        return {}
+    text = index_fp.read_text("utf-8", errors="replace")
+    m = KR_FILES_RE.search(text)
+    if not m:
+        return {}
+    try:
+        obj = json.loads(m.group(2))
+        if isinstance(obj, dict):
+            return {str(k): str(v) for k, v in obj.items()}
+    except Exception:
+        pass
+    return {}
 
-    files_match = KR_FILES_RE.search(index_text)
-    if not files_match:
-        raise ValueError("index.html does not contain window.KR_FILES = {...}")
-    manifest = json.loads(files_match.group(2))
-    if not isinstance(manifest, dict):
-        raise ValueError("window.KR_FILES is not a JSON object")
-    return old_build_id, {str(k): str(v) for k, v in manifest.items()}
+
+def update_build_id_in_index(root: Path, dry_run: bool) -> bool:
+    index_fp = root / "index.html"
+    if not index_fp.is_file():
+        return False
+    orig = index_fp.read_text("utf-8")
+    m = KR_FILES_RE.search(orig)
+    bm = KR_BUILD_ID_RE.search(orig)
+    if not m or not bm:
+        return False
+    try:
+        manifest = json.loads(m.group(2))
+    except Exception:
+        return False
+    canonical = json.dumps(manifest, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    new_build_id = sha256_bytes(canonical)[:16]
+    if new_build_id == bm.group(2):
+        return False
+    updated = KR_BUILD_ID_RE.sub(lambda mm: mm.group(1) + new_build_id + mm.group(3), orig, count=1)
+    if not dry_run:
+        data = updated.encode("utf-8")
+        atomic_write(index_fp, data)
+        if index_fp.with_name(index_fp.name + ".gz").exists() or index_fp.with_name(index_fp.name + ".zst").exists():
+            write_sidecars(index_fp, data, write_gz=True, write_zst=index_fp.with_name(index_fp.name + ".zst").exists())
+    return True
 
 
-def find_superseded_files(
-    root: Path, logical_key: str, active_rel: str
-) -> List[Path]:
-    subdir, stem, ext = split_logical_key(logical_key)
-    base_dir = root / subdir if subdir else root
-    if not base_dir.is_dir():
-        return []
+def discover_tree_state(root: Path) -> tuple[set[str], set[str], set[str]]:
+    """Return (active_rels, active_basenames, retired_names)."""
+    active_rels: set[str] = set()
+    active_basenames: set[str] = set()
+    retired_names: set[str] = set()
 
-    active_name = Path(active_rel).name
-    pattern = re.compile(
-        rf"^{re.escape(stem)}-[0-9a-f]{{12}}{re.escape(ext)}(?:\.(?:gz|zst))?$"
+    for dp, _, fns in os.walk(root):
+        for fn in sorted(fns):
+            fp = Path(dp) / fn
+            rel = fp.relative_to(root).as_posix()
+            if rel.startswith(("snapshot/", "builds/")):
+                continue
+            if ".retired" in fn:
+                base = fn.split(".retired", 1)[0]
+                if base.endswith(".gz"):
+                    base = base[:-3]
+                elif base.endswith(".zst"):
+                    base = base[:-4]
+                if HASHED_NAME_RE.match(base):
+                    retired_names.add(base)
+                continue
+            if is_ignored_file(rel, fn):
+                continue
+            if fn.endswith((".gz", ".zst")):
+                continue
+            active_rels.add(rel)
+            active_basenames.add(fn)
+
+    # A retired name that was restored as an active alias is no longer missing/retired.
+    retired_names -= active_basenames
+    return active_rels, active_basenames, retired_names
+
+
+def verify_tree_integrity(
+    root: Path,
+    forbidden: set[str],
+    alias_files: set[str],
+    check_refs: bool = True,
+    check_sidecars: bool = True,
+) -> list[tuple[str, str, str]]:
+    """Scan all active files (uncompressed, .gz, .zst) for:
+      - explicit forbidden patterns
+      - retired hashes (from *.retired* files not currently active)
+      - superseded hashes (an active KR_FILES bundle referencing an older hash of another KR_FILES asset)
+      - broken hashed references (pointing to nonexistent active files)
+      - sidecar byte mismatches (.gz/.zst != uncompressed parent)
+
+    Returns list of (rel_path, kind, detail).
+    """
+    active_rels, active_basenames, retired_names = discover_tree_state(root)
+    kr_files = parse_kr_files(root)
+    kr_active_rels = set(kr_files.values())
+    kr_active_rels.add("index.html")
+    # Map (subdir, stem, ext) -> active hashed filename from index.html KR_FILES
+    kr_stem_to_active: dict[tuple[str, str, str], str] = {}
+    for _, rel_val in kr_files.items():
+        p = Path(rel_val)
+        m = HASHED_NAME_RE.match(p.name)
+        if m:
+            subdir = "" if str(p.parent) == "." else p.parent.as_posix()
+            kr_stem_to_active[(subdir, m.group("stem"), m.group("ext"))] = p.name
+
+    all_forbidden = set(forbidden) | retired_names
+    rx_forbidden = (
+        re.compile(b"|".join(re.escape(s.encode("utf-8")) for s in sorted(all_forbidden)))
+        if all_forbidden
+        else None
     )
-    stale: List[Path] = []
-    for p in sorted(base_dir.iterdir()):
-        if not p.is_file() or not pattern.match(p.name):
-            continue
-        if p.name in (active_name, f"{active_name}.gz", f"{active_name}.zst"):
-            continue
-        stale.append(p)
-    return stale
 
+    errors: list[tuple[str, str, str]] = []
 
-def process_frontend(root: Path, dry_run: bool, compress: bool) -> int:
-    index_path = root / "index.html"
-    if not index_path.is_file():
-        print(f"error: {index_path} not found", file=sys.stderr)
-        return 1
+    for dp, _, fns in os.walk(root):
+        for fn in sorted(fns):
+            fp = Path(dp) / fn
+            rel = fp.relative_to(root).as_posix()
+            if is_ignored_file(rel, fn):
+                continue
 
-    zstd_bin = shutil.which("zstd") if compress else None
-    if compress and not zstd_bin:
-        print("warn: zstd not found on PATH; skipping .zst sidecars")
+            is_sidecar = fn.endswith((".gz", ".zst"))
+            base_rel = rel[:-3] if rel.endswith(".gz") else (rel[:-4] if rel.endswith(".zst") else rel)
+            base_fp = root / base_rel
 
-    orig_index_bytes = index_path.read_bytes()
-    orig_index_text = orig_index_bytes.decode("utf-8")
-    old_build_id, manifest = parse_index_manifest(orig_index_text)
-    new_manifest = dict(manifest)
-    rename_map: Dict[str, str] = {}
-    changes = 0
+            if base_rel in alias_files:
+                continue
 
-    for logical_key, is_text in MUTABLE_ASSETS:
-        active_path = find_active_asset_path(root, logical_key, manifest)
-        if active_path is None:
-            print(f"skip: {logical_key} (not present)")
-            continue
-
-        old_rel = active_path.relative_to(root).as_posix()
-        raw_bytes = active_path.read_bytes()
-
-        if is_text:
-            text = raw_bytes.decode("utf-8")
-            updated_text = PERF_QUERY_RE.sub("", text)
-            updated_text = replace_asset_refs(updated_text, rename_map)
-            final_bytes = updated_text.encode("utf-8")
-            stripped_perf = len(PERF_QUERY_RE.findall(text))
-        else:
-            final_bytes = raw_bytes
-            stripped_perf = 0
-
-        digest12 = sha256_prefix(final_bytes, 12)
-        new_rel = hashed_rel_path(logical_key, digest12)
-        new_path = root / new_rel
-
-        new_manifest[logical_key] = new_rel
-        rename_map[old_rel] = new_rel
-
-        needs_write = (new_rel != old_rel) or (final_bytes != raw_bytes) or not new_path.is_file()
-        needs_sidecars = False
-        if compress and new_path.is_file():
-            if not new_path.with_name(new_path.name + ".gz").is_file():
-                needs_sidecars = True
-            if zstd_bin and not new_path.with_name(new_path.name + ".zst").is_file():
-                needs_sidecars = True
-
-        if needs_write or stripped_perf > 0 or needs_sidecars:
-            changes += 1
-            note = []
-            if old_rel != new_rel:
-                note.append(f"{old_rel} -> {new_rel}")
+            # Only scan text files (or sidecars of text files) for string/ref checks,
+            # plus sidecar integrity for ALL files including .wasm.
+            if is_sidecar and check_sidecars:
+                if not base_fp.is_file():
+                    errors.append((rel, "ORPHAN_SIDECAR", f"missing parent {base_rel}"))
+                    continue
+                try:
+                    sidecar_data = read_payload(fp)
+                    parent_data = base_fp.read_bytes()
+                    if sidecar_data != parent_data:
+                        errors.append((rel, "SIDECAR_MISMATCH", f"decompressed bytes differ from {base_rel}"))
+                except Exception as exc:
+                    errors.append((rel, "READ_ERROR", str(exc)))
+                    continue
+                data = sidecar_data
             else:
-                note.append(f"{new_rel} (unchanged hash)")
-            if stripped_perf:
-                note.append(f"stripped {stripped_perf} ?v=perfN")
-            if needs_sidecars and not needs_write:
-                note.append("rebuild sidecars")
-            print(f"{'[dry-run] ' if dry_run else ''}update: {', '.join(note)}")
-            if not dry_run:
-                if needs_write or stripped_perf > 0:
-                    atomic_write_bytes(new_path, final_bytes)
-                if compress:
-                    write_compressed_sidecars(new_path, final_bytes, zstd_bin)
-        else:
-            print(f"ok: {logical_key} -> {new_rel}")
+                if base_fp.suffix.lower() not in TEXT_EXTS:
+                    continue
+                try:
+                    data = read_payload(fp)
+                except Exception as exc:
+                    errors.append((rel, "READ_ERROR", str(exc)))
+                    continue
 
-    new_build_id = build_id_for_manifest(new_manifest)
-    sorted_manifest = dict(sorted(new_manifest.items()))
-    manifest_json = json.dumps(sorted_manifest, separators=(",", ":"))
+            if base_fp.suffix.lower() not in TEXT_EXTS:
+                continue
 
-    new_index_text = PERF_QUERY_RE.sub("", orig_index_text)
-    perf_in_index = len(PERF_QUERY_RE.findall(orig_index_text))
-    new_index_text = replace_asset_refs(new_index_text, rename_map)
-    new_index_text = KR_FILES_RE.sub(
-        lambda m: m.group(1) + manifest_json, new_index_text, count=1
-    )
-    if old_build_id is not None:
-        new_index_text = KR_BUILD_ID_RE.sub(
-            lambda m: m.group(1) + new_build_id + m.group(3),
-            new_index_text,
-            count=1,
-        )
+            if rx_forbidden is not None:
+                for m in rx_forbidden.finditer(data):
+                    hit = m.group(0).decode("utf-8", "replace")
+                    kind = "RETIRED_REF" if hit in retired_names else "FORBIDDEN_REF"
+                    errors.append((rel, kind, f"byte {m.start()}: {hit}"))
 
-    new_index_bytes = new_index_text.encode("utf-8")
-    index_changed = new_index_bytes != orig_index_bytes
-    if index_changed:
-        changes += 1
-        print(
-            f"{'[dry-run] ' if dry_run else ''}update: index.html "
-            f"(build_id {old_build_id} -> {new_build_id}, "
-            f"stripped {perf_in_index} ?v=perfN)"
-        )
-        if not dry_run:
-            atomic_write_bytes(index_path, new_index_bytes)
-            if compress:
-                write_compressed_sidecars(index_path, new_index_bytes, zstd_bin)
-    else:
-        print(f"ok: index.html (build_id {new_build_id})")
+            if check_refs:
+                parent_dir = Path(base_rel).parent.as_posix()
+                seen_missing: set[str] = set()
+                seen_superseded: set[str] = set()
+                is_live_entry = base_rel in kr_active_rels
+                for m in HASHED_REF_RE.finditer(data):
+                    ref = m.group("ref").decode("utf-8", "replace")
+                    ref_p = Path(ref)
+                    ref_m = HASHED_NAME_RE.match(ref_p.name)
+                    if is_live_entry and ref_m and ref not in seen_superseded:
+                        ref_subdir = "" if str(ref_p.parent) == "." else ref_p.parent.as_posix()
+                        key = (ref_subdir, ref_m.group("stem"), ref_m.group("ext"))
+                        expected = kr_stem_to_active.get(key)
+                        if expected is None and ref_subdir == "":
+                            # Also check if stem exists under any subdir? No, avoid false positives across subdirs.
+                            pass
+                        if expected and expected != ref_p.name:
+                            seen_superseded.add(ref)
+                            errors.append(
+                                (rel, "SUPERSEDED_REF", f"byte {m.start()}: references {ref} but KR_FILES active is {expected}")
+                            )
+                    if ref in seen_missing:
+                        continue
+                    # Resolve either from root or relative to parent_dir.
+                    candidates = [ref]
+                    if parent_dir != ".":
+                        candidates.append(f"{parent_dir}/{ref}")
+                    if any(c in active_rels for c in candidates) or ref_p.name in active_basenames:
+                        continue
+                    seen_missing.add(ref)
+                    errors.append((rel, "MISSING_REF", f"byte {m.start()}: {ref} does not exist"))
 
-    # Delete superseded hash copies only after index.html points to the new ones.
-    for logical_key, _ in MUTABLE_ASSETS:
-        active_rel = new_manifest.get(logical_key)
-        if not active_rel:
+    index_fp = root / "index.html"
+    if index_fp.is_file():
+        for msg in verify_sdk_load_order(index_fp.read_text("utf-8", errors="replace")):
+            errors.append(("index.html", "SDK_ORDER", msg))
+
+    return errors
+
+
+def apply_replacements(
+    root: Path, replacements: dict[str, str], cascade_js: bool, dry_run: bool
+) -> tuple[list[str], dict[str, str]]:
+    """Rewrite references across all active text files (including pkg-gl/*.js)."""
+    modified: list[str] = []
+    cascaded: dict[str, str] = {}
+
+    for fp in collect_active_text_files(root):
+        rel = fp.relative_to(root).as_posix()
+        if rel in replacements:
             continue
-        for stale in find_superseded_files(root, logical_key, active_rel):
-            changes += 1
-            rel = stale.relative_to(root).as_posix()
-            print(f"{'[dry-run] ' if dry_run else ''}remove: {rel}")
-            if not dry_run:
-                stale.unlink()
+        raw = fp.read_bytes()
+        updated = raw
+        for old, new in replacements.items():
+            old_b = old.encode("utf-8")
+            new_b = new.encode("utf-8")
+            if old_b in updated:
+                updated = updated.replace(old_b, new_b)
+            old_name_b = Path(old).name.encode("utf-8")
+            new_name_b = Path(new).name.encode("utf-8")
+            if old_name_b != old_b and old_name_b in updated:
+                updated = updated.replace(old_name_b, new_name_b)
+        if updated == raw:
+            continue
 
-    print(
-        f"done: {'dry-run ' if dry_run else ''}{changes} change(s), "
-        f"build_id={new_build_id}"
-    )
-    return 0
+        if rel == "index.html":
+            inv_errs = verify_index_script_invariants(
+                raw.decode("utf-8", errors="replace"),
+                updated.decode("utf-8", errors="replace"),
+            )
+            if inv_errs:
+                raise RuntimeError(
+                    "index.html script-tag invariant failed before write: " + "; ".join(inv_errs)
+                )
+
+        if cascade_js and fp.suffix.lower() in {".js", ".mjs"} and HASHED_NAME_RE.match(fp.name):
+            new_rel = hashed_name_for(rel, updated)
+            if new_rel != rel:
+                cascaded[rel] = new_rel
+                if not dry_run:
+                    new_fp = root / new_rel
+                    atomic_write(new_fp, updated)
+                    write_sidecars(new_fp, updated)
+                modified.append(f"{rel} -> {new_rel}")
+                continue
+
+        if not dry_run:
+            atomic_write(fp, updated)
+            if fp.with_name(fp.name + ".gz").exists() or fp.with_name(fp.name + ".zst").exists():
+                write_sidecars(fp, updated, write_gz=True, write_zst=fp.with_name(fp.name + ".zst").exists())
+        modified.append(rel)
+
+    return modified, cascaded
 
 
-def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
+def run_remote(remote_spec: str, forward_args: list[str]) -> int:
+    if ":" not in remote_spec:
+        print(f"error: --remote expects HOST:PATH, got {remote_spec!r}", file=sys.stderr)
+        return 1
+    host, remote_dir = remote_spec.split(":", 1)
+    script_bytes = Path(__file__).read_bytes()
+    cmd = ["ssh", host, "python3", "-", remote_dir, *forward_args]
+    proc = subprocess.run(cmd, input=script_bytes)
+    return proc.returncode
+
+
+def main() -> int:
     parser = argparse.ArgumentParser(
-        description="Content-hash mutable KrunkRust frontend assets and update index.html."
+        description="Safely rehash frontend assets and hard-fail if any stale or broken reference survives."
+    )
+    parser.add_argument("root", nargs="?", type=Path, help="Frontend root directory (omit if --remote is set)")
+    parser.add_argument(
+        "--remote",
+        metavar="HOST:DIR",
+        help="Run this script over SSH against HOST:DIR (e.g. edge:/var/www/krunker-frontend)",
     )
     parser.add_argument(
-        "frontend_dir",
-        nargs="?",
-        default="/var/www/krunker-frontend",
-        help="Path to frontend root directory (default: /var/www/krunker-frontend)",
+        "--replace",
+        action="append",
+        default=[],
+        type=parse_mapping,
+        metavar="OLD=NEW",
+        help="Replace references to OLD with NEW (repeatable)",
+    )
+    parser.add_argument(
+        "--rehash",
+        action="append",
+        default=[],
+        metavar="RELPATH",
+        help="Compute content hash for RELPATH, copy to hashed name, and rewrite references",
+    )
+    parser.add_argument(
+        "--cascade",
+        action="store_true",
+        help="When a hashed .js/.mjs file is modified by a rewrite, copy it to its new hash and rewrite references to it",
+    )
+    parser.add_argument(
+        "--verify-only",
+        action="store_true",
+        help="Only verify tree integrity (no retired refs, no missing hashed refs, valid .gz/.zst sidecars)",
+    )
+    parser.add_argument(
+        "--forbid",
+        action="append",
+        default=[],
+        help="Additional substring that must not appear in any active file (uncompressed, .gz, or .zst)",
+    )
+    parser.add_argument(
+        "--allow-alias",
+        action="append",
+        default=[],
+        help="Relative path of an old alias file to skip during verification (repeatable)",
+    )
+    parser.add_argument(
+        "--no-check-refs",
+        action="store_true",
+        help="Skip referential integrity scan for missing hashed targets",
+    )
+    parser.add_argument(
+        "--no-check-sidecars",
+        action="store_true",
+        help="Skip .gz/.zst byte-equality verification",
     )
     parser.add_argument(
         "--dry-run",
         action="store_true",
-        help="Print planned changes without modifying files",
+        help="Report planned changes without modifying files",
     )
-    parser.add_argument(
-        "--no-compress",
-        action="store_true",
-        help="Skip generating .gz and .zst sidecar files",
-    )
-    return parser.parse_args(argv)
+    args = parser.parse_args()
 
+    if args.remote:
+        fwd: list[str] = []
+        for old, new in args.replace:
+            fwd.extend(["--replace", f"{old}={new}"])
+        for rel in args.rehash:
+            fwd.extend(["--rehash", rel])
+        if args.cascade:
+            fwd.append("--cascade")
+        if args.verify_only:
+            fwd.append("--verify-only")
+        for f in args.forbid:
+            fwd.extend(["--forbid", f])
+        for a in args.allow_alias:
+            fwd.extend(["--allow-alias", a])
+        if args.no_check_refs:
+            fwd.append("--no-check-refs")
+        if args.no_check_sidecars:
+            fwd.append("--no-check-sidecars")
+        if args.dry_run:
+            fwd.append("--dry-run")
+        return run_remote(args.remote, fwd)
 
-def main() -> int:
-    args = parse_args()
-    root = Path(args.frontend_dir).resolve()
+    if args.root is None:
+        parser.error("root directory is required unless --remote is specified")
+
+    root: Path = args.root.resolve()
     if not root.is_dir():
-        print(f"error: directory does not exist: {root}", file=sys.stderr)
+        print(f"error: root directory not found: {root}", file=sys.stderr)
         return 1
-    return process_frontend(root, dry_run=args.dry_run, compress=not args.no_compress)
+
+    replacements: dict[str, str] = {}
+    alias_files: set[str] = {a.lstrip("./") for a in args.allow_alias}
+
+    for old, new in args.replace:
+        replacements[old] = new
+        alias_files.add(old)
+
+    for rel_in in args.rehash:
+        rel = rel_in.lstrip("./")
+        src = root / rel
+        if not src.is_file():
+            print(f"error: file to rehash not found: {src}", file=sys.stderr)
+            return 1
+        data = src.read_bytes()
+        new_rel = hashed_name_for(rel, data)
+        if new_rel != rel:
+            if not args.dry_run:
+                dst = root / new_rel
+                atomic_write(dst, data)
+                write_sidecars(dst, data)
+            replacements[rel] = new_rel
+            alias_files.add(rel)
+            print(f"rehash: {rel} -> {new_rel} sha256={sha256_bytes(data)}")
+        else:
+            print(f"ok: {rel} already matches content hash")
+
+    forbidden: set[str] = set(args.forbid)
+    for old in replacements:
+        forbidden.add(old)
+        forbidden.add(Path(old).name)
+
+    if not args.verify_only and replacements:
+        pending = dict(replacements)
+        seen_repls: dict[str, str] = {}
+        while pending:
+            seen_repls.update(pending)
+            modified, cascaded = apply_replacements(root, pending, cascade_js=args.cascade, dry_run=args.dry_run)
+            for item in modified:
+                print(f"{'[dry-run] ' if args.dry_run else ''}updated: {item}")
+            pending = {}
+            for old_c, new_c in cascaded.items():
+                if old_c not in seen_repls:
+                    pending[old_c] = new_c
+                    alias_files.add(old_c)
+                    forbidden.add(old_c)
+                    forbidden.add(Path(old_c).name)
+                    print(f"cascade: {old_c} -> {new_c}")
+        if update_build_id_in_index(root, dry_run=args.dry_run):
+            print(f"{'[dry-run] ' if args.dry_run else ''}updated: index.html KR_BUILD_ID")
+
+    if args.dry_run and not args.verify_only:
+        print("[dry-run] skipping post-rewrite verification")
+        return 0
+
+    errors = verify_tree_integrity(
+        root,
+        forbidden=forbidden,
+        alias_files=alias_files,
+        check_refs=not args.no_check_refs,
+        check_sidecars=not args.no_check_sidecars,
+    )
+    if errors:
+        print(f"error: {len(errors)} integrity violation(s) found:", file=sys.stderr)
+        for rel, kind, detail in errors:
+            print(f"  [{kind}] {rel}: {detail}", file=sys.stderr)
+        return 2
+
+    print(
+        f"ok: verified 0 stale/missing references and valid .gz/.zst sidecars across active tree "
+        f"(explicit forbid patterns: {len(forbidden)})"
+    )
+    return 0
 
 
 if __name__ == "__main__":
