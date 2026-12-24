@@ -398,6 +398,58 @@ pub fn connect_and_join_live(
     connect_and_join_live_with_map(matchmaker_base, ws_base, game_id, client_key, loadout, None)
 }
 
+#[cfg(test)]
+pub(crate) fn is_transient_ws_error(err: &str) -> bool {
+    let low = err.to_ascii_lowercase();
+    low.contains("code 1000")
+        || low.contains("code 1001")
+        || low.contains("connection reset")
+        || low.contains("broken pipe")
+        || low.contains("unexpected eof")
+        || low.contains("connection aborted")
+        || low.contains("timed out")
+        || low.contains("eof")
+        || low.contains("websocket closed")
+        || low.contains("connection closed")
+}
+
+#[cfg(test)]
+pub(crate) fn connect_and_join_live_with_retry(
+    matchmaker_base: &str,
+    ws_base: &str,
+    game_id: &str,
+    client_key: &str,
+    loadout: &UiLoadoutState,
+    max_attempts: u32,
+    retry_delay_ms: u64,
+    label: &str,
+) -> Result<(MatchClient, Vec<String>, Vec<String>), String> {
+    let attempts = max_attempts.max(1);
+    let mut last_err = String::new();
+    for attempt in 1..=attempts {
+        match connect_and_join_live(matchmaker_base, ws_base, game_id, client_key, loadout) {
+            Ok(joined) => return Ok(joined),
+            Err(err) => {
+                let retryable = is_transient_ws_error(&err);
+                last_err = err;
+                if retryable && attempt < attempts {
+                    eprintln!(
+                        "LIVE JOIN RETRY: {label} attempt {attempt}/{attempts} hit transient error ({last_err}); retrying in {retry_delay_ms}ms"
+                    );
+                    std::thread::sleep(std::time::Duration::from_millis(retry_delay_ms));
+                    continue;
+                }
+                return Err(format!(
+                    "{label} failed on attempt {attempt}/{attempts} (retryable={retryable}): {last_err}"
+                ));
+            }
+        }
+    }
+    Err(format!(
+        "{label} failed after {attempts} attempts: {last_err}"
+    ))
+}
+
 pub fn connect_and_join_live_with_map(
     matchmaker_base: &str,
     ws_base: &str,
@@ -757,12 +809,15 @@ mod tests {
         let loadout = UiLoadoutState::default(); // class_index = 1 (Hunter)
         assert_eq!(loadout.class_index, 1);
 
-        let (mut client, c2s_trace, s2c_trace) = connect_and_join_live(
+        let (mut client, c2s_trace, s2c_trace) = connect_and_join_live_with_retry(
             DEFAULT_MATCHMAKER_BASE,
             DEFAULT_COORDINATOR_WS_BASE,
             DEFAULT_GAME_ID,
             client_key,
             &loadout,
+            5,
+            2_000,
+            "connect and join public edge as Hunter",
         )
         .expect("connect and join public edge as Hunter");
 
@@ -789,14 +844,24 @@ mod tests {
                 let waited = end_game_since.get_or_insert_with(Instant::now).elapsed();
                 if waited > Duration::from_secs(35) {
                     let _ = client.close();
-                    println!(
+                    let msg = format!(
                         "LIVE JOIN SKIP: joined cleanly (c2s={c2s_trace:?} s2c={s2c_trace:?}), but live room stayed in EndGame intermission for {:.1}s",
                         waited.as_secs_f64()
                     );
+                    eprintln!("{msg}");
+                    println!("{msg}");
                     return;
                 }
                 let q_noop = enc.encode_single_frame(INPUT_INTERVAL_MS as u32, 0.0, 0.0, -1, false, false, false, false, false);
-                let _ = client.send_packet(&C2sPacketId::Input, &q_noop);
+                if let Err(err) = client.send_packet(&C2sPacketId::Input, &q_noop) {
+                    let msg = format!(
+                        "LIVE JOIN SKIP: joined cleanly (c2s={c2s_trace:?} s2c={s2c_trace:?}), but socket closed during EndGame intermission after {:.1}s ({err})",
+                        waited.as_secs_f64()
+                    );
+                    eprintln!("{msg}");
+                    println!("{msg}");
+                    return;
+                }
                 let dl = Instant::now() + Duration::from_millis(200);
                 while Instant::now() < dl {
                     match client.poll_once() {

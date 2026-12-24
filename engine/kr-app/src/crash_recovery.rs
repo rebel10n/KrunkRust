@@ -354,8 +354,9 @@ impl AhNumTracker {
 mod tests {
     use super::*;
     use crate::live_join::{
-        apply_k_stride_player, connect_and_join_live, InputWindowEncoder, UiLoadoutState,
-        DEFAULT_COORDINATOR_WS_BASE, DEFAULT_GAME_ID, DEFAULT_MATCHMAKER_BASE, INPUT_INTERVAL_MS,
+        apply_k_stride_player, connect_and_join_live_with_retry, InputWindowEncoder,
+        UiLoadoutState, DEFAULT_COORDINATOR_WS_BASE, DEFAULT_GAME_ID, DEFAULT_MATCHMAKER_BASE,
+        INPUT_INTERVAL_MS,
     };
     use kr_live::{C2sPacketId, MatchEvent};
     use std::time::{Duration, Instant};
@@ -589,13 +590,16 @@ mod tests {
         let client_key = "22222222-3333-4444-8555-666666666666";
         let loadout = UiLoadoutState::default(); // Hunter (class_index = 1)
 
-        // 1. Initial join on public edge
-        let (mut c1, c2s_1, s2c_1) = connect_and_join_live(
+        // 1. Initial join on public edge (bounded retry for transient ws close 1000/1001/reset)
+        let (mut c1, c2s_1, s2c_1) = connect_and_join_live_with_retry(
             DEFAULT_MATCHMAKER_BASE,
             DEFAULT_COORDINATOR_WS_BASE,
             DEFAULT_GAME_ID,
             client_key,
             &loadout,
+            5,
+            RECONNECT_BASE_DELAY_MS,
+            "initial join on public edge",
         )
         .expect("initial join on public edge");
         let mut enc = InputWindowEncoder::default();
@@ -613,12 +617,15 @@ mod tests {
         ));
 
         // 3. Reconnect and replay load -> ready -> en[35], then send resync=1 C2S "q"
-        let (mut c2, c2s_2, s2c_2) = connect_and_join_live(
+        let (mut c2, c2s_2, s2c_2) = connect_and_join_live_with_retry(
             DEFAULT_MATCHMAKER_BASE,
             DEFAULT_COORDINATOR_WS_BASE,
             DEFAULT_GAME_ID,
             client_key,
             &loadout,
+            5,
+            RECONNECT_BASE_DELAY_MS,
+            "reconnect and re-enter match",
         )
         .expect("reconnect and re-enter match");
         backoff.reset();
@@ -640,7 +647,7 @@ mod tests {
             .expect("send resync=1 C2S q after reconnect");
 
         let mut recovered_k = 0usize;
-        let deadline = Instant::now() + Duration::from_millis(1500);
+        let deadline = Instant::now() + Duration::from_millis(SYNC_WATCHDOG_MS);
         while Instant::now() < deadline && recovered_k < 5 {
             match c2.poll_once() {
                 Ok(MatchEvent::SocketPing) => {
