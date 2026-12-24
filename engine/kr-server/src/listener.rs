@@ -1324,8 +1324,30 @@ fn is_ashburn_room_id(gid: &str) -> bool {
     gid.len() >= 7 && gid[..7].eq_ignore_ascii_case("ASHBURN")
 }
 
+fn strip_query_param(target: &str, key: &str) -> String {
+    let Some((path, query)) = target.split_once('?') else {
+        return target.to_string();
+    };
+    let kept: Vec<&str> = query
+        .split('&')
+        .filter(|part| {
+            !part.is_empty()
+                && part
+                    .split_once('=')
+                    .map(|(k, _)| k != key)
+                    .unwrap_or(*part != key)
+        })
+        .collect();
+    if kept.is_empty() {
+        path.to_string()
+    } else {
+        format!("{path}?{}", kept.join("&"))
+    }
+}
+
 fn forward_ashburn_seek(addr: &str, target: &str) -> Option<String> {
-    http_get_json(addr, target)
+    let forwarded = strip_query_param(target, "validationToken");
+    http_get_json(addr, &forwarded)
         .filter(|b| b.trim_start().starts_with('{') && b.contains("\"host\"") && !b.contains("\"error\""))
 }
 
@@ -1600,7 +1622,9 @@ mod tests {
                 let mut buf = [0u8; 1024];
                 let n = sock.read(&mut buf).unwrap_or(0);
                 let req = String::from_utf8_lossy(&buf[..n]);
-                let resp = if req.contains("ASHBURN5%3A3ezc5") || req.contains("ASHBURN5:3ezc5") {
+                let resp = if (req.contains("ASHBURN5%3A3ezc5") || req.contains("ASHBURN5:3ezc5"))
+                    && !req.contains("validationToken=")
+                {
                     let body = r#"{"changeReason":null,"gameId":"ASHBURN5:3ezc5","host":"ashburn-5.krunk.io","port":21019,"clientId":"cid-1"}"#;
                     format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n{}", body.len(), body)
                 } else {
@@ -1611,7 +1635,7 @@ mod tests {
             }
         });
 
-        let ok = forward_ashburn_seek(&addr, "/seek-game?gameId=ASHBURN5:3ezc5");
+        let ok = forward_ashburn_seek(&addr, "/seek-game?gameId=ASHBURN5:3ezc5&validationToken=123:abc:sig");
         assert!(
             ok.as_deref().is_some_and(|b| b.contains(r#""host":"ashburn-5.krunk.io""#) && b.contains(r#""port":21019"#)),
             "expected remote ASHBURN5 seek response, got: {ok:?}"
