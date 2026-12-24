@@ -382,7 +382,7 @@ pub fn encode_sync_player_v27(p: &PlayerSim, ping_ms: u32) -> Vec<u8> {
     state[13] = MpValue::Uint(u64::from(p.wall_dir_index));
     state[14] = MpValue::Bool(false);
     state[15] = MpValue::F64((1.0 - p.aim_val).clamp(0.0, 1.0));
-    state[16] = MpValue::F64(if p.crouching { 1.0 } else { 0.0 });
+    state[16] = MpValue::F64(p.crouch_val.clamp(0.0, 1.0));
     state[17] = MpValue::Uint(u64::from(p.weapon_slot));
     state[18] = MpValue::F64(p.slide_timer * 1000.0);
     state[19] = MpValue::Bool(p.can_slide);
@@ -390,10 +390,29 @@ pub fn encode_sync_player_v27(p: &PlayerSim, ping_ms: u32) -> Vec<u8> {
     state[21] = MpValue::F64(0.0);
     state[22] = MpValue::F64(0.0);
     state[23] = MpValue::Nil;
-    state[24] = MpValue::F64(0.0);
+    state[24] = MpValue::F64(p.can_slide_timer * 1000.0);
     state[25] = MpValue::Uint(0);
     state[26] = MpValue::Uint(0); // controlled-entity tail
     encode_s2c_with_trailer(&S2cPacketId::SyncPlayer, &[MpValue::Array(state)])
+}
+
+/// Encode `"uamo"` (`UPDATE_AMMO`, `0x3F`) `[ammos, reserves]` (`game.deob.js:266652-266658`,
+/// `v10_translate.c:4037-4061`). Non-finite or negative slots (melee) encode as `Nil`.
+pub fn encode_update_ammo(p: &PlayerSim) -> Vec<u8> {
+    let encode_slot = |v: &f64| -> MpValue {
+        if v.is_finite() && *v >= 0.0 {
+            MpValue::Int(v.round() as i64)
+        } else {
+            MpValue::Nil
+        }
+    };
+    let ammos: Vec<MpValue> = p.ammos.iter().map(encode_slot).collect();
+    let reserves: MpValue = if p.max_ammos.is_empty() {
+        MpValue::Nil
+    } else {
+        MpValue::Array(p.max_ammos.iter().map(encode_slot).collect())
+    };
+    encode_s2c_with_trailer(&S2cPacketId::UpdateAmmo, &[MpValue::Array(ammos), reserves])
 }
 
 /// Encode `"f"` (`SYNC_FAILED`, `0x1F`) `[code]` (`krunker_link.c:3121-3144`).
@@ -810,5 +829,21 @@ mod tests {
         p.can_slide = true;
         assert_eq!(decode_sync_state(&encode_sync_player(&p, 5))[19], MpValue::Bool(true));
         assert_eq!(decode_sync_state(&encode_sync_player_v27(&p, 5))[19], MpValue::Bool(true));
+    }
+
+    #[test]
+    fn update_ammo_encodes_clips_and_nil_for_melee() {
+        use kr_live::protocol::{decode_s2c_frame, S2cPacketId};
+        let mut p = PlayerSim::new(1, "alice".into(), 0, [0.0; 3]);
+        p.ammos = vec![3.0, 10.0, f64::NAN];
+        p.max_ammos = vec![12.0, 30.0, f64::NAN];
+        let frame = encode_update_ammo(&p);
+        let (id, args, _) = decode_s2c_frame(&frame).expect("decode uamo");
+        assert_eq!(id, S2cPacketId::UpdateAmmo);
+        assert_eq!(args.len(), 2);
+        let ammos = args[0].as_array().expect("ammos array");
+        assert_eq!(ammos, &[MpValue::Uint(3), MpValue::Uint(10), MpValue::Nil]);
+        let reserves = args[1].as_array().expect("reserves array");
+        assert_eq!(reserves, &[MpValue::Uint(12), MpValue::Uint(30), MpValue::Nil]);
     }
 }
