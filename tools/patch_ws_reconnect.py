@@ -55,7 +55,7 @@ if(globalThis.__krWsReconnect)return;
 const RECONNECT_BASE_DELAY_MS=2000;
 const RECONNECT_MAX_DELAY_MS=15000;
 const RECONNECT_MAX_ATTEMPTS=4;
-const AHNUM_STEP=0xe1;
+const AHNUM_STEP=0x02;
 const REJECTION_PATTERNS=['banned','kicked','inactivity','room full','game full','invalid token','unauthorized','forbidden','version mismatch','wrong password','bad password','server rejected','access denied','maintenance'];
 const TRANSIENT_CODES=new Set([1000,1001,1006,1011,1012,1013]);
 const TRANSIENT_PATTERNS=['server restart','service restart','going away','try again later','abnormal','connection reset','connection refused','broken pipe','unexpected eof','connection aborted','timed out','eof','websocket closed','connection closed','network is unreachable','bad gateway','service unavailable','502','503','504'];
@@ -84,7 +84,6 @@ function isGameSocketUrl(url){
     const base=(globalThis.location&&!/^blob:/.test(globalThis.location.href)&&globalThis.location.href)||globalThis.__krBase||'https://rust.krunk.io/';
     const u=new URL(String(url),base);
     if(u.protocol!=='ws:'&&u.protocol!=='wss:')return false;
-    if(u.hostname==='coordinator.krunk.io')return false;
     return u.pathname==='/ws'||u.pathname.endsWith('/ws');
   }catch(e){return false;}
 }
@@ -328,7 +327,7 @@ class SupervisedGameSocket{
         return {url:null,rejected:false,reason:msg};
       }
       const data=await res.json();
-      if(data&&(data.error||data.changeReason||(data.data&&data.data.t==='e')||data.host==='coordinator.krunk.io')){
+      if(data&&(data.error||data.changeReason)){
         const msg=String(data.error||data.changeReason||'server rejected');
         return {url:null,rejected:true,reason:msg};
       }

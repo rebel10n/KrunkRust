@@ -80,11 +80,11 @@ W_VALIDATE_NEEDLE = "W.validate(new Uint8Array("
 
 
 def _extract_w_validate_probe(html_text: str) -> str | None:
-    """Return the raw script body of the inline W.validate(...) probe, if present."""
+    """Return the script body of the inline W.validate(...) probe with hashed asset names normalized."""
     for m in SCRIPT_TAG_RE.finditer(html_text):
         body = m.group(2)
         if W_VALIDATE_NEEDLE in body:
-            return body
+            return re.sub(r"-[0-9a-f]{12}(\.(?:js|mjs|wasm|json|bin|css))", r"-<hash>\1", body)
     return None
 
 

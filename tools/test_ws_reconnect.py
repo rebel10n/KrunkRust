@@ -139,7 +139,7 @@ async function flush() { for (let i = 0; i < 6; i++) await Promise.resolve(); }
   }
   assert.equal(s.classifyClose(1012, 'server restart'), true);
   assert.equal(s.classifyClose(4001, 'unknown app error'), false);
-  assert.equal(s.isGameSocketUrl('wss://coordinator.krunk.io/ws'), false);
+  assert.equal(s.isGameSocketUrl('wss://coordinator.krunk.io/ws'), true);
   assert.equal(s.isGameSocketUrl('wss://ashburn-3.krunk.io/ws?gameId=ASHBURN3:mwgcq&clientKey=abc'), true);
 
   // 2. Full 1012 reconnect + seek-game refresh + en replay + q resync=1
@@ -213,10 +213,10 @@ async function flush() { for (let i = 0; i < 6; i++) await Promise.resolve(); }
   assert.equal(closed5, true);
   assert.equal(e5.timers.length, 0);
 
-  // 6. coordinator.krunk.io/ws bypassed
+  // 6. coordinator.krunk.io/ws supervised (live game WS host)
   const e6 = makeEnv();
-  const cs = new e6.ctx.WebSocket('wss://coordinator.krunk.io/ws');
-  assert.equal(cs instanceof e6.FakeWS, true, 'coordinator socket must bypass supervisor');
+  const cs = new e6.ctx.WebSocket('wss://coordinator.krunk.io/ws?gameId=VA:fyz64&clientKey=abc');
+  assert.equal(cs instanceof e6.FakeWS, false, 'coordinator game socket must be supervised');
 
   console.log('ALL_WS_RECONNECT_CHECKS_PASSED');
 })().catch(err => { console.error(err); process.exit(1); });
