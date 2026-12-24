@@ -5,7 +5,16 @@
 //! entrypoints (`is_threaded_build`, `start_worker`, `loop_tick`, `on_message`)
 //! on `wasm32-unknown-unknown`.
 
-use std::collections::{BTreeMap, VecDeque};
+use glam::Vec3;
+use kr_assets::map_loader::{ArenaMap, MapBox, MapRamp, MaterialKind, SpawnPoint};
+use kr_console::{ClientPredictionIntent, ConsoleLogLevel, DevConsole, ModAction};
+use kr_data::game_data::{ClassDef, GameConfig, GameData, MovementConfig, WeaponDef};
+use kr_entity::world_types::{GameMode, SimInput};
+use kr_render::ui_types::{UiDrawList, UiFont, UiQuad, UiText};
+use kr_sim::engine::SimEngine;
+use std::collections::{BTreeMap, HashMap, VecDeque};
+use std::path::PathBuf;
+use std::sync::Arc;
 
 /// Fixed simulation step duration in seconds (60 Hz).
 pub const FIXED_STEP_DT_SEC: f64 = 1.0 / 60.0;
@@ -577,6 +586,716 @@ pub fn parse_message_json(raw: &str) -> Result<WorkerMessage, String> {
     Ok(msg)
 }
 
+/// Build an embedded `GameData` bundle with real Krunker movement, class, and weapon
+/// constants so `SimEngine` runs on `wasm32` without filesystem access.
+pub fn wasm_default_game_data() -> Arc<GameData> {
+    let assault_rifle = WeaponDef {
+        id: 2,
+        name: "Assault Rifle".to_string(),
+        src: "weapon_2".to_string(),
+        icon: "weapon_2".to_string(),
+        sound: "weapon_2".to_string(),
+        damage: 23.0,
+        fire_delay_s: 0.11,
+        ammo: 30,
+        reload_s: 1.2,
+        spread: 100.0,
+        min_spread: 0.0,
+        zoom: 1.6,
+        recoil: 0.003,
+        recoil_r: 0.015,
+        recover: 0.95,
+        swap_time_s: 0.3,
+        aim_speed_s: 0.13,
+        speed_mult: 0.95,
+        headshot_mult: 1.5,
+        legshot_mult: 0.5,
+        pierce: 1.0,
+        range: 700.0,
+        damage_drop: 10.0,
+        drop_start: 100.0,
+        automatic: true,
+        pellets: 1,
+        is_melee: false,
+        is_secondary: false,
+        is_equipment: false,
+        has_scope: false,
+        akimbo: false,
+        no_aim: false,
+        burst: false,
+        burst_count: 1,
+        burst_rate_s: 0.0,
+        is_projectile: false,
+        projectile_speed: 0.0,
+        projectile_damage: 0.0,
+        splash_radius: 0.0,
+        splash_damage: 0.0,
+        projectile_gravity: 0.0,
+        projectile_range: 0.0,
+    };
+    let sniper = WeaponDef {
+        id: 1,
+        name: "Sniper Rifle".to_string(),
+        src: "weapon_1".to_string(),
+        icon: "weapon_1".to_string(),
+        sound: "weapon_1".to_string(),
+        damage: 100.0,
+        fire_delay_s: 0.9,
+        ammo: 3,
+        reload_s: 1.5,
+        spread: 260.0,
+        zoom: 2.7,
+        recoil: 0.009,
+        aim_speed_s: 0.12,
+        speed_mult: 0.95,
+        automatic: false,
+        has_scope: true,
+        ..assault_rifle.clone()
+    };
+    let pistol = WeaponDef {
+        id: 9,
+        name: "Pistol".to_string(),
+        src: "weapon_9".to_string(),
+        icon: "weapon_9".to_string(),
+        sound: "weapon_9".to_string(),
+        damage: 20.0,
+        fire_delay_s: 0.15,
+        ammo: 10,
+        reload_s: 0.7,
+        automatic: false,
+        is_secondary: true,
+        ..assault_rifle.clone()
+    };
+    let triggerman = ClassDef {
+        id: 0,
+        name: "Triggerman".to_string(),
+        health: 100.0,
+        speed: 1.05,
+        primary_weapon: 2,
+        secondary_weapon: Some(9),
+        loadout: vec![2, 9],
+        has_secondary: true,
+        model_scale: 1.0,
+        colors: vec![0x3a6ea5],
+        regen: 1.0,
+        wall_jump: false,
+        wall_jump_max: 0,
+        ground_accel: 0.042,
+        ground_decel: 0.99,
+        air_accel: 0.0047,
+        air_decel: 0.9996,
+        crouch_speed: 0.007,
+        slide_time_mult: 1.0,
+        slide_accel_mult: 1.0,
+        hidden: false,
+    };
+    let hunter = ClassDef {
+        id: 1,
+        name: "Hunter".to_string(),
+        health: 60.0,
+        speed: 1.05,
+        primary_weapon: 1,
+        secondary_weapon: Some(9),
+        loadout: vec![1, 9],
+        ..triggerman.clone()
+    };
+    Arc::new(GameData {
+        assets_dir: PathBuf::new(),
+        weapons: vec![sniper, assault_rifle, pistol],
+        classes: vec![triggerman, hunter],
+        movement: MovementConfig::default(),
+        maps: Vec::new(),
+        modes: Vec::new(),
+        config: GameConfig {
+            game_version: "7.0.0".to_string(),
+            client_version: BUILD_VERSION.to_string(),
+            max_health: 100.0,
+            regen_delay_s: 5.0,
+            regen_val: 10.0,
+            death_delay_s: 2.0,
+            head_scale: 2.0,
+            leg_height: 4.5,
+            hit_box_pad: 0.4,
+            server_tick_rate_ms: 16.666,
+            raw: serde_json::Value::Null,
+        },
+        settings: Vec::new(),
+        streaks: Vec::new(),
+        prefabs: Vec::new(),
+        textures: Vec::new(),
+        i18n: HashMap::new(),
+    })
+}
+
+/// Build an asset-free playable 3D Krunker arena (`burg`, `sandstorm`, `littletown`)
+/// with real floor, walls, cover crates, ramps, lighting, and spawn points.
+pub fn wasm_arena_map(name: &str) -> ArenaMap {
+    let key = name.trim().to_ascii_lowercase();
+    let (resolved, sky_top, sky_horizon, wall_mat, floor_mat) = match key.as_str() {
+        "sandstorm" => (
+            "sandstorm",
+            [0.24, 0.50, 0.82],
+            [0.88, 0.78, 0.62],
+            MaterialKind::Sand,
+            MaterialKind::Sand,
+        ),
+        "littletown" => (
+            "littletown",
+            [0.20, 0.48, 0.84],
+            [0.74, 0.84, 0.94],
+            MaterialKind::WallBrick,
+            MaterialKind::Grass,
+        ),
+        _ => (
+            "burg",
+            [0.22, 0.48, 0.84],
+            [0.72, 0.82, 0.92],
+            MaterialKind::Concrete,
+            MaterialKind::Concrete,
+        ),
+    };
+
+    let mut boxes = vec![
+        // Ground slab
+        MapBox::new(Vec3::new(-160.0, -4.0, -160.0), Vec3::new(160.0, 0.0, 160.0), floor_mat, true),
+        // Perimeter walls
+        MapBox::new(Vec3::new(-160.0, 0.0, -160.0), Vec3::new(160.0, 34.0, -152.0), wall_mat, true),
+        MapBox::new(Vec3::new(-160.0, 0.0, 152.0), Vec3::new(160.0, 34.0, 160.0), wall_mat, true),
+        MapBox::new(Vec3::new(-160.0, 0.0, -152.0), Vec3::new(-152.0, 34.0, 152.0), wall_mat, true),
+        MapBox::new(Vec3::new(152.0, 0.0, -152.0), Vec3::new(160.0, 34.0, 152.0), wall_mat, true),
+        // Central courtyard cover and tower
+        MapBox::new(Vec3::new(-18.0, 0.0, -56.0), Vec3::new(18.0, 16.0, -36.0), MaterialKind::WallBrick, true),
+        MapBox::new(Vec3::new(-54.0, 0.0, -32.0), Vec3::new(-38.0, 12.0, -16.0), MaterialKind::Crate, true),
+        MapBox::new(Vec3::new(38.0, 0.0, -44.0), Vec3::new(56.0, 14.0, -26.0), MaterialKind::Crate, true),
+        MapBox::new(Vec3::new(-24.0, 0.0, -110.0), Vec3::new(24.0, 26.0, -90.0), MaterialKind::Roof, true),
+        MapBox::new(Vec3::new(48.0, 0.0, -100.0), Vec3::new(82.0, 20.0, -76.0), MaterialKind::Wood, true),
+        MapBox::new(Vec3::new(-86.0, 0.0, -98.0), Vec3::new(-52.0, 18.0, -72.0), MaterialKind::Metal, true),
+    ];
+    for (i, b) in boxes.iter_mut().enumerate() {
+        b.tex_id = (i as u32) % 8;
+    }
+
+    let ramps = vec![
+        MapRamp::new(
+            Vec3::new(-18.0, 0.0, -36.0),
+            Vec3::new(18.0, 16.0, -10.0),
+            Vec3::NEG_Z,
+            MaterialKind::Ramp,
+        ),
+        MapRamp::new(
+            Vec3::new(56.0, 0.0, -76.0),
+            Vec3::new(82.0, 20.0, -44.0),
+            Vec3::NEG_Z,
+            MaterialKind::Ramp,
+        ),
+    ];
+
+    let spawns = vec![
+        SpawnPoint {
+            pos: Vec3::new(0.0, 0.1, 48.0),
+            yaw: 0.0,
+            team: 0,
+            comp: false,
+            team_only: false,
+        },
+        SpawnPoint {
+            pos: Vec3::new(-64.0, 0.1, 44.0),
+            yaw: -0.35,
+            team: 1,
+            comp: false,
+            team_only: false,
+        },
+        SpawnPoint {
+            pos: Vec3::new(64.0, 0.1, -64.0),
+            yaw: 2.6,
+            team: 2,
+            comp: false,
+            team_only: false,
+        },
+    ];
+
+    ArenaMap {
+        name: resolved.to_string(),
+        sky_top,
+        sky_horizon,
+        ambient_color: [0.58, 0.62, 0.68],
+        light_color: [1.0, 0.96, 0.88],
+        fog_color: sky_horizon,
+        fog_dist: 640.0,
+        sun_dir: Vec3::new(0.45, 0.82, 0.35).normalize(),
+        boxes,
+        ramps,
+        spawns,
+        waypoints: vec![Vec3::new(0.0, 1.0, 0.0), Vec3::new(0.0, 1.0, -68.0)],
+        bounds_min: Vec3::new(-160.0, -4.0, -160.0),
+        bounds_max: Vec3::new(160.0, 64.0, 160.0),
+        death_y: -100.0,
+    }
+}
+
+/// Append `DevConsole`'s overlay quads and texts directly into `KrRenderer`'s `UiDrawList`.
+pub fn append_console_overlay_to_ui(
+    ui: &mut UiDrawList,
+    console: &DevConsole,
+    width: f32,
+    height: f32,
+    elapsed_secs: f32,
+) {
+    if !console.open {
+        return;
+    }
+    let overlay = console.build_overlay_draw_list(width, height, elapsed_secs);
+    for q in overlay.quads {
+        ui.quads.push(UiQuad {
+            x: q.x,
+            y: q.y,
+            w: q.w,
+            h: q.h,
+            color: q.color,
+        });
+    }
+    for t in overlay.texts {
+        ui.texts.push(UiText {
+            x: t.x,
+            y: t.y,
+            scale: t.scale,
+            text: t.text,
+            color: t.color,
+            shadow: t.shadow,
+            font_kind: UiFont::ChakraPetch,
+        });
+    }
+}
+
+/// Build the per-frame `UiDrawList` for the 3D wasm32 game world (HUD + crosshair +
+/// bhop status + `DevConsole` overlay when open).
+#[allow(clippy::too_many_arguments)]
+pub fn build_wasm_hud_ui(
+    sim: &SimEngine,
+    console: &DevConsole,
+    width: f32,
+    height: f32,
+    fps: f32,
+    elapsed_secs: f32,
+    show_fps: bool,
+    net_seq: u32,
+) -> UiDrawList {
+    let mut ui = UiDrawList::new();
+    let local = sim.local_player();
+    let horiz_speed = (local.vel.x * local.vel.x + local.vel.z * local.vel.z).sqrt();
+    let bhop_short = console.mods.config.bhop_mode.short_name();
+
+    // Crosshair at viewport center
+    let cx = width * 0.5;
+    let cy = height * 0.5;
+    let ch_col = [0.95, 0.98, 1.0, 0.90];
+    ui.push_rect(cx - 8.0, cy - 1.0, 6.0, 2.0, ch_col);
+    ui.push_rect(cx + 2.0, cy - 1.0, 6.0, 2.0, ch_col);
+    ui.push_rect(cx - 1.0, cy - 8.0, 2.0, 6.0, ch_col);
+    ui.push_rect(cx - 1.0, cy + 2.0, 2.0, 6.0, ch_col);
+
+    // Top-left status bar (map, bhop mode, speed, optional FPS + net_seq)
+    let hud_bg = [0.05, 0.06, 0.09, 0.74];
+    let hud_h = if show_fps { 52.0 } else { 36.0 };
+    ui.push_rect(12.0, 12.0, 320.0, hud_h, hud_bg);
+    ui.push_rect_outline(12.0, 12.0, 320.0, hud_h, 1.0, [0.30, 0.36, 0.46, 0.85]);
+    ui.push_text_shadowed(
+        20.0,
+        18.0,
+        1.25,
+        format!("MAP: {}  BHOP: {}", sim.map().name.to_ascii_uppercase(), bhop_short.to_ascii_uppercase()),
+        if bhop_short == "off" {
+            [0.86, 0.90, 0.96, 1.0]
+        } else {
+            [0.45, 0.95, 0.65, 1.0]
+        },
+        UiFont::ChakraPetch,
+    );
+    if show_fps {
+        ui.push_text_shadowed(
+            20.0,
+            36.0,
+            1.1,
+            format!("FPS: {:.0}  SPD: {:.1}  SEQ: {}", fps, horiz_speed, net_seq),
+            [0.74, 0.84, 0.96, 1.0],
+            UiFont::ChakraPetch,
+        );
+    }
+
+    // Bottom-left HP card
+    let hp_frac = (local.health / local.max_health.max(1.0)).clamp(0.0, 1.0);
+    let hp_y = (height - 54.0).max(60.0);
+    ui.push_rect(12.0, hp_y, 200.0, 42.0, hud_bg);
+    ui.push_rect(20.0, hp_y + 24.0, 184.0, 10.0, [0.16, 0.18, 0.22, 0.95]);
+    ui.push_rect(20.0, hp_y + 24.0, 184.0 * hp_frac, 10.0, [0.35, 0.86, 0.45, 0.95]);
+    ui.push_text_shadowed(
+        20.0,
+        hp_y + 6.0,
+        1.2,
+        format!("HP {:.0}/{:.0}", local.health, local.max_health),
+        [0.95, 0.97, 1.0, 1.0],
+        UiFont::ChakraPetch,
+    );
+
+    // Bottom-right ammo + hint card
+    let ammo_x = (width - 212.0).max(220.0);
+    ui.push_rect(ammo_x, hp_y, 200.0, 42.0, hud_bg);
+    ui.push_text_shadowed(
+        ammo_x + 10.0,
+        hp_y + 6.0,
+        1.2,
+        format!("AMMO {}/{}", local.ammo, local.max_ammo),
+        [0.98, 0.88, 0.45, 1.0],
+        UiFont::ChakraPetch,
+    );
+    ui.push_text_shadowed(
+        ammo_x + 10.0,
+        hp_y + 24.0,
+        1.0,
+        "[`] CONSOLE  [B] BHOP",
+        [0.68, 0.76, 0.88, 1.0],
+        UiFont::ChakraPetch,
+    );
+
+    // Console overlay drawn into the exact same UiDrawList when open
+    append_console_overlay_to_ui(&mut ui, console, width, height, elapsed_secs);
+    ui
+}
+
+/// Unified client simulation, keyboard dispatch, bhop, and client prediction runtime
+/// shared between native tests and the `wasm32` `KrRenderer` frame loop.
+pub struct WasmClientRuntime {
+    pub sim: SimEngine,
+    pub map_name: String,
+    pub held_forward: bool,
+    pub held_back: bool,
+    pub held_left: bool,
+    pub held_right: bool,
+    pub held_jump: bool,
+    pub held_crouch: bool,
+    pub held_shoot: bool,
+    pub held_aim: bool,
+    pub held_reload: bool,
+    pub yaw: f32,
+    pub pitch: f32,
+    pub last_player_y: f32,
+    pub last_on_ground: bool,
+    pub last_sim_input: SimInput,
+    pub net_seq: u32,
+    pub predicted_packets_sent: u64,
+    pub pending_server_chats: VecDeque<String>,
+    pub last_applied_intents: Vec<String>,
+    pub shadows: bool,
+    pub show_fps: bool,
+    pub resolution_scale_millis: Option<u32>,
+    pub reconnect_count: u32,
+    pub lobby_mode: bool,
+    pub lobby_angle: f32,
+    pub last_ui_quads: usize,
+    pub last_ui_texts: usize,
+}
+
+impl Default for WasmClientRuntime {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl WasmClientRuntime {
+    pub fn new() -> Self {
+        let data = wasm_default_game_data();
+        let map = wasm_arena_map("burg");
+        let map_name = map.name.clone();
+        let sim = SimEngine::new(data, map, GameMode::Ffa, 0, 0);
+        let local = sim.local_player();
+        Self {
+            sim,
+            map_name,
+            held_forward: false,
+            held_back: false,
+            held_left: false,
+            held_right: false,
+            held_jump: false,
+            held_crouch: false,
+            held_shoot: false,
+            held_aim: false,
+            held_reload: false,
+            yaw: local.yaw,
+            pitch: local.pitch,
+            last_player_y: local.pos.y,
+            last_on_ground: true,
+            last_sim_input: SimInput::default(),
+            net_seq: 0,
+            predicted_packets_sent: 0,
+            pending_server_chats: VecDeque::new(),
+            last_applied_intents: Vec::new(),
+            shadows: true,
+            show_fps: true,
+            resolution_scale_millis: None,
+            reconnect_count: 0,
+            lobby_mode: false,
+            lobby_angle: 0.4,
+            last_ui_quads: 0,
+            last_ui_texts: 0,
+        }
+    }
+
+    fn cycle_map(&mut self) {
+        let next = match self.map_name.as_str() {
+            "burg" => "sandstorm",
+            "sandstorm" => "littletown",
+            _ => "burg",
+        };
+        self.change_map(next);
+    }
+
+    fn change_map(&mut self, name: &str) {
+        let map = wasm_arena_map(name);
+        self.map_name = map.name.clone();
+        self.sim.set_map(map);
+        let local = self.sim.local_player();
+        self.yaw = local.yaw;
+        self.pitch = local.pitch;
+        self.last_player_y = local.pos.y;
+    }
+
+    /// Drain queued `ClientPredictionIntent` entries from `DevConsole` and apply them
+    /// to `SimEngine`, `ModManager`, `WorkerState`, and the `sync_network` prediction queue.
+    pub fn drain_and_apply_intents(
+        &mut self,
+        console: &mut DevConsole,
+        worker: &mut WorkerState,
+    ) -> Vec<ClientPredictionIntent> {
+        let intents = console.drain_prediction_intents();
+        if !intents.is_empty() {
+            self.last_applied_intents.clear();
+        }
+        for intent in &intents {
+            self.last_applied_intents.push(format!("{intent:?}"));
+            match intent {
+                ClientPredictionIntent::SetBhopMode(mode_str) => {
+                    if let Some(m) = kr_console::BhopMode::parse(mode_str) {
+                        console.mods.set_bhop_mode(m);
+                    }
+                }
+                ClientPredictionIntent::ToggleConsole => {
+                    console.open = !console.open;
+                }
+                ClientPredictionIntent::CycleMap => {
+                    self.cycle_map();
+                }
+                ClientPredictionIntent::ChangeMap(name) => {
+                    self.change_map(name);
+                }
+                ClientPredictionIntent::SetResolutionScaleMillis(val) => {
+                    self.resolution_scale_millis = *val;
+                    if let Some(ms) = val {
+                        let scale = (*ms as f64 / 1000.0)
+                            .clamp(MIN_RESOLUTION_SCALE, MAX_RESOLUTION_SCALE);
+                        worker.storage.insert(
+                            RESOLUTION_SETTING_KEY.to_string(),
+                            format!("{scale:.3}"),
+                        );
+                    }
+                }
+                ClientPredictionIntent::SetShadows(v) => {
+                    self.shadows = v.unwrap_or(!self.shadows);
+                }
+                ClientPredictionIntent::SetShowFps(v) => {
+                    self.show_fps = v.unwrap_or(!self.show_fps);
+                }
+                ClientPredictionIntent::Reconnect => {
+                    self.reconnect_count = self.reconnect_count.saturating_add(1);
+                    let cur = self.map_name.clone();
+                    self.change_map(&cur);
+                }
+                ClientPredictionIntent::ServerChat { command, args } => {
+                    let line = if args.is_empty() {
+                        command.clone()
+                    } else {
+                        format!("{command} {}", args.join(" "))
+                    };
+                    if self.pending_server_chats.len() >= 64 {
+                        self.pending_server_chats.pop_front();
+                    }
+                    self.pending_server_chats.push_back(line);
+                }
+            }
+        }
+        intents
+    }
+
+    /// Route DOM keyboard events into `ModManager`, `DevConsole`, and `SimEngine` movement keys.
+    pub fn handle_key_event(
+        &mut self,
+        console: &mut DevConsole,
+        worker: &mut WorkerState,
+        code: &str,
+        key: &str,
+        down: bool,
+    ) -> String {
+        if down {
+            if code == "Backquote" || code == "F10" {
+                console.open = !console.open;
+                if console.open {
+                    self.clear_held_movement();
+                }
+                return "ToggleConsole".to_string();
+            }
+            let open = console.open;
+            let action = console.mods.on_key_press(code, open, open);
+            match &action {
+                ModAction::ToggleConsole => {
+                    console.open = !console.open;
+                    if console.open {
+                        self.clear_held_movement();
+                    }
+                    return format!("{action:?}");
+                }
+                ModAction::CycleBhop(mode) => {
+                    console.log(
+                        ConsoleLogLevel::Info,
+                        format!("Bhop - {} ({})", mode.label(), mode.short_name()),
+                    );
+                    return format!("{action:?}");
+                }
+                ModAction::RunBoundCommand(cmd) => {
+                    let _ = console.submit_headless(cmd);
+                    let _ = self.drain_and_apply_intents(console, worker);
+                    return format!("{action:?}");
+                }
+                ModAction::CycleMap => {
+                    self.cycle_map();
+                    return format!("{action:?}");
+                }
+                ModAction::None | ModAction::CapturedBind { .. } | ModAction::CaptureCancelled => {}
+            }
+
+            if console.open {
+                match code {
+                    "Escape" => {
+                        console.open = false;
+                        return "ConsoleClose".to_string();
+                    }
+                    "Enter" => {
+                        let line = std::mem::take(&mut console.input_buffer);
+                        let outcome = console.submit_headless(&line);
+                        let _ = self.drain_and_apply_intents(console, worker);
+                        return format!("ConsoleSubmit({outcome:?})");
+                    }
+                    "Backspace" => {
+                        console.input_buffer.pop();
+                        return "ConsoleBackspace".to_string();
+                    }
+                    "Tab" => {
+                        let _ = console.apply_tab_completion();
+                        return "ConsoleTab".to_string();
+                    }
+                    _ => {
+                        let mut chars = key.chars();
+                        if let (Some(ch), None) = (chars.next(), chars.next()) {
+                            if !ch.is_control() && ch != '`' && ch != '~' {
+                                console.input_buffer.push(ch);
+                                return "ConsoleChar".to_string();
+                            }
+                        }
+                        return "ConsoleConsumed".to_string();
+                    }
+                }
+            }
+        }
+
+        // Update live player movement keys (always allow keyup so keys never stick).
+        if !console.open || !down {
+            match code {
+                "KeyW" | "ArrowUp" => self.held_forward = down,
+                "KeyS" | "ArrowDown" => self.held_back = down,
+                "KeyA" | "ArrowLeft" => self.held_left = down,
+                "KeyD" | "ArrowRight" => self.held_right = down,
+                "Space" => self.held_jump = down,
+                "ShiftLeft" | "ShiftRight" | "KeyC" => self.held_crouch = down,
+                "KeyR" => self.held_reload = down,
+                _ => {}
+            }
+        }
+        if down {
+            format!("GameKeyDown({code})")
+        } else {
+            format!("GameKeyUp({code})")
+        }
+    }
+
+    pub fn clear_held_movement(&mut self) {
+        self.held_forward = false;
+        self.held_back = false;
+        self.held_left = false;
+        self.held_right = false;
+        self.held_jump = false;
+        self.held_crouch = false;
+        self.held_shoot = false;
+        self.held_aim = false;
+        self.held_reload = false;
+    }
+
+    /// Drain `ClientPredictionIntent`s, apply `AutoBhopState::tick`, step `SimEngine`,
+    /// and advance `sync_network` client prediction state.
+    pub fn step_sim_and_predict(
+        &mut self,
+        dt_sec: f32,
+        console: &mut DevConsole,
+        worker: &mut WorkerState,
+    ) {
+        let _ = self.drain_and_apply_intents(console, worker);
+        if self.lobby_mode {
+            self.lobby_angle += dt_sec * 0.22;
+            self.sim.step(dt_sec, &SimInput::default());
+            return;
+        }
+
+        let forward = (self.held_forward as i32 - self.held_back as i32) as f32;
+        let right = (self.held_right as i32 - self.held_left as i32) as f32;
+        let mut sim_input = SimInput {
+            forward,
+            right,
+            yaw: self.yaw,
+            pitch: self.pitch,
+            jump: self.held_jump,
+            crouch: self.held_crouch,
+            shoot: self.held_shoot,
+            aim: self.held_aim,
+            reload: self.held_reload,
+            weapon_slot: None,
+            cycle_class: false,
+        };
+
+        let local = self.sim.local_player();
+        let on_ground =
+            local.vel.y.abs() < 0.01 && (local.pos.y - self.last_player_y).abs() < 0.01;
+        let moving = sim_input.forward.abs() > 0.05 || sim_input.right.abs() > 0.05;
+        let (bhop_jump, bhop_crouch) = console.mods.bhop.tick(
+            moving,
+            on_ground,
+            local.vel.y,
+            sim_input.jump,
+            sim_input.crouch,
+        );
+        sim_input.jump = bhop_jump;
+        sim_input.crouch = bhop_crouch;
+        self.last_on_ground = on_ground;
+        self.last_player_y = local.pos.y;
+
+        self.sim.step(dt_sec, &sim_input);
+        self.sync_network_predict(&sim_input);
+    }
+
+    /// Client prediction sync path mirroring `InteractiveApp::sync_network` (`ClientPacket::Input`).
+    fn sync_network_predict(&mut self, sim_input: &SimInput) {
+        self.net_seq = self.net_seq.wrapping_add(1);
+        self.predicted_packets_sent = self.predicted_packets_sent.saturating_add(1);
+        self.last_sim_input = *sim_input;
+    }
+}
+
 #[cfg(target_arch = "wasm32")]
 mod wasm_bindings {
     use super::*;
@@ -716,6 +1435,8 @@ mod wasm_bindings {
             );
             c
         });
+        static CLIENT_RUNTIME: RefCell<WasmClientRuntime> = RefCell::new(WasmClientRuntime::new());
+        static RENDERER_STATE: RefCell<Option<kr_render::KrRenderer>> = RefCell::new(None);
     }
 
     fn json_escape(s: &str) -> String {
@@ -992,12 +1713,256 @@ mod wasm_bindings {
         Ok(())
     }
 
-    /// Advance the fixed-step worker tick state and emit `worker:tick` hook events.
+    /// Attach the real `kr_render::KrRenderer` (wgpu WebGPU/WebGL2) to `<canvas id="canvas_id">`.
+    #[wasm_bindgen]
+    pub async fn init_3d_renderer(canvas_id: &str) -> Result<JsValue, JsValue> {
+        use wasm_bindgen::JsCast;
+        let window = web_sys::window()
+            .ok_or_else(|| JsValue::from_str("window is unavailable"))?;
+        let doc = window
+            .document()
+            .ok_or_else(|| JsValue::from_str("document is unavailable"))?;
+        let el = doc
+            .get_element_by_id(canvas_id)
+            .ok_or_else(|| JsValue::from_str(&format!("canvas element '#{canvas_id}' not found")))?;
+        let canvas: web_sys::HtmlCanvasElement = el
+            .dyn_into::<web_sys::HtmlCanvasElement>()
+            .map_err(|_| JsValue::from_str(&format!("element '#{canvas_id}' is not a canvas")))?;
+
+        let width = canvas.width().max(1);
+        let height = canvas.height().max(1);
+        // Probe WebGPU adapter availability BEFORE calling create_surface(Canvas),
+        // because canvas.getContext("webgpu") permanently locks the HTMLCanvasElement
+        // and prevents a subsequent WebGL2 getContext("webgl2") fallback.
+        let webgpu_probe = wgpu::Instance::new(&wgpu::InstanceDescriptor {
+            backends: wgpu::Backends::BROWSER_WEBGPU,
+            ..Default::default()
+        });
+        let has_webgpu_adapter = webgpu_probe
+            .request_adapter(&wgpu::RequestAdapterOptions {
+                power_preference: wgpu::PowerPreference::HighPerformance,
+                compatible_surface: None,
+                force_fallback_adapter: false,
+            })
+            .await
+            .is_some();
+
+        let backends = if has_webgpu_adapter {
+            wgpu::Backends::BROWSER_WEBGPU
+        } else {
+            log("[kr-app] no WebGPU adapter available; using WebGL2 (GL) backend");
+            wgpu::Backends::GL
+        };
+        let renderer = kr_render::KrRenderer::new_with_target_backends_async(
+            wgpu::SurfaceTarget::Canvas(canvas),
+            backends,
+            width,
+            height,
+        )
+        .await
+        .map_err(|e| JsValue::from_str(&format!("KrRenderer init failed ({backends:?}): {e}")))?;
+
+        let info = renderer.adapter_info().clone();
+        let has_ttf = renderer.has_ttf_font();
+        let (rw, rh) = renderer.size();
+
+        RENDERER_STATE.with(|r| {
+            *r.borrow_mut() = Some(renderer);
+        });
+        WORKER_STATE.with(|state| {
+            let mut st = state.borrow_mut();
+            if !st.initialized {
+                let hooks_installed = st.hooks_installed;
+                st.start(WorkerInit {
+                    width: rw,
+                    height: rh,
+                    dpr: 1.0,
+                    base_url: None,
+                    hooks_installed,
+                });
+            } else {
+                st.width = rw;
+                st.height = rh;
+            }
+        });
+        CONSOLE_STATE.with(|c| {
+            c.borrow_mut().log(
+                ConsoleLogLevel::Info,
+                format!(
+                    "KrRenderer attached ({:?}, {}, {}x{}, ttf={})",
+                    info.backend, info.name, rw, rh, has_ttf
+                ),
+            );
+        });
+
+        let _ = render_3d_frame(FIXED_STEP_DT_SEC);
+
+        let result = Object::new();
+        set_prop(&result, "backend", JsValue::from_str(&format!("{:?}", info.backend)));
+        set_prop(&result, "adapterName", JsValue::from_str(&info.name));
+        set_prop(&result, "width", JsValue::from_f64(rw as f64));
+        set_prop(&result, "height", JsValue::from_f64(rh as f64));
+        set_prop(&result, "hasTtfFont", JsValue::from_bool(has_ttf));
+        Ok(result.into())
+    }
+
+    /// Step `SimEngine` (with `ClientPredictionIntent` drain + `AutoBhopState` + `sync_network`
+    /// prediction) and render the 3D world + HUD + `DevConsole` overlay through `KrRenderer`.
+    #[wasm_bindgen]
+    pub fn render_3d_frame(dt_sec: f64) -> bool {
+        let clamped_dt = clamp_dt_sec(dt_sec);
+        let (elapsed_sec, width, height) = WORKER_STATE.with(|ws| {
+            let mut st = ws.borrow_mut();
+            if !st.initialized {
+                st.start(WorkerInit::default());
+            }
+            let _ = st.step_tick_dt(clamped_dt);
+            let (sw, sh) = st.scaled_canvas_size();
+            (st.elapsed_sec as f32, sw, sh)
+        });
+
+        let fps = (1.0 / clamped_dt as f32).clamp(1.0, 999.0);
+        let ui_and_render = CONSOLE_STATE.with(|c| {
+            let mut con = c.borrow_mut();
+            WORKER_STATE.with(|ws| {
+                let mut worker = ws.borrow_mut();
+                CLIENT_RUNTIME.with(|rt_cell| {
+                    let mut rt = rt_cell.borrow_mut();
+                    rt.step_sim_and_predict(clamped_dt as f32, &mut con, &mut worker);
+
+                    RENDERER_STATE.with(|r_cell| {
+                        let mut r_opt = r_cell.borrow_mut();
+                        let Some(renderer) = r_opt.as_mut() else {
+                            let ui = build_wasm_hud_ui(
+                                &rt.sim,
+                                &con,
+                                width as f32,
+                                height as f32,
+                                fps,
+                                elapsed_sec,
+                                rt.show_fps,
+                                rt.net_seq,
+                            );
+                            rt.last_ui_quads = ui.quads.len();
+                            rt.last_ui_texts = ui.texts.len();
+                            return false;
+                        };
+                        let (rw, rh) = renderer.size();
+                        let ui = build_wasm_hud_ui(
+                            &rt.sim,
+                            &con,
+                            rw as f32,
+                            rh as f32,
+                            fps,
+                            elapsed_sec,
+                            rt.show_fps,
+                            rt.net_seq,
+                        );
+                        rt.last_ui_quads = ui.quads.len();
+                        rt.last_ui_texts = ui.texts.len();
+                        match renderer.render_frame_to_surface(
+                            &rt.sim,
+                            &ui,
+                            rt.lobby_mode,
+                            rt.lobby_angle,
+                        ) {
+                            Ok(()) => true,
+                            Err(err) => {
+                                warn(&format!("[kr-app] render_frame_to_surface error: {err}"));
+                                false
+                            }
+                        }
+                    })
+                })
+            })
+        });
+        ui_and_render
+    }
+
+    /// Dispatch a DOM keyboard event (`code`, `key`, `down`) through the unified app keyboard
+    /// path (`ModManager` -> `DevConsole` -> `SimEngine`).
+    #[wasm_bindgen]
+    pub fn wasm_key_event(code: &str, key: &str, down: bool) -> String {
+        CONSOLE_STATE.with(|c| {
+            let mut con = c.borrow_mut();
+            WORKER_STATE.with(|ws| {
+                let mut worker = ws.borrow_mut();
+                CLIENT_RUNTIME.with(|rt_cell| {
+                    rt_cell
+                        .borrow_mut()
+                        .handle_key_event(&mut con, &mut worker, code, key, down)
+                })
+            })
+        })
+    }
+
+    /// Return live JSON state of `KrRenderer`, `SimEngine`, `DevConsole`, `AutoBhopState`,
+    /// and `sync_network` client prediction.
+    #[wasm_bindgen]
+    pub fn sim_state_json() -> String {
+        let (renderer_ready, has_ttf, rw, rh) = RENDERER_STATE.with(|r| {
+            if let Some(ren) = r.borrow().as_ref() {
+                let (w, h) = ren.size();
+                (true, ren.has_ttf_font(), w, h)
+            } else {
+                (false, false, 0, 0)
+            }
+        });
+        let (console_open, bhop_mode) = CONSOLE_STATE.with(|c| {
+            let con = c.borrow();
+            (con.open, con.mods.config.bhop_mode.short_name().to_string())
+        });
+        CLIENT_RUNTIME.with(|rt_cell| {
+            let rt = rt_cell.borrow();
+            let p = rt.sim.local_player();
+            let chats: Vec<String> = rt
+                .pending_server_chats
+                .iter()
+                .map(|s| format!("\"{}\"", json_escape(s)))
+                .collect();
+            let intents: Vec<String> = rt
+                .last_applied_intents
+                .iter()
+                .map(|s| format!("\"{}\"", json_escape(s)))
+                .collect();
+            format!(
+                "{{\"rendererReady\":{},\"hasTtfFont\":{},\"renderSize\":[{},{}],\"consoleOpen\":{},\"bhopMode\":\"{}\",\"map\":\"{}\",\"pos\":[{:.3},{:.3},{:.3}],\"vel\":[{:.3},{:.3},{:.3}],\"onGround\":{},\"jump\":{},\"crouch\":{},\"netSeq\":{},\"predictedPackets\":{},\"uiQuads\":{},\"uiTexts\":{},\"shadows\":{},\"showFps\":{},\"pendingServerChats\":[{}],\"lastAppliedIntents\":[{}]}}",
+                renderer_ready,
+                has_ttf,
+                rw,
+                rh,
+                console_open,
+                json_escape(&bhop_mode),
+                json_escape(&rt.map_name),
+                p.pos.x,
+                p.pos.y,
+                p.pos.z,
+                p.vel.x,
+                p.vel.y,
+                p.vel.z,
+                rt.last_on_ground,
+                rt.last_sim_input.jump,
+                rt.last_sim_input.crouch,
+                rt.net_seq,
+                rt.predicted_packets_sent,
+                rt.last_ui_quads,
+                rt.last_ui_texts,
+                rt.shadows,
+                rt.show_fps,
+                chats.join(","),
+                intents.join(","),
+            )
+        })
+    }
+
+    /// Advance the fixed-step worker tick state, step `SimEngine` + `KrRenderer`,
+    /// and emit `worker:tick` hook events.
     #[wasm_bindgen]
     pub fn loop_tick() {
+        let rendered = render_3d_frame(FIXED_STEP_DT_SEC);
         let emit_payload = WORKER_STATE.with(|state| {
-            let mut st = state.borrow_mut();
-            if !st.step_tick() || !st.hooks_installed {
+            let st = state.borrow();
+            if !st.initialized || !st.running || st.paused || st.hidden || !st.hooks_installed {
                 return None;
             }
             let payload = Object::new();
@@ -1005,6 +1970,7 @@ mod wasm_bindings {
             set_prop(&payload, "frame", JsValue::from_f64(st.frame_count as f64));
             set_prop(&payload, "dt", JsValue::from_f64(st.last_dt_sec));
             set_prop(&payload, "elapsed", JsValue::from_f64(st.elapsed_sec));
+            set_prop(&payload, "rendered3d", JsValue::from_bool(rendered));
             set_prop(
                 &payload,
                 "resolutionScale",
@@ -1021,10 +1987,33 @@ mod wasm_bindings {
     #[wasm_bindgen]
     pub fn on_message(msg: JsValue) {
         let parsed = parse_js_message(&msg);
+        if let WorkerMessage::Input {
+            ref kind,
+            ref key,
+            down,
+            ..
+        } = parsed
+        {
+            if kind == "keydown" || kind == "keyup" {
+                if let Some(code_str) = key.as_deref() {
+                    let _ = wasm_key_event(code_str, code_str, down);
+                }
+            }
+        }
         let hook_event = WORKER_STATE.with(|state| {
             let mut st = state.borrow_mut();
             st.enqueue_message(parsed);
             let outcomes = st.drain_messages();
+            for outcome in &outcomes {
+                if let DispatchOutcome::Resized { .. } = outcome {
+                    let (scaled_w, scaled_h) = st.scaled_canvas_size();
+                    RENDERER_STATE.with(|r| {
+                        if let Some(ren) = r.borrow_mut().as_mut() {
+                            ren.resize(scaled_w, scaled_h);
+                        }
+                    });
+                }
+            }
             if !st.hooks_installed {
                 return None;
             }
@@ -1076,8 +2065,8 @@ mod wasm_bindings {
 pub use wasm_bindings::{
     console_bitmap_quad_count, console_command_count, console_complete, console_drain_intents_json,
     console_is_open, console_logs_json, console_overlay_json, console_submit, console_toggle,
-    is_threaded_build, loop_tick, mod_bhop_tick, mod_get_bhop, mod_key_press, mod_set_bhop,
-    on_message, start_worker,
+    init_3d_renderer, is_threaded_build, loop_tick, mod_bhop_tick, mod_get_bhop, mod_key_press,
+    mod_set_bhop, on_message, render_3d_frame, sim_state_json, start_worker, wasm_key_event,
 };
 
 #[cfg(test)]
@@ -1331,5 +2320,43 @@ mod tests {
         }
         assert_eq!(state.pending_messages.len(), MAX_PENDING_MESSAGES);
         assert_eq!(state.dropped_messages, 5);
+    }
+
+    #[test]
+    fn runtime_keyboard_console_overlay_and_prediction_intent_drain() {
+        let mut rt = WasmClientRuntime::new();
+        let mut con = DevConsole::new();
+        con.open = false;
+        let mut worker = WorkerState::new();
+        worker.start(WorkerInit::default());
+
+        assert!(!con.open);
+        let ui_closed = build_wasm_hud_ui(&rt.sim, &con, 1280.0, 720.0, 60.0, 0.1, true, rt.net_seq);
+        let res_open = rt.handle_key_event(&mut con, &mut worker, "Backquote", "`", true);
+        assert_eq!(res_open, "ToggleConsole");
+        assert!(con.open);
+
+        let ui_open = build_wasm_hud_ui(&rt.sim, &con, 1280.0, 720.0, 60.0, 0.1, true, rt.net_seq);
+        assert!(ui_open.quads.len() > ui_closed.quads.len());
+        assert!(ui_open.texts.len() > ui_closed.texts.len());
+
+        // Close with F10, enable bhop via console command, and verify SimEngine + sync_network prediction
+        let res_close = rt.handle_key_event(&mut con, &mut worker, "F10", "F10", true);
+        assert_eq!(res_close, "ToggleConsole");
+        assert!(!con.open);
+
+        let _ = con.submit_headless("bhop auto");
+        let _ = con.submit_headless("map sandstorm");
+        let _ = rt.handle_key_event(&mut con, &mut worker, "KeyW", "w", true);
+        let _ = rt.handle_key_event(&mut con, &mut worker, "Space", " ", true);
+        for _ in 0..6 {
+            rt.step_sim_and_predict(FIXED_STEP_DT_SEC as f32, &mut con, &mut worker);
+        }
+
+        assert_eq!(rt.map_name, "sandstorm");
+        assert_eq!(con.mods.config.bhop_mode.short_name(), "auto");
+        assert_eq!(rt.net_seq, 6);
+        assert_eq!(rt.predicted_packets_sent, 6);
+        assert!(rt.sim.local_player().pos.y > 0.1 || rt.sim.local_player().vel.y > 0.0);
     }
 }

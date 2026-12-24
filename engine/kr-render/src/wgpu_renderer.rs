@@ -24,10 +24,13 @@ const MAP_TEX_SIZE: u32 = 128;
 const MAP_TEX_LAYERS: u32 = 20;
 
 const FONT_ATLAS_SIZE: u32 = 1024;
+#[cfg(not(target_arch = "wasm32"))]
 const DEFAULT_ODE_FONT_PATH: &str = "/home/dev/src/krunker-beta/leak/pack/files/fonts/OdeToIdleGaming.ttf";
+#[cfg(not(target_arch = "wasm32"))]
 const DEFAULT_CHAKRA_FONT_PATH: &str = "/home/dev/src/krunker-beta/leak/pack/files/fonts/ChakraPetch-Bold.ttf";
 
 /// Font path from env var `var` (`ODE_FONT_PATH` / `CHAKRA_FONT_PATH`), else the devbox default.
+#[cfg(not(target_arch = "wasm32"))]
 fn font_path_from_env(var: &str, default: &str) -> String {
     std::env::var(var)
         .ok()
@@ -542,6 +545,7 @@ struct FontAtlas {
     chakra_glyphs: HashMap<char, BakedGlyph>,
     ode_ascent: f32,
     chakra_ascent: f32,
+    has_ttf: bool,
 }
 
 struct GpuObjMesh {
@@ -690,6 +694,66 @@ impl KrRenderer {
 
         let adapter = request_adapter_for_instance(&instance, Some(&surface))?;
         Self::init_with_adapter(adapter, Some(surface), width, height)
+    }
+
+    /// Async surface-backed constructor for `wasm32` (WebGPU / WebGL2) and native async callers.
+    pub async fn new_with_target_async(
+        target: impl Into<wgpu::SurfaceTarget<'static>>,
+        width: u32,
+        height: u32,
+    ) -> Result<Self, RenderError> {
+        #[cfg(target_arch = "wasm32")]
+        let backends = wgpu::Backends::BROWSER_WEBGPU | wgpu::Backends::GL;
+        #[cfg(not(target_arch = "wasm32"))]
+        let backends = wgpu::Backends::all();
+        Self::new_with_target_backends_async(target, backends, width, height).await
+    }
+
+    /// Async surface-backed constructor with explicit `wgpu::Backends` selection
+    /// (allows `wasm32` callers to try `BROWSER_WEBGPU` first and fall back to `GL` / WebGL2).
+    pub async fn new_with_target_backends_async(
+        target: impl Into<wgpu::SurfaceTarget<'static>>,
+        backends: wgpu::Backends,
+        width: u32,
+        height: u32,
+    ) -> Result<Self, RenderError> {
+        let width = width.max(1);
+        let height = height.max(1);
+        let instance = wgpu::Instance::new(&wgpu::InstanceDescriptor {
+            backends,
+            ..Default::default()
+        });
+        let surface = instance
+            .create_surface(target)
+            .map_err(|e| RenderError::SurfaceCreation(e.to_string()))?;
+
+        let adapter = request_adapter_for_instance_async(&instance, Some(&surface)).await?;
+        Self::init_with_adapter_async(adapter, Some(surface), width, height).await
+    }
+
+    /// Returns `true` when TTF font assets (`OdeToIdleGaming.ttf`, `ChakraPetch-Bold.ttf`)
+    /// are loaded in `FontAtlas`, or `false` when using the embedded 8x8 ASCII bitmap fallback.
+    pub fn has_ttf_font(&self) -> bool {
+        self.font_atlas.has_ttf
+    }
+
+    /// Upgrade `FontAtlas` at runtime from in-memory TTF bytes (e.g. fetched over HTTP on wasm32).
+    pub fn load_ttf_fonts_from_bytes(
+        &mut self,
+        ode_bytes: &[u8],
+        chakra_bytes: &[u8],
+    ) -> Result<(), RenderError> {
+        let atlas = build_font_atlas_from_bytes(
+            &self.device,
+            &self.queue,
+            &self.ui_tex_bgl,
+            &self.ui_sampler,
+            ode_bytes,
+            chakra_bytes,
+        )
+        .ok_or_else(|| RenderError::DeviceRequest("failed to parse TTF font bytes".to_string()))?;
+        self.font_atlas = atlas;
+        Ok(())
     }
 
     pub fn adapter_info(&self) -> &wgpu::AdapterInfo {
@@ -874,18 +938,29 @@ impl KrRenderer {
         width: u32,
         height: u32,
     ) -> Result<Self, RenderError> {
+        pollster::block_on(Self::init_with_adapter_async(adapter, surface, width, height))
+    }
+
+    async fn init_with_adapter_async(
+        adapter: wgpu::Adapter,
+        surface: Option<wgpu::Surface<'static>>,
+        width: u32,
+        height: u32,
+    ) -> Result<Self, RenderError> {
         let adapter_info = adapter.get_info();
-        let (device, queue) = pollster::block_on(adapter.request_device(
-            &wgpu::DeviceDescriptor {
-                label: Some("kr_wgpu_device"),
-                required_features: wgpu::Features::empty(),
-                required_limits: wgpu::Limits::downlevel_webgl2_defaults()
-                    .using_resolution(adapter.limits()),
-                memory_hints: wgpu::MemoryHints::Performance,
-            },
-            None,
-        ))
-        .map_err(|e| RenderError::DeviceRequest(e.to_string()))?;
+        let (device, queue) = adapter
+            .request_device(
+                &wgpu::DeviceDescriptor {
+                    label: Some("kr_wgpu_device"),
+                    required_features: wgpu::Features::empty(),
+                    required_limits: wgpu::Limits::downlevel_webgl2_defaults()
+                        .using_resolution(adapter.limits()),
+                    memory_hints: wgpu::MemoryHints::Performance,
+                },
+                None,
+            )
+            .await
+            .map_err(|e| RenderError::DeviceRequest(e.to_string()))?;
 
         let (color_format, surface_config) = if let Some(ref surf) = surface {
             let caps = surf.get_capabilities(&adapter);
@@ -903,7 +978,10 @@ impl KrRenderer {
             let present_mode = if caps.present_modes.contains(&wgpu::PresentMode::Mailbox) {
                 wgpu::PresentMode::Mailbox
             } else {
-                wgpu::PresentMode::Fifo
+                caps.present_modes
+                    .first()
+                    .copied()
+                    .unwrap_or(wgpu::PresentMode::Fifo)
             };
             let cfg = wgpu::SurfaceConfiguration {
                 usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
@@ -1959,41 +2037,76 @@ impl KrRenderer {
             });
         }
 
-        // Real fontdue glyph quads (with crisp 2px black drop shadow when `t.shadow` is true)
-        for t in &ui.texts {
-            let (glyphs, base_px, ascent) = match t.font_kind {
-                UiFont::OdeToIdleGaming => (&self.font_atlas.ode_glyphs, ODE_BASE_PX, self.font_atlas.ode_ascent),
-                UiFont::ChakraPetch => (&self.font_atlas.chakra_glyphs, CHAKRA_BASE_PX, self.font_atlas.chakra_ascent),
-            };
-            let px_size = (t.scale * 8.5).max(8.0);
-            let ratio = px_size / base_px;
-            if t.shadow {
-                let shadow_col = [0.0, 0.0, 0.0, (t.color[3] * 0.88).clamp(0.0, 1.0)];
+        // Real fontdue glyph quads when TTF assets are present, or embedded 8x8 ASCII
+        // bitmap font quads from `kr_console::font` as the zero-asset fallback.
+        if self.font_atlas.has_ttf {
+            for t in &ui.texts {
+                let (glyphs, base_px, ascent) = match t.font_kind {
+                    UiFont::OdeToIdleGaming => (&self.font_atlas.ode_glyphs, ODE_BASE_PX, self.font_atlas.ode_ascent),
+                    UiFont::ChakraPetch => (&self.font_atlas.chakra_glyphs, CHAKRA_BASE_PX, self.font_atlas.chakra_ascent),
+                };
+                let px_size = (t.scale * 8.5).max(8.0);
+                let ratio = px_size / base_px;
+                if t.shadow {
+                    let shadow_col = [0.0, 0.0, 0.0, (t.color[3] * 0.88).clamp(0.0, 1.0)];
+                    push_font_text(
+                        &mut self.font_verts,
+                        glyphs,
+                        ascent,
+                        ratio,
+                        t.x + 2.0,
+                        t.y + 2.0,
+                        &t.text,
+                        shadow_col,
+                        inv_w,
+                        inv_h,
+                    );
+                }
                 push_font_text(
                     &mut self.font_verts,
                     glyphs,
                     ascent,
                     ratio,
-                    t.x + 2.0,
-                    t.y + 2.0,
+                    t.x,
+                    t.y,
                     &t.text,
-                    shadow_col,
+                    t.color,
                     inv_w,
                     inv_h,
                 );
             }
-            push_font_text(
-                &mut self.font_verts,
-                glyphs,
-                ascent,
-                ratio,
-                t.x,
-                t.y,
-                &t.text,
-                t.color,
-                inv_w,
-                inv_h,
-            );
+        } else {
+            let mut bitmap_quads = Vec::new();
+            for t in &ui.texts {
+                let scale = t.scale.max(1.0);
+                if t.shadow {
+                    let shadow_col = [0.0, 0.0, 0.0, (t.color[3] * 0.88).clamp(0.0, 1.0)];
+                    bitmap_quads.clear();
+                    kr_console::font::emit_text_quads(
+                        &t.text,
+                        t.x + 1.0,
+                        t.y + 1.0,
+                        scale,
+                        shadow_col,
+                        &mut bitmap_quads,
+                    );
+                    for q in &bitmap_quads {
+                        push_ui_rect(&mut self.ui_verts, q.x, q.y, q.w, q.h, q.color, inv_w, inv_h);
+                    }
+                }
+                bitmap_quads.clear();
+                kr_console::font::emit_text_quads(
+                    &t.text,
+                    t.x,
+                    t.y,
+                    scale,
+                    t.color,
+                    &mut bitmap_quads,
+                );
+                for q in &bitmap_quads {
+                    push_ui_rect(&mut self.ui_verts, q.x, q.y, q.w, q.h, q.color, inv_w, inv_h);
+                }
+            }
         }
 
         // Ensure vertex buffers fit and upload
@@ -2415,12 +2528,100 @@ fn build_font_atlas(
     bgl: &wgpu::BindGroupLayout,
     sampler: &wgpu::Sampler,
 ) -> FontAtlas {
-    let ode_bytes = std::fs::read(font_path_from_env("ODE_FONT_PATH", DEFAULT_ODE_FONT_PATH))
-        .expect("load OdeToIdleGaming.ttf (set ODE_FONT_PATH)");
-    let chakra_bytes = std::fs::read(font_path_from_env("CHAKRA_FONT_PATH", DEFAULT_CHAKRA_FONT_PATH))
-        .expect("load ChakraPetch-Bold.ttf (set CHAKRA_FONT_PATH)");
-    let ode_font = Font::from_bytes(ode_bytes, FontSettings::default()).expect("parse OdeToIdleGaming.ttf");
-    let chakra_font = Font::from_bytes(chakra_bytes, FontSettings::default()).expect("parse ChakraPetch-Bold.ttf");
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let ode_res = std::fs::read(font_path_from_env("ODE_FONT_PATH", DEFAULT_ODE_FONT_PATH));
+        let chakra_res = std::fs::read(font_path_from_env("CHAKRA_FONT_PATH", DEFAULT_CHAKRA_FONT_PATH));
+        if let (Ok(ode_bytes), Ok(chakra_bytes)) = (ode_res, chakra_res) {
+            if let Some(atlas) = build_font_atlas_from_bytes(
+                device,
+                queue,
+                bgl,
+                sampler,
+                &ode_bytes,
+                &chakra_bytes,
+            ) {
+                return atlas;
+            }
+        }
+    }
+    build_empty_font_atlas(device, queue, bgl, sampler)
+}
+
+fn build_empty_font_atlas(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    bgl: &wgpu::BindGroupLayout,
+    sampler: &wgpu::Sampler,
+) -> FontAtlas {
+    let tex = device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("kr_font_atlas_fallback"),
+        size: wgpu::Extent3d {
+            width: 1,
+            height: 1,
+            depth_or_array_layers: 1,
+        },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: wgpu::TextureFormat::Rgba8Unorm,
+        usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+        view_formats: &[],
+    });
+    queue.write_texture(
+        wgpu::TexelCopyTextureInfo {
+            texture: &tex,
+            mip_level: 0,
+            origin: wgpu::Origin3d::ZERO,
+            aspect: wgpu::TextureAspect::All,
+        },
+        &[0u8, 0, 0, 0],
+        wgpu::TexelCopyBufferLayout {
+            offset: 0,
+            bytes_per_row: Some(4),
+            rows_per_image: Some(1),
+        },
+        wgpu::Extent3d {
+            width: 1,
+            height: 1,
+            depth_or_array_layers: 1,
+        },
+    );
+    let view = tex.create_view(&wgpu::TextureViewDescriptor::default());
+    let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+        label: Some("kr_font_atlas_fallback_bg"),
+        layout: bgl,
+        entries: &[
+            wgpu::BindGroupEntry {
+                binding: 0,
+                resource: wgpu::BindingResource::TextureView(&view),
+            },
+            wgpu::BindGroupEntry {
+                binding: 1,
+                resource: wgpu::BindingResource::Sampler(sampler),
+            },
+        ],
+    });
+    FontAtlas {
+        bind_group,
+        ode_glyphs: HashMap::new(),
+        chakra_glyphs: HashMap::new(),
+        ode_ascent: ODE_BASE_PX * 0.8,
+        chakra_ascent: CHAKRA_BASE_PX * 0.8,
+        has_ttf: false,
+    }
+}
+
+fn build_font_atlas_from_bytes(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    bgl: &wgpu::BindGroupLayout,
+    sampler: &wgpu::Sampler,
+    ode_bytes: &[u8],
+    chakra_bytes: &[u8],
+) -> Option<FontAtlas> {
+    let ode_font = Font::from_bytes(ode_bytes, FontSettings::default()).ok()?;
+    let chakra_font = Font::from_bytes(chakra_bytes, FontSettings::default()).ok()?;
 
     let mut atlas = vec![0u8; (FONT_ATLAS_SIZE * FONT_ATLAS_SIZE * 4) as usize];
     let mut pen_x = 2u32;
@@ -2507,13 +2708,14 @@ fn build_font_atlas(
         .map(|m| m.ascent)
         .unwrap_or(CHAKRA_BASE_PX * 0.8);
 
-    FontAtlas {
+    Some(FontAtlas {
         bind_group,
         ode_glyphs,
         chakra_glyphs,
         ode_ascent,
         chakra_ascent,
-    }
+        has_ttf: true,
+    })
 }
 
 fn pack_font_glyphs(
@@ -3259,12 +3461,22 @@ fn request_adapter_for_instance(
     instance: &wgpu::Instance,
     surface: Option<&wgpu::Surface<'_>>,
 ) -> Result<wgpu::Adapter, RenderError> {
+    pollster::block_on(request_adapter_for_instance_async(instance, surface))
+}
+
+async fn request_adapter_for_instance_async(
+    instance: &wgpu::Instance,
+    surface: Option<&wgpu::Surface<'_>>,
+) -> Result<wgpu::Adapter, RenderError> {
     for fallback in [false, true] {
-        if let Some(a) = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
-            power_preference: wgpu::PowerPreference::HighPerformance,
-            compatible_surface: surface,
-            force_fallback_adapter: fallback,
-        })) {
+        if let Some(a) = instance
+            .request_adapter(&wgpu::RequestAdapterOptions {
+                power_preference: wgpu::PowerPreference::HighPerformance,
+                compatible_surface: surface,
+                force_fallback_adapter: fallback,
+            })
+            .await
+        {
             return Ok(a);
         }
     }
