@@ -58,6 +58,9 @@ pub struct MatchmakerConfig {
     pub base_url: String,
     pub region: Option<String>,
     pub game_id: Option<String>,
+    /// Optional official map index or slug hint sent as `map=` on `/seek-game`.
+    /// `None` (or `"burg"` / `"0"`) lets the server use its default (Burg).
+    pub map: Option<String>,
 }
 
 impl Default for MatchmakerConfig {
@@ -66,6 +69,7 @@ impl Default for MatchmakerConfig {
             base_url: "https://matchmaker.krunker.io".to_string(),
             region: None,
             game_id: None,
+            map: None,
         }
     }
 }
@@ -103,36 +107,50 @@ impl SeekGameResponse {
         }
     }
 
+    fn is_non_burg_hint(map: &str) -> bool {
+        let m = map.trim().to_ascii_lowercase();
+        !m.is_empty() && m != "burg" && m != "0"
+    }
+
     fn ws_url_base(&self) -> String {
-        if self.host.starts_with("ws://") || self.host.starts_with("wss://") {
+        let mut url = if self.host.starts_with("ws://") || self.host.starts_with("wss://") {
             if self.game_id.is_empty() || self.host.contains("gameId=") {
-                return self.host.clone();
+                self.host.clone()
+            } else {
+                let sep = if self.host.contains('?') { '&' } else { '?' };
+                format!("{}{sep}gameId={}", self.host, self.game_id)
             }
-            let sep = if self.host.contains('?') { '&' } else { '?' };
-            return format!("{}{sep}gameId={}", self.host, self.game_id);
-        }
-
-        let is_local = self.host == "localhost"
-            || self.host == "127.0.0.1"
-            || self.host == "::1"
-            || self.host == "[::1]";
-        let scheme = if is_local { "ws" } else { "wss" };
-
-        let omit_port = self.port == 0
-            || (scheme == "wss" && self.port == 443)
-            || (scheme == "ws" && self.port == 80);
-
-        let authority = if omit_port {
-            self.host.clone()
         } else {
-            format!("{}:{}", self.host, self.port)
+            let is_local = self.host == "localhost"
+                || self.host == "127.0.0.1"
+                || self.host == "::1"
+                || self.host == "[::1]";
+            let scheme = if is_local { "ws" } else { "wss" };
+
+            let omit_port = self.port == 0
+                || (scheme == "wss" && self.port == 443)
+                || (scheme == "ws" && self.port == 80);
+
+            let authority = if omit_port {
+                self.host.clone()
+            } else {
+                format!("{}:{}", self.host, self.port)
+            };
+
+            if self.game_id.is_empty() {
+                format!("{scheme}://{authority}/ws")
+            } else {
+                format!("{scheme}://{authority}/ws?gameId={}", self.game_id)
+            }
         };
 
-        if self.game_id.is_empty() {
-            format!("{scheme}://{authority}/ws")
-        } else {
-            format!("{scheme}://{authority}/ws?gameId={}", self.game_id)
+        if let Some(ref map) = self.map {
+            if Self::is_non_burg_hint(map) && !url.contains("map=") && !url.contains("mapIndex=") {
+                let sep = if url.contains('?') { '&' } else { '?' };
+                url.push_str(&format!("{sep}map={}", map.trim()));
+            }
         }
+        url
     }
 }
 
@@ -261,6 +279,11 @@ pub fn seek_game(cfg: &MatchmakerConfig) -> Result<SeekGameResponse, NetError> {
     }
     if let Some(game_id) = &cfg.game_id {
         req = req.query("gameId", game_id);
+    }
+    if let Some(map) = &cfg.map {
+        if SeekGameResponse::is_non_burg_hint(map) {
+            req = req.query("map", map.trim());
+        }
     }
 
     let resp = req.call().map_err(|e| NetError::Http(e.to_string()))?;
@@ -617,7 +640,10 @@ mod tests {
         assert_eq!(parsed.game_id, "LOCAL:test1");
         assert_eq!(parsed.map.as_deref(), Some("Littletown"));
         assert_eq!(parsed.mode.as_deref(), Some("TDM"));
-        assert_eq!(parsed.ws_url(), "ws://127.0.0.1:5082/ws?gameId=LOCAL:test1");
+        assert_eq!(
+            parsed.ws_url(),
+            "ws://127.0.0.1:5082/ws?gameId=LOCAL:test1&map=Littletown"
+        );
     }
 
     #[test]
@@ -676,5 +702,86 @@ mod tests {
         assert!(client.last_error().is_some());
         assert!(client.poll_packets().is_empty());
         client.disconnect();
+    }
+
+    #[test]
+    fn seek_game_sends_map_hint_and_ws_url_honors_non_burg_map() {
+        use std::io::{Read, Write};
+
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind mock matchmaker");
+        let port = listener.local_addr().expect("mock addr").port();
+
+        let server = thread::spawn(move || {
+            let mut req_lines = Vec::new();
+            for _ in 0..3 {
+                let (mut stream, _) = listener.accept().expect("accept");
+                let mut buf = [0u8; 1024];
+                let n = stream.read(&mut buf).expect("read request");
+                let req = String::from_utf8_lossy(&buf[..n]);
+                let first_line = req.lines().next().unwrap_or("").to_string();
+                let body = if first_line.contains("map=2") {
+                    r#"{"host":"127.0.0.1","port":5082,"gameId":"T:sand","region":"T","map":"2"}"#
+                } else {
+                    r#"{"host":"127.0.0.1","port":5082,"gameId":"T:burg","region":"T","map":"0"}"#
+                };
+                let resp = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                );
+                stream.write_all(resp.as_bytes()).expect("write response");
+                req_lines.push(first_line);
+            }
+            req_lines
+        });
+
+        let base = format!("http://127.0.0.1:{port}");
+        let sand = seek_game(&MatchmakerConfig {
+            base_url: base.clone(),
+            region: Some("sss".to_string()),
+            game_id: Some("T:sand".to_string()),
+            map: Some("2".to_string()),
+        })
+        .expect("seek sandstorm");
+        assert_eq!(sand.map.as_deref(), Some("2"));
+        assert_eq!(sand.ws_url(), "ws://127.0.0.1:5082/ws?gameId=T:sand&map=2");
+        assert_eq!(
+            sand.ws_url_with_token(Some("tok")),
+            "ws://127.0.0.1:5082/ws?gameId=T:sand&map=2&at=tok"
+        );
+
+        let burg_name = seek_game(&MatchmakerConfig {
+            base_url: base.clone(),
+            region: None,
+            game_id: None,
+            map: Some("burg".to_string()),
+        })
+        .expect("seek burg name");
+        assert_eq!(burg_name.ws_url(), "ws://127.0.0.1:5082/ws?gameId=T:burg");
+
+        let burg_zero = seek_game(&MatchmakerConfig {
+            base_url: base,
+            region: None,
+            game_id: None,
+            map: Some("0".to_string()),
+        })
+        .expect("seek burg zero");
+        assert_eq!(burg_zero.ws_url(), "ws://127.0.0.1:5082/ws?gameId=T:burg");
+
+        let req_lines = server.join().expect("server thread");
+        assert!(
+            req_lines[0].contains("map=2"),
+            "expected map=2 in request line, got: {}",
+            req_lines[0]
+        );
+        assert!(
+            !req_lines[1].contains("map="),
+            "expected no map= for burg, got: {}",
+            req_lines[1]
+        );
+        assert!(
+            !req_lines[2].contains("map="),
+            "expected no map= for 0, got: {}",
+            req_lines[2]
+        );
     }
 }

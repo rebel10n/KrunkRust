@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::f32::consts::{FRAC_PI_2, PI};
 use std::fmt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 /// Surface material category mapped to `assets/textures.json` / `g_prefab_textures` names and base RGB colors.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -495,12 +495,12 @@ fn map_json_path(name: &str) -> Option<PathBuf> {
     None
 }
 
-/// Load an official Krunker map by numeric `mapIndex` (`0..=50`).
-pub fn try_load_map_by_index(index: u32) -> Result<ArenaMap, MapError> {
+/// Load an official Krunker map by numeric `mapIndex` (`0..=50`) from an explicit asset root.
+pub fn try_load_map_by_index_from(assets_dir: &Path, index: u32) -> Result<ArenaMap, MapError> {
     let stem = official_map_stem(index).ok_or_else(|| {
         MapError::UnknownMap(format!("official map index {index} out of range"))
     })?;
-    let path = native_assets_dir()
+    let path = assets_dir
         .join("maps")
         .join("official")
         .join(format!("{stem}.json"));
@@ -509,6 +509,11 @@ pub fn try_load_map_by_index(index: u32) -> Result<ArenaMap, MapError> {
         source,
     })?;
     load_custom_map_json(&text)
+}
+
+/// Load an official Krunker map by numeric `mapIndex` (`0..=50`).
+pub fn try_load_map_by_index(index: u32) -> Result<ArenaMap, MapError> {
+    try_load_map_by_index_from(&native_assets_dir(), index)
 }
 
 /// Load an official Krunker map by numeric `mapIndex`, panicking if missing or invalid.
@@ -1397,5 +1402,34 @@ mod tests {
         assert_eq!(official_map_index("Luau Lab"), Some(49));
         assert_eq!(official_map_index("Kart Cup"), Some(50));
         assert_eq!(official_map_name(51), None);
+    }
+
+    #[test]
+    fn test_try_load_map_by_index_from_custom_temp_dir() {
+        let tmp_root = std::env::temp_dir().join(format!(
+            "kr_assets_override_test_{}_{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let official_dir = tmp_root.join("maps").join("official");
+        std::fs::create_dir_all(&official_dir).expect("create temp official maps dir");
+        let map_json = r#"{
+            "name": "TempBurg",
+            "spawns": [[10, 5, -12, 0, 0]],
+            "objects": [{"p": [0, 0, 0], "s": [100, 2, 100]}]
+        }"#;
+        std::fs::write(official_dir.join("00_burg.json"), map_json)
+            .expect("write temp map json");
+
+        let loaded = try_load_map_by_index_from(&tmp_root, 0).expect("load map from temp dir");
+        assert_eq!(loaded.name, "TempBurg");
+        assert_eq!(loaded.spawns.len(), 1);
+        assert_eq!(loaded.spawns[0].pos, Vec3::new(10.0, 5.0, -12.0));
+        assert_eq!(loaded.boxes.len(), 1);
+
+        let _ = std::fs::remove_dir_all(&tmp_root);
     }
 }

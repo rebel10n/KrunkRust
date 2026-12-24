@@ -834,8 +834,12 @@ impl InteractiveApp {
         let mut net = if let Some(ref ws_url) = cfg.connect {
             Some(NetClient::connect(ws_url.clone()))
         } else if let Some(ref mm_url) = cfg.matchmaker {
+            let map_hint = kr_assets::map_loader::official_map_index(&selected_map)
+                .filter(|&idx| idx != 0)
+                .map(|idx| idx.to_string());
             let mm_cfg = MatchmakerConfig {
                 base_url: mm_url.clone(),
+                map: map_hint,
                 ..Default::default()
             };
             match seek_game(&mm_cfg) {

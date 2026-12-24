@@ -367,12 +367,44 @@ impl InputWindowEncoder {
 /// and sends `["en", enter[35], ...]`.
 /// Returns `(MatchClient, c2s_trace, s2c_trace)`.
 // ADAPTER wrapping IDA 0x8379a0, 0x6c87d0 + kr-live MatchmakerClient/MatchClient
+/// Build the live coordinator WebSocket URL with an optional `map=` hint for non-Burg rooms.
+pub fn build_live_ws_url(
+    ws_base: &str,
+    game_id: &str,
+    client_key: &str,
+    token: &str,
+    map_hint: Option<&str>,
+) -> String {
+    let game_id_enc = game_id.replace(':', "%3A");
+    let mut ws_url =
+        format!("{ws_base}?gameId={game_id_enc}&clientKey={client_key}&at={token}&luau=2");
+    if let Some(h) = map_hint.map(str::trim) {
+        let low = h.to_ascii_lowercase();
+        if !low.is_empty() && low != "burg" && low != "0" {
+            ws_url.push_str("&map=");
+            ws_url.push_str(h);
+        }
+    }
+    ws_url
+}
+
 pub fn connect_and_join_live(
     matchmaker_base: &str,
     ws_base: &str,
     game_id: &str,
     client_key: &str,
     loadout: &UiLoadoutState,
+) -> Result<(MatchClient, Vec<String>, Vec<String>), String> {
+    connect_and_join_live_with_map(matchmaker_base, ws_base, game_id, client_key, loadout, None)
+}
+
+pub fn connect_and_join_live_with_map(
+    matchmaker_base: &str,
+    ws_base: &str,
+    game_id: &str,
+    client_key: &str,
+    loadout: &UiLoadoutState,
+    map_hint: Option<&str>,
 ) -> Result<(MatchClient, Vec<String>, Vec<String>), String> {
     let mm = MatchmakerClient::new(MatchmakerConfig {
         base_url: matchmaker_base.to_string(),
@@ -381,8 +413,7 @@ pub fn connect_and_join_live(
     let token = mm
         .generate_token()
         .map_err(|e| format!("generate-token failed: {e}"))?;
-    let game_id_enc = game_id.replace(':', "%3A");
-    let ws_url = format!("{ws_base}?gameId={game_id_enc}&clientKey={client_key}&at={token}&luau=2");
+    let ws_url = build_live_ws_url(ws_base, game_id, client_key, &token, map_hint);
     let tls = RustlsConnector::new();
     let mut client = MatchClient::connect_with_tls(
         &ws_url,
@@ -649,11 +680,32 @@ mod tests {
         s
     }
 
+    fn fetch_with_retry(
+        url: &str,
+        if_none_match: Option<&str>,
+        accept_gzip: bool,
+        label: &str,
+    ) -> DecompressedHttpResponse {
+        let mut last_err = String::new();
+        for attempt in 1..=3 {
+            match fetch_https_decompressed(url, if_none_match, accept_gzip) {
+                Ok(resp) => return resp,
+                Err(err) => {
+                    last_err = err;
+                    if attempt < 3 {
+                        std::thread::sleep(Duration::from_millis(200 * attempt as u64));
+                    }
+                }
+            }
+        }
+        panic!("{label} failed after 3 attempts: {last_err}");
+    }
+
     #[test]
     fn test_live_gapi_skins_gzip_etag_and_304() {
         let url = "https://gapi.krunk.io/data/skins";
         // 1. Gzip request: 190 KB on wire -> decompressed to 1,304,360 B plain -> 8,209 skins
-        let resp_gz = fetch_https_decompressed(url, None, true).expect("cold gzip GET /data/skins");
+        let resp_gz = fetch_with_retry(url, None, true, "cold gzip GET /data/skins");
         assert_eq!(resp_gz.status, 200);
         assert_eq!(resp_gz.content_encoding.as_deref(), Some("gzip"));
         assert!(
@@ -674,16 +726,14 @@ mod tests {
 
         // 2. Revalidate gzip response with its server ETag -> 304 (0 body bytes)
         let gz_etag = resp_gz.etag.as_deref().expect("gzip ETag header present");
-        let reval_gz =
-            fetch_https_decompressed(url, Some(gz_etag), true).expect("If-None-Match gzip");
+        let reval_gz = fetch_with_retry(url, Some(gz_etag), true, "If-None-Match gzip");
         assert_eq!(reval_gz.status, 304);
         assert_eq!(reval_gz.wire_bytes, 0);
         assert!(reval_gz.plain_body.is_empty());
 
         // 3. Identity ETag invariant: sha256(plain_bytes) == identity ETag -> 304
         let id_etag = format!("\"{plain_sha}\"");
-        let reval_id =
-            fetch_https_decompressed(url, Some(&id_etag), false).expect("If-None-Match identity");
+        let reval_id = fetch_with_retry(url, Some(&id_etag), false, "If-None-Match identity");
         assert_eq!(reval_id.status, 304);
         assert_eq!(reval_id.wire_bytes, 0);
 
@@ -872,5 +922,26 @@ mod tests {
         assert_eq!(n_cold, 451);
         assert_eq!(n_warm, 451);
         assert_eq!(cache.network_requests, 1);
+    }
+
+    #[test]
+    fn build_live_ws_url_appends_only_non_burg_map_hint() {
+        let base = "wss://coordinator.krunk.io/ws";
+        assert_eq!(
+            build_live_ws_url(base, "SSS:abc", "ck", "tok", None),
+            "wss://coordinator.krunk.io/ws?gameId=SSS%3Aabc&clientKey=ck&at=tok&luau=2"
+        );
+        assert_eq!(
+            build_live_ws_url(base, "SSS:abc", "ck", "tok", Some("burg")),
+            "wss://coordinator.krunk.io/ws?gameId=SSS%3Aabc&clientKey=ck&at=tok&luau=2"
+        );
+        assert_eq!(
+            build_live_ws_url(base, "SSS:abc", "ck", "tok", Some("0")),
+            "wss://coordinator.krunk.io/ws?gameId=SSS%3Aabc&clientKey=ck&at=tok&luau=2"
+        );
+        assert_eq!(
+            build_live_ws_url(base, "SSS:abc", "ck", "tok", Some("2")),
+            "wss://coordinator.krunk.io/ws?gameId=SSS%3Aabc&clientKey=ck&at=tok&luau=2&map=2"
+        );
     }
 }

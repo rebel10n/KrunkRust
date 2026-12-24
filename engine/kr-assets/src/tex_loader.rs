@@ -49,9 +49,22 @@ impl std::error::Error for TexError {
     }
 }
 
-/// Root directory containing real KrunkNative assets (`KRUNKER_NATIVE_ASSETS_DIR` or default).
+/// Root directory containing real KrunkNative assets (`KR_ASSETS_DIR`, `KRUNKER_NATIVE_ASSETS_DIR`, or default).
 pub fn native_assets_dir() -> PathBuf {
-    std::env::var_os("KRUNKER_NATIVE_ASSETS_DIR")
+    resolve_native_assets_dir(
+        std::env::var_os("KR_ASSETS_DIR").as_deref(),
+        std::env::var_os("KRUNKER_NATIVE_ASSETS_DIR").as_deref(),
+    )
+}
+
+/// Resolve the asset root with precedence: `KR_ASSETS_DIR` > `KRUNKER_NATIVE_ASSETS_DIR` > default.
+pub fn resolve_native_assets_dir(
+    kr_assets_dir: Option<&std::ffi::OsStr>,
+    legacy_assets_dir: Option<&std::ffi::OsStr>,
+) -> PathBuf {
+    kr_assets_dir
+        .filter(|s| !s.is_empty())
+        .or_else(|| legacy_assets_dir.filter(|s| !s.is_empty()))
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from("/home/dev/src/KrunkNative/assets"))
 }
@@ -169,4 +182,36 @@ pub fn load_ui_icon(name: &str) -> Result<RgbaImageData, TexError> {
         assets.display(),
         ui_img.display()
     )))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::ffi::OsStr;
+
+    #[test]
+    fn resolve_native_assets_dir_precedence() {
+        assert_eq!(
+            resolve_native_assets_dir(
+                Some(OsStr::new("/opt/kr/assets")),
+                Some(OsStr::new("/opt/legacy/assets")),
+            ),
+            PathBuf::from("/opt/kr/assets")
+        );
+        assert_eq!(
+            resolve_native_assets_dir(
+                Some(OsStr::new("")),
+                Some(OsStr::new("/opt/legacy/assets")),
+            ),
+            PathBuf::from("/opt/legacy/assets")
+        );
+        assert_eq!(
+            resolve_native_assets_dir(None, Some(OsStr::new("/opt/legacy/assets"))),
+            PathBuf::from("/opt/legacy/assets")
+        );
+        assert_eq!(
+            resolve_native_assets_dir(None, None),
+            PathBuf::from("/home/dev/src/KrunkNative/assets")
+        );
+    }
 }
