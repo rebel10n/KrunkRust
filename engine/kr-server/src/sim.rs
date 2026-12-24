@@ -240,6 +240,12 @@ pub struct PlayerSim {
     pub health: i32,
     pub max_health: i32,
     pub alive: bool,
+    /// Invulnerability flag toggled by `/god` (`game.deob.js:194733`, `202325`, `202381`).
+    pub god_mode: bool,
+    /// Collision-free 3D flight flag toggled by `/noclip` (`game.deob.js:194720`, `18664`, `196062`).
+    pub noclip: bool,
+    /// Equipped `[primary_skin_id, secondary_skin_id]` encoded in S2C `"0"` slot 12 (`KRUNKER_ADD_SKINS`).
+    pub skins: [i32; 2],
     pub respawn_timer: f64,
     pub last_input_seq: u32,
     /// Walk-cycle phase emitted in `"k"` slot 6 (`stepVal`, `krunker_link.c:607-608`).
@@ -324,6 +330,9 @@ impl PlayerSim {
             health: 100,
             max_health: 100,
             alive: true,
+            god_mode: false,
+            noclip: false,
+            skins: [-1, -1],
             respawn_timer: 0.0,
             last_input_seq: 0,
             step_val: 0.0,
@@ -2076,6 +2085,59 @@ pub fn proc_inputs_step(
 
     // Real v10 (`player.c:2559`): gravity checks `contact` (`was_on_ground`), so the jump tick itself
     // does not subtract gravity before vertical integration (exact v10 apex ~14.25u).
+    if player.noclip {
+        // Upstream noclip (`game.deob.js:18664-18710, 196062-196158`): 2x accel, no gravity,
+        // pitch-aligned vertical flight, and collision bypass.
+        accel *= 2.0;
+        let mut move_y = (input.forward as f64) * player.pitch.sin();
+        if input.jump {
+            move_y += 1.0;
+        }
+        if input.crouch {
+            move_y -= 1.0;
+        }
+        player.vel_x += move_x * accel;
+        player.vel_y += move_y * accel;
+        player.vel_z += move_z * accel;
+
+        let dt_ms = dt * 1000.0;
+        let decay = GROUND_DECEL.powf(dt_ms);
+        let ln_decel_s = GROUND_DECEL.ln() * 1000.0;
+        let integrate_noclip = |v0: f64| -> (f64, f64) {
+            if v0 == 0.0 || dt_ms <= 0.0 {
+                return (0.0, v0);
+            }
+            let v_new = v0 * decay;
+            let disp = if ln_decel_s.abs() > 1e-12 {
+                (v_new - v0) / ln_decel_s
+            } else {
+                v0 * dt
+            };
+            let cropped = if v_new.abs() < MIN_DECEL_VEL {
+                0.0
+            } else {
+                v_new
+            };
+            (disp, cropped)
+        };
+        let (dx, next_vx) = integrate_noclip(player.vel_x);
+        let (dy, next_vy) = integrate_noclip(player.vel_y);
+        let (dz, next_vz) = integrate_noclip(player.vel_z);
+        player.x += dx;
+        player.y += dy;
+        player.z += dz;
+        player.vel_x = next_vx;
+        player.vel_y = next_vy;
+        player.vel_z = next_vz;
+        player.ground_y = player.y;
+        player.on_ground = true;
+        player.air_time = 0.0;
+        if player.fire_cooldown > 0.0 {
+            player.fire_cooldown = (player.fire_cooldown - dt).max(0.0);
+        }
+        return;
+    }
+
     if !was_on_ground {
         player.vel_y -= GRAVITY * dt;
     }

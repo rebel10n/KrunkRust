@@ -7,6 +7,7 @@
 //! `0x100aa70`, `0x1010e10`, `0x1036050`, `0x10416b0`, `0x10566d0`).
 
 pub mod bot_nn;
+pub mod commands;
 pub mod listener;
 pub mod protocol;
 pub mod replication;
@@ -31,8 +32,9 @@ pub use protocol::{
     DEFAULT_TICK_RATE_HZ, HEARTBEAT_INTERVAL_MS, HEARTBEAT_STALE_MS, HEARTBEAT_TIMEOUT_MS,
     S2C_OPCODE_TABLE,
 };
+pub use commands::{ClientToggleState, CommandResult, ServerCommand};
 pub use room::{Room, RoomManager};
 pub use scoring::{KillRecord, MatchEndSummary, MatchPhase, ScoringState};
 pub use session::{AccountSession, SessionStore};
 pub use sim::{PlayerInputStep, PlayerSim, SpatialWorld, WeaponDef, WorldCollider};
-pub use simbots::{SimAgent, SimBehavior, SimConfig};
+pub use simbots::{BotControlFlags, SimAgent, SimBehavior, SimConfig};

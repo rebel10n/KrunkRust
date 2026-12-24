@@ -203,6 +203,8 @@ pub struct ScoringState {
     pub match_duration_s: f64,
     pub time_left_s: f64,
     pub intermission_left_s: f64,
+    /// When true (toggled by `/freezetime`), the match countdown clock is paused.
+    pub time_frozen: bool,
     pub score_limit: i32,
     pub respawn_delay_s: f64,
     pub game_rounds: u32,
@@ -236,6 +238,7 @@ impl Default for ScoringState {
             match_duration_s: DEFAULT_MATCH_DURATION_S,
             time_left_s: DEFAULT_MATCH_DURATION_S,
             intermission_left_s: 0.0,
+            time_frozen: false,
             score_limit: DEFAULT_SCORE_LIMIT,
             respawn_delay_s: DEFAULT_RESPAWN_DELAY_S,
             game_rounds: 1,
@@ -359,6 +362,10 @@ impl ScoringState {
         let rules = mode_rules_for(self.mode_index);
         let victim_idx = players.iter().position(|p| p.id == victim_id)?;
         if !players[victim_idx].alive {
+            return None;
+        }
+        if players[victim_idx].god_mode {
+            players[victim_idx].health = players[victim_idx].max_health;
             return None;
         }
         players[victim_idx].health = (players[victim_idx].health - damage).max(0);
@@ -624,7 +631,9 @@ impl ScoringState {
             }
             MatchPhase::Active => {
                 self.clock_s += dt;
-                self.time_left_s = (self.time_left_s - dt).max(0.0);
+                if !self.time_frozen {
+                    self.time_left_s = (self.time_left_s - dt).max(0.0);
+                }
 
                 let mut due = Vec::new();
                 for (i, p) in players.iter_mut().enumerate() {

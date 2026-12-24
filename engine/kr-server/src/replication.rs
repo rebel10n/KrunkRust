@@ -252,7 +252,10 @@ pub fn encode_add_players(players: &[(&str, &PlayerSim)]) -> Vec<u8> {
         slot[9] = MpValue::Uint(u64::from(p.team));       // KRUNKER_ADD_TEAM
         slot[10] = MpValue::Uint(1);                      // KRUNKER_ADD_LEVEL
         slot[11] = MpValue::Str(String::new());           // KRUNKER_ADD_CLAN
-        slot[12] = MpValue::Array(vec![MpValue::Int(-1), MpValue::Int(-1)]); // KRUNKER_ADD_SKINS
+        slot[12] = MpValue::Array(vec![
+            MpValue::Int(i64::from(p.skins[0])),
+            MpValue::Int(i64::from(p.skins[1])),
+        ]); // KRUNKER_ADD_SKINS
         slot[13] = MpValue::Int(-1);                      // KRUNKER_ADD_HAT_INDEX
         slot[14] = MpValue::Int(-1);                      // KRUNKER_ADD_BODY_INDEX
         slot[15] = MpValue::Int(2);                       // KRUNKER_ADD_SEC_INDEX (Pistol)

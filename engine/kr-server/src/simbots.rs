@@ -1235,6 +1235,61 @@ fn active_ammo_ratio(player: &PlayerSim) -> f64 {
     }
 }
 
+/// Runtime bot behaviour toggles controlled by server slash commands
+/// (`/togglebotlook`, `/togglebotfollow`, `/togglebotshoot`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct BotControlFlags {
+    pub look: bool,
+    pub follow: bool,
+    pub shoot: bool,
+    pub follow_target_sid: Option<u32>,
+}
+
+impl Default for BotControlFlags {
+    fn default() -> Self {
+        Self {
+            look: true,
+            follow: true,
+            shoot: true,
+            follow_target_sid: None,
+        }
+    }
+}
+
+/// Spawn one simulated bot on `team` with explicit `id` and `class_index`.
+pub fn spawn_single_bot(
+    id: u32,
+    team: u8,
+    class_index: u8,
+    world: &SpatialWorld,
+    weapon_table: &[WeaponDef],
+    existing_players: &[PlayerSim],
+) -> (PlayerSim, SimAgent) {
+    let tie_pick = (id.saturating_sub(SIM_PLAYER_ID_BASE)) as usize;
+    let (spawn, spawn_yaw) =
+        world.select_spawn_point_with_yaw(id, team, existing_players, false, tie_pick);
+    let mut player = PlayerSim::new_with_yaw(
+        id,
+        format!("{SIM_NAME_PREFIX}{id}"),
+        team,
+        spawn,
+        spawn_yaw,
+    );
+    let wid = class_weapon(class_index);
+    set_player_loadout(
+        &mut player,
+        weapon_table,
+        None,
+        false,
+        i64::from(class_index),
+        &[Some(wid)],
+    );
+    player.class_index = i64::from(class_index);
+    player.record_state(crate::room::now_ms());
+    let agent = SimAgent::with_tier(id, BotSkillTier::for_spawn_index(tie_pick));
+    (player, agent)
+}
+
 /// Build the simulated players for a room.
 pub fn spawn_simulated_players(
     cfg: &SimConfig,
@@ -1494,7 +1549,7 @@ fn frame_accurate_slidehop(
     }
 }
 
-/// Advance every simulated player by one fixed step.
+/// Advance every simulated player by one fixed step using default [`BotControlFlags`].
 ///
 /// `players` is the full authoritative player list (simulated and human). The simulated
 /// players are updated in place; human players are left untouched.
@@ -1504,6 +1559,26 @@ pub fn step_simulated_players(
     world: &SpatialWorld,
     weapon_table: &[WeaponDef],
     dt: f64,
+) {
+    step_simulated_players_with_flags(
+        agents,
+        players,
+        world,
+        weapon_table,
+        dt,
+        &BotControlFlags::default(),
+    );
+}
+
+/// Advance every simulated player by one fixed step, respecting [`BotControlFlags`]
+/// (`look`, `follow`, `shoot`, and optional `follow_target_sid`).
+pub fn step_simulated_players_with_flags(
+    agents: &mut [SimAgent],
+    players: &mut Vec<PlayerSim>,
+    world: &SpatialWorld,
+    weapon_table: &[WeaponDef],
+    dt: f64,
+    flags: &BotControlFlags,
 ) {
     let dt = dt.clamp(0.0, 0.1);
     let policy = global_policy();
@@ -2003,15 +2078,51 @@ pub fn step_simulated_players(
             }
         }
 
+        // Apply BotControlFlags overrides (`/togglebotfollow`, `/togglebotlook`, `/togglebotshoot`).
+        if flags.follow {
+            if let Some(follow_sid) = flags.follow_target_sid {
+                if let Some(leader) = players.iter().find(|p| p.id == follow_sid && p.alive) {
+                    let lpos = [leader.x, leader.y, leader.z];
+                    let ldx = lpos[0] - self_x;
+                    let ldz = lpos[2] - self_z;
+                    let ldist = ldx.hypot(ldz);
+                    if ldist > 14.0 {
+                        if agent.path_refresh_s <= 0.0 || agent.path.is_empty() {
+                            agent.set_goal_path(world, self_pos, lpos);
+                        }
+                        desired_yaw = (-ldx).atan2(-ldz);
+                        forward = 1.0;
+                    } else {
+                        forward = 0.0;
+                        right = 0.0;
+                    }
+                }
+            }
+        } else {
+            forward = 0.0;
+            right = 0.0;
+            jump = false;
+            crouch = false;
+        }
+        if !flags.shoot {
+            can_shoot = false;
+        }
+
         // Apply angular-velocity-capped aim curve scaled by skill tier.
         let yaw_rate = if fast_turn_react {
             profile.aim_yaw_rate * DAMAGE_REACT_YAW_MULT
         } else {
             profile.aim_yaw_rate
         };
-        let yaw = aim_curve_step(self_yaw, desired_yaw, yaw_rate, dt);
-        let pitch =
-            aim_curve_step(self_pitch, desired_pitch, profile.aim_pitch_rate, dt).clamp(-0.78, 0.78);
+        let (yaw, pitch) = if flags.look {
+            (
+                aim_curve_step(self_yaw, desired_yaw, yaw_rate, dt),
+                aim_curve_step(self_pitch, desired_pitch, profile.aim_pitch_rate, dt)
+                    .clamp(-0.78, 0.78),
+            )
+        } else {
+            (self_yaw, self_pitch)
+        };
 
         // Optional compact `.krdemo` recording when `KR_BOT_RECORD_DIR` is set.
         if let Ok(mut guard) = shared_demo_recorder().try_lock() {
