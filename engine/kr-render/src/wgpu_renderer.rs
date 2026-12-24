@@ -572,6 +572,47 @@ struct TexDrawBatch {
     vert_count: u32,
 }
 
+struct ObjUniformSlot {
+    buf: wgpu::Buffer,
+    bg: wgpu::BindGroup,
+    bound_key: Option<ObjKey>,
+    bound_has_tex: bool,
+}
+
+fn static_map_cache_key(map: &ArenaMap) -> (usize, usize, u64) {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    map.name.hash(&mut h);
+    map.boxes.len().hash(&mut h);
+    map.ramps.len().hash(&mut h);
+    let len = map.boxes.len();
+    for idx in [0usize, len / 2, len.saturating_sub(1)] {
+        if let Some(b) = map.boxes.get(idx) {
+            b.min.x.to_bits().hash(&mut h);
+            b.min.y.to_bits().hash(&mut h);
+            b.min.z.to_bits().hash(&mut h);
+            b.max.x.to_bits().hash(&mut h);
+            b.max.y.to_bits().hash(&mut h);
+            b.max.z.to_bits().hash(&mut h);
+            b.tex_id.hash(&mut h);
+            b.face_mask.hash(&mut h);
+        }
+    }
+    let rlen = map.ramps.len();
+    for idx in [0usize, rlen.saturating_sub(1)] {
+        if let Some(r) = map.ramps.get(idx) {
+            r.min.x.to_bits().hash(&mut h);
+            r.min.y.to_bits().hash(&mut h);
+            r.min.z.to_bits().hash(&mut h);
+            r.max.x.to_bits().hash(&mut h);
+            r.max.y.to_bits().hash(&mut h);
+            r.max.z.to_bits().hash(&mut h);
+            r.tex_id.hash(&mut h);
+        }
+    }
+    (len, rlen, h.finish())
+}
+
 /// Hardware or software wgpu 3D renderer for Krunker.rs backed by real shipped assets.
 pub struct KrRenderer {
     device: wgpu::Device,
@@ -593,7 +634,7 @@ pub struct KrRenderer {
     obj_bgl: wgpu::BindGroupLayout,
     obj_sampler: wgpu::Sampler,
     white_tex_view: wgpu::TextureView,
-    obj_uniform_slots: Vec<(wgpu::Buffer, wgpu::BindGroup)>,
+    obj_uniform_slots: Vec<ObjUniformSlot>,
     obj_cache: HashMap<ObjKey, Option<GpuObjMesh>>,
     ui_pipeline: wgpu::RenderPipeline,
     ui_tex_pipeline: wgpu::RenderPipeline,
@@ -601,6 +642,10 @@ pub struct KrRenderer {
     ui_sampler: wgpu::Sampler,
     ui_textures: HashMap<UiTextureId, Option<wgpu::BindGroup>>,
     font_atlas: FontAtlas,
+    static_world_vb: wgpu::Buffer,
+    static_world_vb_cap: usize,
+    static_world_vert_count: usize,
+    static_map_key: Option<(usize, usize, u64)>,
     world_vb: wgpu::Buffer,
     world_vb_cap: usize,
     ui_vb: wgpu::Buffer,
@@ -1312,11 +1357,18 @@ impl KrRenderer {
             ui_textures.insert(tid, bg);
         }
 
-        let init_world_cap = 32768usize;
+        let init_static_world_cap = 32768usize;
+        let init_world_cap = 4096usize;
         let init_ui_cap = 4096usize;
         let init_tex_cap = 512usize;
         let init_font_cap = 16384usize;
 
+        let static_world_vb = create_vertex_buffer(
+            &device,
+            "kr_static_world_vb",
+            init_static_world_cap,
+            std::mem::size_of::<WorldVertex>(),
+        );
         let world_vb = create_vertex_buffer(
             &device,
             "kr_world_vb",
@@ -1376,6 +1428,10 @@ impl KrRenderer {
             ui_sampler,
             ui_textures,
             font_atlas,
+            static_world_vb,
+            static_world_vb_cap: init_static_world_cap,
+            static_world_vert_count: 0,
+            static_map_key: None,
             world_vb,
             world_vb_cap: init_world_cap,
             ui_vb,
@@ -1544,9 +1600,25 @@ impl KrRenderer {
         self.queue
             .write_buffer(&self.world_uniform_buf, 0, bytemuck::bytes_of(&world_u));
 
-        // Build real arena geometry with face_mask culling and real tex_id layers
+        // Cache static arena geometry in `static_world_vb`; rebuild only when the map changes.
+        let map_key = static_map_cache_key(map);
+        if self.static_map_key != Some(map_key) {
+            self.world_verts.clear();
+            build_arena_geometry(map, &mut self.world_verts);
+            self.static_world_vert_count = self.world_verts.len();
+            ensure_and_write_vb(
+                &self.device,
+                &self.queue,
+                &mut self.static_world_vb,
+                &mut self.static_world_vb_cap,
+                "kr_static_world_vb",
+                &self.world_verts,
+            );
+            self.static_map_key = Some(map_key);
+        }
+
+        // Dynamic world geometry only (players, lobby preview, tracers, projectiles, HP bars).
         self.world_verts.clear();
-        build_arena_geometry(map, &mut self.world_verts);
 
         // Collect OBJ draw commands (third-person players, lobby preview character, first-person weapon)
         let mut obj_draws: Vec<ObjDrawCmd> = Vec::new();
@@ -1760,7 +1832,36 @@ impl KrRenderer {
                         },
                     ],
                 });
-                self.obj_uniform_slots.push((buf, bg));
+                self.obj_uniform_slots.push(ObjUniformSlot {
+                    buf,
+                    bg,
+                    bound_key: Some(cmd.mesh_key),
+                    bound_has_tex: gpu_mesh.has_tex,
+                });
+            } else if self.obj_uniform_slots[slot].bound_key != Some(cmd.mesh_key)
+                || self.obj_uniform_slots[slot].bound_has_tex != gpu_mesh.has_tex
+            {
+                let bg = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+                    label: Some("kr_obj_bg"),
+                    layout: &self.obj_bgl,
+                    entries: &[
+                        wgpu::BindGroupEntry {
+                            binding: 0,
+                            resource: self.obj_uniform_slots[slot].buf.as_entire_binding(),
+                        },
+                        wgpu::BindGroupEntry {
+                            binding: 1,
+                            resource: wgpu::BindingResource::TextureView(tex_view),
+                        },
+                        wgpu::BindGroupEntry {
+                            binding: 2,
+                            resource: wgpu::BindingResource::Sampler(&self.obj_sampler),
+                        },
+                    ],
+                });
+                self.obj_uniform_slots[slot].bg = bg;
+                self.obj_uniform_slots[slot].bound_key = Some(cmd.mesh_key);
+                self.obj_uniform_slots[slot].bound_has_tex = gpu_mesh.has_tex;
             }
             let uniform = if cmd.is_viewmodel {
                 ObjUniform {
@@ -1787,7 +1888,7 @@ impl KrRenderer {
                     params: [fog_start, fog_end, 1.0, if gpu_mesh.has_tex { 1.0 } else { 0.0 }],
                 }
             };
-            self.queue.write_buffer(&self.obj_uniform_slots[slot].0, 0, bytemuck::bytes_of(&uniform));
+            self.queue.write_buffer(&self.obj_uniform_slots[slot].buf, 0, bytemuck::bytes_of(&uniform));
         }
 
         // Preload any lazy class/weapon icons referenced by UI
@@ -1969,8 +2070,8 @@ impl KrRenderer {
             pass.draw(0..3, 0..1);
         }
 
-        // Pass 2: 3D World (real map PNG texture array + tracers + HP bars)
-        if !self.world_verts.is_empty() {
+        // Pass 2: 3D World (cached static arena geometry + dynamic entities/tracers/HP bars)
+        if self.static_world_vert_count > 0 || !self.world_verts.is_empty() {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("kr_world_pass"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
@@ -1994,8 +2095,14 @@ impl KrRenderer {
             });
             pass.set_pipeline(&self.world_pipeline);
             pass.set_bind_group(0, &self.world_bind_group, &[]);
-            pass.set_vertex_buffer(0, self.world_vb.slice(..));
-            pass.draw(0..self.world_verts.len() as u32, 0..1);
+            if self.static_world_vert_count > 0 {
+                pass.set_vertex_buffer(0, self.static_world_vb.slice(..));
+                pass.draw(0..self.static_world_vert_count as u32, 0..1);
+            }
+            if !self.world_verts.is_empty() {
+                pass.set_vertex_buffer(0, self.world_vb.slice(..));
+                pass.draw(0..self.world_verts.len() as u32, 0..1);
+            }
         }
 
         // Pass 3: World-space real OBJ meshes (third-person players + lobby character preview)
@@ -2028,7 +2135,7 @@ impl KrRenderer {
                     continue;
                 }
                 if let Some(Some(gpu_mesh)) = self.obj_cache.get(&cmd.mesh_key) {
-                    pass.set_bind_group(0, &self.obj_uniform_slots[slot].1, &[]);
+                    pass.set_bind_group(0, &self.obj_uniform_slots[slot].bg, &[]);
                     pass.set_vertex_buffer(0, gpu_mesh.vb.slice(..));
                     pass.set_index_buffer(gpu_mesh.ib.slice(..), wgpu::IndexFormat::Uint32);
                     pass.draw_indexed(0..gpu_mesh.index_count, 0, 0..1);
@@ -2066,7 +2173,7 @@ impl KrRenderer {
                     continue;
                 }
                 if let Some(Some(gpu_mesh)) = self.obj_cache.get(&cmd.mesh_key) {
-                    pass.set_bind_group(0, &self.obj_uniform_slots[slot].1, &[]);
+                    pass.set_bind_group(0, &self.obj_uniform_slots[slot].bg, &[]);
                     pass.set_vertex_buffer(0, gpu_mesh.vb.slice(..));
                     pass.set_index_buffer(gpu_mesh.ib.slice(..), wgpu::IndexFormat::Uint32);
                     pass.draw_indexed(0..gpu_mesh.index_count, 0, 0..1);

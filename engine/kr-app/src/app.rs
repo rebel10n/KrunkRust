@@ -28,7 +28,7 @@ use winit::keyboard::{KeyCode, PhysicalKey};
 use winit::window::{CursorGrabMode, Window, WindowId};
 
 const FIXED_DT: f32 = 1.0 / 60.0;
-const MAX_FRAME_DT: f32 = 0.1;
+const MAX_FRAME_DT: f32 = 0.033;
 
 /// Parsed CLI configuration for `kr-app`.
 #[derive(Debug, Clone)]
@@ -1870,9 +1870,25 @@ impl ApplicationHandler for InteractiveApp {
     }
 
     // ADAPTER wrapping IDA 0x2b43c0 (winit about_to_wait)
-    fn about_to_wait(&mut self, _event_loop: &ActiveEventLoop) {
+    fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
         if let Some(ref window) = self.window {
-            window.request_redraw();
+            // Pace redraws instead of spinning under ControlFlow::Poll when the surface
+            // does not block (Mailbox/Immediate). Target ~144 Hz playing, ~60 Hz otherwise.
+            let target_dt = if self.screen == AppScreen::Playing {
+                std::time::Duration::from_nanos(6_944_444)
+            } else {
+                std::time::Duration::from_nanos(16_666_667)
+            };
+            let next_redraw = self.last_frame + target_dt;
+            let now = Instant::now();
+            if now >= next_redraw {
+                window.request_redraw();
+            } else {
+                #[cfg(not(target_arch = "wasm32"))]
+                event_loop.set_control_flow(ControlFlow::WaitUntil(next_redraw));
+                #[cfg(target_arch = "wasm32")]
+                event_loop.set_control_flow(ControlFlow::Wait);
+            }
         }
     }
 }
@@ -1882,7 +1898,7 @@ impl ApplicationHandler for InteractiveApp {
 pub fn run_interactive(cfg: AppConfig) -> Result<(), String> {
     let event_loop =
         EventLoop::new().map_err(|e| format!("failed to create winit EventLoop: {e}"))?;
-    event_loop.set_control_flow(ControlFlow::Poll);
+    event_loop.set_control_flow(ControlFlow::Wait);
 
     let mut app = InteractiveApp::new(cfg)?;
     event_loop

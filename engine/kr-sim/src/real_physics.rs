@@ -595,6 +595,7 @@ pub struct SimEngine {
     mode: GameMode,
     colliders: Vec<WorldCollider>,
     spatial_hash: HashMap<(i32, i32, i32), Vec<usize>>,
+    collider_scratch: Vec<usize>,
     players: Vec<RealPlayerState>,
     local_player_id: u32,
     tracers: Vec<Tracer>,
@@ -618,17 +619,18 @@ pub const JUMP_VELOCITY: f64 = 52.0;
 pub const CROUCH_HEIGHT: f64 = 7.5;
 
 /// Collider indices whose spatial-hash cells overlap the player footprint (radius `r`) between
-/// heights `y_lo..=y_hi`.
-fn nearby_colliders(
+/// heights `y_lo..=y_hi`, written into the reusable `out` buffer.
+fn nearby_colliders<'a>(
     grid: &HashMap<(i32, i32, i32), Vec<usize>>,
     x: f64,
     z: f64,
     r: f64,
     y_lo: f64,
     y_hi: f64,
-) -> Vec<usize> {
+    out: &'a mut Vec<usize>,
+) -> &'a [usize] {
     let cell = |v: f64| (v / SPATIAL_CELL_SIZE).floor() as i32;
-    let mut out: Vec<usize> = Vec::new();
+    out.clear();
     for gx in cell(x - r)..=cell(x + r) {
         for gy in cell(y_lo)..=cell(y_hi) {
             for gz in cell(z - r)..=cell(z + r) {
@@ -640,7 +642,7 @@ fn nearby_colliders(
     }
     out.sort_unstable();
     out.dedup();
-    out
+    out.as_slice()
 }
 
 /// True when moving the player to `(x, z)` would put the part of its body above the step-up
@@ -652,10 +654,11 @@ fn blocked_horizontally(
     x: f64,
     z: f64,
     step_h: f64,
+    scratch: &mut Vec<usize>,
 ) -> bool {
     let r = PLAYER_RADIUS as f64;
     let (ox, oz, oy, oh) = (p.x, p.z, p.y, p.height);
-    let idx = nearby_colliders(grid, x, z, r, oy, oy + oh);
+    let idx = nearby_colliders(grid, x, z, r, oy, oy + oh, scratch);
     p.x = x;
     p.z = z;
     p.y = oy + step_h;
@@ -678,6 +681,7 @@ fn support_top(
     x: f64,
     z: f64,
     max_top: f64,
+    scratch: &mut Vec<usize>,
 ) -> Option<f64> {
     let r = PLAYER_RADIUS as f64;
     let mut best: Option<f64> = None;
@@ -686,7 +690,7 @@ fn support_top(
             best = Some(top);
         }
     };
-    for i in nearby_colliders(grid, x, z, r, p.y - 64.0, max_top) {
+    for &i in nearby_colliders(grid, x, z, r, p.y - 64.0, max_top, scratch) {
         let c = &cols[i];
         let half_y = if c.col_half_y == 0.0 { c.half_y } else { c.col_half_y };
         let top = c.y + half_y;
@@ -717,10 +721,11 @@ fn ceiling_bottom(
     p: &RealPlayerState,
     head_now: f64,
     head_next: f64,
+    scratch: &mut Vec<usize>,
 ) -> Option<f64> {
     let r = PLAYER_RADIUS as f64;
     let mut best: Option<f64> = None;
-    for i in nearby_colliders(grid, p.x, p.z, r, head_now, head_next) {
+    for &i in nearby_colliders(grid, p.x, p.z, r, head_now, head_next, scratch) {
         let c = &cols[i];
         let half_y = if c.col_half_y == 0.0 { c.half_y } else { c.col_half_y };
         let bottom = c.y - half_y;
@@ -824,6 +829,7 @@ impl SimEngine {
             mode,
             colliders,
             spatial_hash,
+            collider_scratch: Vec::with_capacity(64),
             players: Vec::new(),
             local_player_id: 1,
             tracers: Vec::new(),
@@ -913,13 +919,29 @@ impl SimEngine {
         // part of a collider above the step-up height (`climbHeight`) blocks horizontally; the
         // floor the player stands on (top == feet) and low steps are not walls.
         let nx = p.x + p.vel_x * dt;
-        if !blocked_horizontally(&self.spatial_hash, &self.colliders, p, nx, p.z, step_h) {
+        if !blocked_horizontally(
+            &self.spatial_hash,
+            &self.colliders,
+            p,
+            nx,
+            p.z,
+            step_h,
+            &mut self.collider_scratch,
+        ) {
             p.x = nx;
         } else {
             p.vel_x = 0.0;
         }
         let nz = p.z + p.vel_z * dt;
-        if !blocked_horizontally(&self.spatial_hash, &self.colliders, p, p.x, nz, step_h) {
+        if !blocked_horizontally(
+            &self.spatial_hash,
+            &self.colliders,
+            p,
+            p.x,
+            nz,
+            step_h,
+            &mut self.collider_scratch,
+        ) {
             p.z = nz;
         } else {
             p.vel_z = 0.0;
@@ -931,7 +953,16 @@ impl SimEngine {
             p.on_ground = false;
         }
         let reach = if p.on_ground { step_h } else { 0.01 };
-        let support = support_top(&self.spatial_hash, &self.colliders, &self.map, p, p.x, p.z, p.y + reach);
+        let support = support_top(
+            &self.spatial_hash,
+            &self.colliders,
+            &self.map,
+            p,
+            p.x,
+            p.z,
+            p.y + reach,
+            &mut self.collider_scratch,
+        );
         if !p.on_ground {
             p.vel_y -= GRAVITY * dt;
         }
@@ -946,7 +977,14 @@ impl SimEngine {
         }
         if p.vel_y > 0.0 {
             let head = new_y + p.height;
-            if let Some(bottom) = ceiling_bottom(&self.spatial_hash, &self.colliders, p, p.y + p.height, head) {
+            if let Some(bottom) = ceiling_bottom(
+                &self.spatial_hash,
+                &self.colliders,
+                p,
+                p.y + p.height,
+                head,
+                &mut self.collider_scratch,
+            ) {
                 new_y = bottom - p.height;
                 p.vel_y = 0.0;
             }
