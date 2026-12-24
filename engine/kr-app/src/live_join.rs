@@ -685,7 +685,7 @@ mod tests {
         if_none_match: Option<&str>,
         accept_gzip: bool,
         label: &str,
-    ) -> DecompressedHttpResponse {
+    ) -> HttpBinaryResponse {
         let mut last_err = String::new();
         for attempt in 1..=3 {
             match fetch_https_decompressed(url, if_none_match, accept_gzip) {
