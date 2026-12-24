@@ -94,7 +94,7 @@ pub fn build_scoreboard_html(sim: &SimEngine, rows: &[ScoreboardRow]) -> String 
                 }
             }
         };
-        let ping = if r.is_bot { "BOT" } else { "0ms" };
+        let ping = "0ms";
         html.push_str(&format!(
             "<div style='display:flex;justify-content:space-between;padding:5px 8px;background-color:{};border-left:4px solid {};font-size:14px;'>\
              <span style='width:180px;color:{};'>{}</span>\

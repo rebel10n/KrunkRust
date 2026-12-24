@@ -349,7 +349,8 @@ fn exec_add_bot(room: &mut Room, _sid: u32, args: &[String]) -> CommandResult {
         &room.players,
     );
     let bot_name = player.name.clone();
-    let add_frame = encode_add_players(&[("", &player)]);
+    let bot_sock = format!("s_{id:06x}");
+    let add_frame = encode_add_players(&[(bot_sock.as_str(), &player)]);
     room.players.push(player);
     room.sim_agents_mut().push(agent);
     room.set_sim_active(true);

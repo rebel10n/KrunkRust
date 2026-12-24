@@ -95,7 +95,9 @@ pub fn is_simulated_player(player: &PlayerSim) -> bool {
 }
 
 /// The lowest simulated player id. Human player ids are allocated from 1 upwards.
-pub const SIM_PLAYER_ID_BASE: u32 = 900_000;
+/// Threshold separating simulated player IDs from low sequential human IDs without
+/// standing out as an obvious 900,000+ sentinel block (`LEAK-04`).
+pub const SIM_PLAYER_ID_BASE: u32 = 10_000;
 
 /// Reason a predictive jump-arc sweep allowed or refused a hop.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
