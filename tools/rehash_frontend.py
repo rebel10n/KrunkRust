@@ -68,8 +68,33 @@ def _normalize_src_hash(src: str) -> str:
     return f"{prefix}/{norm_name}"
 
 
+SDK_READY_GATE_RE = re.compile(
+    r"^/\*__KRUNK_SDK_READY_GATE__\*/.*s\.src='(\./boot-[0-9a-f]{12}\.js)'",
+    re.DOTALL,
+)
+MAIN_GATE_RE = re.compile(
+    r"^/\*__KRUNK_MAIN_GATE__\*/.*s\.src='(\./main-[0-9a-f]{12}\.js)'",
+    re.DOTALL,
+)
+W_VALIDATE_NEEDLE = "W.validate(new Uint8Array("
+
+
+def _extract_w_validate_probe(html_text: str) -> str | None:
+    """Return the raw script body of the inline W.validate(...) probe, if present."""
+    for m in SCRIPT_TAG_RE.finditer(html_text):
+        body = m.group(2)
+        if W_VALIDATE_NEEDLE in body:
+            return body
+    return None
+
+
 def _script_signature(html_text: str) -> list[tuple[str, str]]:
-    """Return ordered list of (normalized_attrs, has_kr_sdk_script_call) for every <script> tag."""
+    """Return ordered list of (normalized_attrs, marker) for every <script> tag.
+
+    Recognizes the exact SDK_READY_GATE and MAIN_GATE inline gate shapes so
+    transitioning from static boot-*.js / main-*.js tags (or rehashing them)
+    passes while keeping strict tag count, attribute, and order checks.
+    """
     sig: list[tuple[str, str]] = []
     for m in SCRIPT_TAG_RE.finditer(html_text):
         attrs = m.group(1)
@@ -80,12 +105,35 @@ def _script_signature(html_text: str) -> list[tuple[str, str]]:
         )
         norm_attrs = re.sub(r"\s+", " ", norm_attrs).strip()
         marker = "kr_sdk_script" if "__krSdkScript" in body else ""
+        if not norm_attrs:
+            gm_boot = SDK_READY_GATE_RE.match(body)
+            gm_main = MAIN_GATE_RE.match(body)
+            if gm_boot:
+                sig.append(("gate:sdk_ready", _normalize_src_hash(gm_boot.group(1))))
+                continue
+            if gm_main:
+                sig.append(("gate:main", _normalize_src_hash(gm_main.group(1))))
+                continue
         sig.append((norm_attrs, marker))
     return sig
 
 
+def _is_known_gate_pair(old_s: tuple[str, str], new_s: tuple[str, str]) -> bool:
+    """Allow static boot/main tag <-> exact corresponding async gate shape."""
+    pairs = {
+        ('src="./boot-<HASH>.js"', "gate:sdk_ready", "./boot-<HASH>.js"),
+        ('type="module" src="./main-<HASH>.js"', "gate:main", "./main-<HASH>.js"),
+    }
+    for static_attr, gate_key, norm_target in pairs:
+        if old_s == (static_attr, "") and new_s == (gate_key, norm_target):
+            return True
+        if old_s == (gate_key, norm_target) and new_s == (static_attr, ""):
+            return True
+    return False
+
+
 def verify_index_script_invariants(orig_html: str, new_html: str) -> list[str]:
-    """Fail if script tag count, order, attributes, or SDK load ordering changed."""
+    """Fail if script tag count, order, attributes, W.validate probe, or SDK load ordering changed."""
     errs: list[str] = []
     orig_sig = _script_signature(orig_html)
     new_sig = _script_signature(new_html)
@@ -93,8 +141,16 @@ def verify_index_script_invariants(orig_html: str, new_html: str) -> list[str]:
         errs.append(f"script tag count changed: {len(orig_sig)} -> {len(new_sig)}")
     elif orig_sig != new_sig:
         for i, (old_s, new_s) in enumerate(zip(orig_sig, new_sig), 1):
-            if old_s != new_s:
+            if old_s != new_s and not _is_known_gate_pair(old_s, new_s):
                 errs.append(f"script tag #{i} changed: {old_s!r} -> {new_s!r}")
+
+    orig_probe = _extract_w_validate_probe(orig_html)
+    if orig_probe is not None:
+        new_probe = _extract_w_validate_probe(new_html)
+        if new_probe is None:
+            errs.append("inline W.validate probe missing from index.html")
+        elif new_probe != orig_probe:
+            errs.append("inline W.validate probe bytes changed in index.html")
 
     errs.extend(verify_sdk_load_order(new_html))
     return errs

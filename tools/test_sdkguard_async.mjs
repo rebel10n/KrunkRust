@@ -38,11 +38,17 @@ try {
   const sdkPath = path.join(tmpDir, sdkMatch[0]);
   const sdkSrc = fs.readFileSync(sdkPath, 'utf8');
 
-  // 2. Assert no sync XHR survives and AbortController is present.
+  // 2. Assert no sync XHR survives, AbortController + gates + KR_BUILD_ID bump are present.
+  const origHtml = fs.readFileSync(path.join(srcDist, 'index.html'), 'utf8');
+  const origBid = (origHtml.match(/window\.KR_BUILD_ID\s*=\s*"([0-9a-fA-F]+)"/) || [])[1];
+  const newBid = (onceHtml.match(/window\.KR_BUILD_ID\s*=\s*"([0-9a-fA-F]+)"/) || [])[1];
   assert.equal(sdkSrc.includes('XMLHttpRequest'), false, 'sdkguard must not use XMLHttpRequest');
   assert.ok(sdkSrc.includes('AbortController'), 'sdkguard must use AbortController');
   assert.ok(onceHtml.includes('/*__KRUNK_SDK_READY_GATE__*/'), 'index.html must include boot gate');
   assert.ok(onceHtml.includes('/*__KRUNK_MAIN_GATE__*/'), 'index.html must include main gate');
+  assert.ok(onceHtml.includes('__krMainAppendedAt'), 'main gate must record __krMainAppendedAt');
+  assert.ok(onceHtml.includes('kr-main-appended'), 'main gate must dispatch kr-main-appended');
+  assert.ok(origBid && newBid && origBid !== newBid, `KR_BUILD_ID must bump when sdkguard changes (${origBid} -> ${newBid})`);
   assert.ok(onceHtml.includes('frvr-sdk.min-'), 'frvr-sdk ref must remain');
   assert.ok(onceHtml.includes('frvr-channel-web.min-'), 'frvr-channel-web ref must remain');
 
@@ -188,7 +194,45 @@ try {
     assert.ok(env.appended[0].text.includes('/* channel ok */'));
   }
 
-  console.log('ok: all 6 async sdkguard regression assertions passed');
+  // 7. rehash_frontend.py verify_index_script_invariants accepts the two gate shapes
+  //    while still rejecting a tag count change or a missing/altered W.validate probe.
+  {
+    const toolsDir = path.dirname(patcher);
+    const pyCheck = `
+import sys
+sys.path.insert(0, ${JSON.stringify(toolsDir)})
+import rehash_frontend as rf
+from pathlib import Path
+
+orig = Path(${JSON.stringify(path.join(srcDist, 'index.html'))}).read_text('utf-8')
+patched = Path(${JSON.stringify(path.join(tmpDir, 'index.html'))}).read_text('utf-8')
+
+# (a) Accept static boot/main -> SDK_READY_GATE / MAIN_GATE transition.
+errs_ok = rf.verify_index_script_invariants(orig, patched)
+assert errs_ok == [], f"expected empty errors for gate transition, got {errs_ok}"
+
+# (b) Reject tag count change.
+dropped = patched.replace('<script src="./channel-920c6692c250.js"></script>', '', 1)
+errs_cnt = rf.verify_index_script_invariants(orig, dropped)
+assert any('script tag count changed' in e for e in errs_cnt), f"expected count error, got {errs_cnt}"
+
+# (c) Reject missing W.validate probe (only if present in orig).
+if 'W.validate(new Uint8Array(' in orig:
+    missing_probe = patched.replace('W.validate(new Uint8Array(', 'false && (', 1)
+    errs_miss = rf.verify_index_script_invariants(orig, missing_probe)
+    assert any('W.validate probe' in e for e in errs_miss), f"expected probe missing/changed error, got {errs_miss}"
+
+    altered_probe = patched.replace('W.validate(new Uint8Array(b))', 'W.validate(new Uint8Array(b)) /*x*/', 1)
+    errs_alt = rf.verify_index_script_invariants(orig, altered_probe)
+    assert any('W.validate probe bytes changed' in e for e in errs_alt), f"expected probe bytes changed error, got {errs_alt}"
+
+print('ok: verifier invariants')
+`;
+    const out = execFileSync('python3', ['-c', pyCheck], { encoding: 'utf8' });
+    assert.match(out, /ok: verifier invariants/);
+  }
+
+  console.log('ok: all 7 async sdkguard regression assertions passed');
 } finally {
   fs.rmSync(tmpDir, { recursive: true, force: true });
 }

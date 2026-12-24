@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import json
 import os
 import re
 import sys
@@ -79,6 +80,8 @@ ASYNC_SDKGUARD_JS = (
 BOOT_TAG_RE = re.compile(r'<script\s+src="(\./boot-[0-9a-f]{12}\.js)"></script>', re.IGNORECASE)
 MAIN_TAG_RE = re.compile(r'<script\s+type="module"\s+src="(\./main-[0-9a-f]{12}\.js)"></script>', re.IGNORECASE)
 SDKGUARD_REF_RE = re.compile(r"sdkguard-[0-9a-f]{12}\.js")
+KR_FILES_RE = re.compile(r"(window\.KR_FILES\s*=\s*)(\{[^}]*\})")
+KR_BUILD_ID_RE = re.compile(r'(window\.KR_BUILD_ID\s*=\s*")([0-9a-fA-F]+)(")')
 OLD_COMMENT_SYNC = "// run through sdkguard.js __krSdkScript, a synchronous XHR: a script preload would be a second download"
 NEW_COMMENT_ASYNC = "// run through sdkguard.js __krSdkScript, an async fetch: a script preload would be a second download"
 
@@ -111,6 +114,21 @@ def patch_index_html(html: str, new_sdkguard_name: str) -> tuple[str, list[str]]
     if new_html != html:
         html = new_html
         changes.append(f"updated {n_refs} sdkguard ref(s) to {new_sdkguard_name}")
+        # Bump window.KR_BUILD_ID whenever KR_FILES changes so the build id tracks the bundle set.
+        mf = KR_FILES_RE.search(html)
+        if mf:
+            try:
+                files_obj = json.loads(mf.group(2))
+                new_bid = hashlib.sha256(
+                    json.dumps(files_obj, sort_keys=True, separators=(",", ":")).encode("utf-8")
+                ).hexdigest()[:16]
+                mb = KR_BUILD_ID_RE.search(html)
+                if mb and mb.group(2) != new_bid:
+                    old_bid = mb.group(2)
+                    html = html[: mb.start(2)] + new_bid + html[mb.end(2) :]
+                    changes.append(f"bumped KR_BUILD_ID {old_bid} -> {new_bid}")
+            except json.JSONDecodeError:
+                pass
 
     # Gate boot-*.js on window.__krSdkReady.
     if BOOT_GATE_MARKER not in html:
@@ -149,6 +167,8 @@ def patch_index_html(html: str, new_sdkguard_name: str) -> tuple[str, list[str]]
             "var s=document.createElement('script');"
             "s.type='module';"
             f"s.src='{main_src}';"
+            "window.__krMainAppendedAt=(window.performance&&performance.now)?performance.now():Date.now();"
+            "try{window.dispatchEvent(new Event('kr-main-appended'));}catch(e){}"
             "document.body.appendChild(s);"
             "};"
             "var p=window.__krBootReady||window.__krSdkReady;"

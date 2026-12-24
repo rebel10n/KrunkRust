@@ -39,7 +39,7 @@ try {
   assert.ok(m, 'could not extract watchdog script');
   const scriptSrc = m[1];
 
-  function makeEnv(initialStorage = {}) {
+  function makeEnv(initialStorage = {}, extraWindow = {}) {
     const store = new Map(Object.entries(initialStorage));
     const timers = [];
     const intervals = [];
@@ -86,6 +86,7 @@ try {
       addEventListener(type, fn, capture) {
         listeners.push({ type, fn, capture: !!capture });
       },
+      ...extraWindow,
     };
 
     const ctx = vm.createContext({
@@ -138,6 +139,11 @@ try {
           if (l.type === 'error' && l.capture) {
             l.fn({ target: { tagName: 'SCRIPT', src, getAttribute() { return src; } } });
           }
+        }
+      },
+      fireEvent(type) {
+        for (const l of listeners) {
+          if (l.type === type && !l.capture) l.fn({ type });
         }
       },
       runTimersAt(ms) {
@@ -231,12 +237,32 @@ try {
     assert.equal(load3.loadingMsg.textContent, 'Failed to load game assets');
   }
 
-  // 7. Verify sdkguard ordering invariant still holds in patched HTML.
+  // 7. SDK phase does NOT consume MAIN_TIMEOUT_MS when __krSdkReady is pending.
+  {
+    const env = makeEnv(
+      { kr_loader_retry_v1: JSON.stringify({ n: 2, t: Date.now() }) },
+      { __krSdkReady: { then() {} }, __krSdkTimeoutMs: 10000 }
+    );
+    assert.equal(env.window.__krLoaderWatchdog.isMainArmed(), false, 'main timer must wait for kr-main-appended');
+    // At 15s (before main is appended), main_timeout must NOT have fired.
+    env.runTimersAt(15000);
+    assert.equal(env.window.__krLoaderWatchdog.isShown(), false, 'SDK phase must not burn MAIN_TIMEOUT_MS');
+    // When main gate appends main-*.js, main timer arms for a fresh 15s and cancels the 25s fallback.
+    env.fireEvent('kr-main-appended');
+    assert.equal(env.window.__krLoaderWatchdog.isMainArmed(), true, 'kr-main-appended must arm main timer');
+    const fallback = env.timers.find((t) => t.ms === 25000);
+    assert.ok(fallback && fallback.cleared, '25s SDK fallback timer must be cleared once main appends');
+    env.runTimersAt(15000);
+    assert.equal(env.window.__krLoaderWatchdog.isShown(), true, 'main timer must fire 15s after main append');
+    assert.match(env.loadingErr.textContent, /Timed out waiting for main bundle/);
+  }
+
+  // 8. Verify sdkguard ordering invariant still holds in patched HTML.
   const sdkPos = once.indexOf('sdkguard-');
   const firstCallPos = once.indexOf('__krSdkScript(');
   assert.ok(sdkPos !== -1 && firstCallPos !== -1 && sdkPos < firstCallPos, 'sdkguard must precede __krSdkScript');
 
-  console.log('ok: all 7 loader watchdog regression assertions passed');
+  console.log('ok: all 8 loader watchdog regression assertions passed');
 } finally {
   fs.rmSync(tmpDir, { recursive: true, force: true });
 }
