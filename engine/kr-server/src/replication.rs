@@ -461,7 +461,11 @@ pub fn encode_change_health(
 pub fn encode_kill_player(rec: &KillRecord, victim_deaths: u32) -> Vec<u8> {
     let info = MpValue::Map(vec![
         (MpValue::Str("wId".to_string()), MpValue::Int(rec.weapon_idx)),
+        (MpValue::Str("fs".to_string()), MpValue::Bool(false)),
         (MpValue::Str("hs".to_string()), MpValue::Bool(rec.headshot)),
+        (MpValue::Str("wb".to_string()), MpValue::Bool(false)),
+        (MpValue::Str("pj".to_string()), MpValue::Bool(false)),
+        (MpValue::Str("stk".to_string()), MpValue::Nil),
     ]);
     encode_s2c_with_trailer(
         &S2cPacketId::KillPlayer,
@@ -469,7 +473,7 @@ pub fn encode_kill_player(rec: &KillRecord, victim_deaths: u32) -> Vec<u8> {
             MpValue::Uint(u64::from(rec.victim_id)),
             MpValue::Uint(u64::from(victim_deaths)),
             MpValue::Uint(u64::from(rec.killer_id)),
-            MpValue::Nil,
+            MpValue::Array(Vec::new()),
             info,
             MpValue::Bool(false),
         ],
