@@ -476,8 +476,22 @@ pub fn encode_change_health(
     )
 }
 
-/// Encode `"3"` (`KILL_PLAYER`) `[victim_sid, deaths, killer_sid, stats, info_map, hide_feed]` (`argc = 6`).
+/// Encode `"3"` (`KILL_PLAYER`) `[victim_sid, deaths, killer_sid, death_stats, info_map, hide_feed]` (`argc = 6`).
+/// `death_stats` matches `game.deob.js:203048` and `266952-267010`:
+/// `[weapon_idx, killer_class_stat, pc_stat_or_nil, [time_survived_ms, shots_fired, accuracy_str, kills, score]]`.
 pub fn encode_kill_player(rec: &KillRecord, victim_deaths: u32) -> Vec<u8> {
+    let death_stats = MpValue::Array(vec![
+        MpValue::Int(rec.weapon_idx),
+        MpValue::Uint(0),
+        MpValue::Nil,
+        MpValue::Array(vec![
+            MpValue::Uint(0),
+            MpValue::Uint(0),
+            MpValue::Str("0%".to_string()),
+            MpValue::Uint(0),
+            MpValue::Uint(0),
+        ]),
+    ]);
     let info = MpValue::Map(vec![
         (MpValue::Str("wId".to_string()), MpValue::Int(rec.weapon_idx)),
         (MpValue::Str("fs".to_string()), MpValue::Bool(false)),
@@ -492,7 +506,7 @@ pub fn encode_kill_player(rec: &KillRecord, victim_deaths: u32) -> Vec<u8> {
             MpValue::Uint(u64::from(rec.victim_id)),
             MpValue::Uint(u64::from(victim_deaths)),
             MpValue::Uint(u64::from(rec.killer_id)),
-            MpValue::Array(Vec::new()),
+            death_stats,
             info,
             MpValue::Bool(false),
         ],
@@ -845,5 +859,28 @@ mod tests {
         assert_eq!(ammos, &[MpValue::Uint(3), MpValue::Uint(10), MpValue::Nil]);
         let reserves = args[1].as_array().expect("reserves array");
         assert_eq!(reserves, &[MpValue::Uint(12), MpValue::Uint(30), MpValue::Nil]);
+    }
+
+    #[test]
+    fn kill_player_negative_weapon_idx_preserves_minus_one_wid() {
+        let rec = KillRecord {
+            killer_id: 0,
+            killer_name: String::new(),
+            victim_id: 2,
+            victim_name: "bob".into(),
+            weapon_idx: -1,
+            headshot: false,
+            killer_score: 0,
+            score_delta: 0,
+            medals: Vec::new(),
+        };
+        let frame = encode_kill_player(&rec, 1);
+        let (id, args, _) = decode_s2c_frame(&frame).expect("decode kill");
+        assert_eq!(id, S2cPacketId::KillPlayer);
+        assert_eq!(args.len(), 6);
+        let death_stats = args[3].as_array().expect("deathStats array");
+        assert_eq!(death_stats.len(), 4);
+        assert_eq!(death_stats[0].as_i64(), Some(-1));
+        assert_eq!(args[4].map_get("wId").and_then(|v| v.as_i64()), Some(-1));
     }
 }

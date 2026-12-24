@@ -1423,6 +1423,14 @@ fn wire_byte_exactness_all_s2c_commands() {
             assert_eq!(flat[15].as_i64(), Some(2)); // secIndex
             assert_eq!(flat[28].as_str(), Some("vida")); // alias
             assert_eq!(flat[38].as_f64(), Some(1.0)); // headMlt
+        } else if *tag == "3" {
+            let death_stats = args[3].as_array().expect("3[3] deathStats must be array");
+            assert_eq!(death_stats.len(), 4, "3[3] deathStats must have 4 elements");
+            assert_eq!(death_stats[0].as_i64(), Some(kill.weapon_idx));
+            assert_eq!(death_stats[1].as_u64(), Some(0));
+            assert!(matches!(death_stats[2], MpValue::Nil), "3[3][2] pcStat must be nil");
+            let life = death_stats[3].as_array().expect("3[3][3] lifeStats must be array");
+            assert_eq!(life.len(), 5, "3[3][3] lifeStats must have 5 elements");
         } else if *tag == "l" {
             let st = args[0].as_array().unwrap();
             assert_eq!(st.len(), SYNC_PLAYER_MIN_FIELDS);
