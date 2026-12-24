@@ -200,12 +200,43 @@ try {
     assert.equal(env.window.__krLoaderWatchdog.isShown(), false);
   }
 
-  // 6. Verify sdkguard ordering invariant still holds in patched HTML.
+  // 6. Multi-script failure burst consumes only ONE retry token per page load,
+  //    while a genuine second reload after the first still gets retry 2/2.
+  {
+    const load1 = makeEnv();
+    load1.fireScriptError('https://rust.krunk.io/orient-9653c77e76a9.js');
+    load1.fireScriptError('https://rust.krunk.io/main-9191befce24e.js');
+    const s1 = JSON.parse(load1.store.get('kr_loader_retry_v1'));
+    assert.equal(s1.n, 1, 'burst of 2 script errors on one load must spend only 1 retry token');
+    assert.match(load1.loadingMsg.textContent, /Retrying asset load \(1\/2\)/);
+    assert.match(load1.loadingErr.textContent, /orient-9653c77e76a9\.js/);
+    assert.match(load1.loadingErr.textContent, /main-9191befce24e\.js/);
+    load1.runTimersUpTo(1000);
+    assert.equal(load1.reloaded, 1, 'first load should trigger 1 reload');
+
+    // Simulate reload #1 carrying {n:1} from sessionStorage.
+    const load2 = makeEnv({ kr_loader_retry_v1: load1.store.get('kr_loader_retry_v1') });
+    load2.fireScriptError('https://rust.krunk.io/orient-9653c77e76a9.js');
+    load2.fireScriptError('https://rust.krunk.io/main-9191befce24e.js');
+    const s2 = JSON.parse(load2.store.get('kr_loader_retry_v1'));
+    assert.equal(s2.n, 2, 'second load must get genuine retry 2/2');
+    assert.match(load2.loadingMsg.textContent, /Retrying asset load \(2\/2\)/);
+    load2.runTimersUpTo(1000);
+    assert.equal(load2.reloaded, 1, 'second load should trigger genuine 2nd reload');
+
+    // Simulate reload #2 carrying {n:2} -> now exhausted, renders Retry button.
+    const load3 = makeEnv({ kr_loader_retry_v1: load2.store.get('kr_loader_retry_v1') });
+    load3.fireScriptError('https://rust.krunk.io/main-9191befce24e.js');
+    assert.equal(load3.window.__krLoaderWatchdog.isShown(), true);
+    assert.equal(load3.loadingMsg.textContent, 'Failed to load game assets');
+  }
+
+  // 7. Verify sdkguard ordering invariant still holds in patched HTML.
   const sdkPos = once.indexOf('sdkguard-');
   const firstCallPos = once.indexOf('__krSdkScript(');
   assert.ok(sdkPos !== -1 && firstCallPos !== -1 && sdkPos < firstCallPos, 'sdkguard must precede __krSdkScript');
 
-  console.log('ok: all 6 loader watchdog regression assertions passed');
+  console.log('ok: all 7 loader watchdog regression assertions passed');
 } finally {
   fs.rmSync(tmpDir, { recursive: true, force: true });
 }
