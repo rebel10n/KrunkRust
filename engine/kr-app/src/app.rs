@@ -492,9 +492,17 @@ fn live_move_dir(forward: f32, right: f32) -> i64 {
 
 /// Spawns the 1:1 wire thread: matchmaker token -> coordinator WSS -> `load` -> `en` ->
 /// 20 Hz `"q"` windows, decoding `"k"` player updates (kr-live `MatchClient`).
+/// Automatically reconnects on transient transport drops (including abnormal 1006 closures
+/// caused by proxy restarts) using `crash_recovery::ReconnectBackoff`, re-joining the same
+/// `game_id` and setting `resync = true` on the first post-reconnect `"q"` frame.
+/// Application-level rejections terminate immediately so the disconnect modal is shown.
 fn spawn_live_link(game_id: String, class_index: u8) -> LiveLink {
+    use crate::crash_recovery::{
+        ReconnectBackoff, RECONNECT_BASE_DELAY_MS, RECONNECT_MAX_ATTEMPTS,
+    };
     use crate::live_join::{
-        connect_and_join_live, InputWindowEncoder, UiLoadoutState, DEFAULT_COORDINATOR_WS_BASE,
+        connect_and_join_live, connect_and_join_live_with_retry, is_transient_ws_error,
+        InputWindowEncoder, UiLoadoutState, DEFAULT_COORDINATOR_WS_BASE,
         DEFAULT_MATCHMAKER_BASE, INPUT_INTERVAL_MS,
     };
     use kr_live::{C2sPacketId, MatchEvent};
@@ -522,12 +530,15 @@ fn spawn_live_link(game_id: String, class_index: u8) -> LiveLink {
             class_index,
             ..UiLoadoutState::default()
         };
-        let (mut client, c2s, s2c) = match connect_and_join_live(
+        let (mut client, c2s, s2c) = match connect_and_join_live_with_retry(
             DEFAULT_MATCHMAKER_BASE,
             DEFAULT_COORDINATOR_WS_BASE,
             &game_id,
             &key,
             &loadout,
+            RECONNECT_MAX_ATTEMPTS,
+            RECONNECT_BASE_DELAY_MS,
+            "initial join",
         ) {
             Ok(v) => v,
             Err(e) => {
@@ -542,14 +553,23 @@ fn spawn_live_link(game_id: String, class_index: u8) -> LiveLink {
         let mut enc = InputWindowEncoder::default();
         let mut resync = false;
         let mut errs = 0u32;
+        let mut backoff = ReconnectBackoff::default();
         let mut last_q = std::time::Instant::now() - Duration::from_millis(INPUT_INTERVAL_MS);
         while !stop_t.load(Ordering::SeqCst) {
+            let mut drop_reason: Option<String> = None;
             while let Ok(m) = cmd_rx.try_recv() {
                 if let Err(e) = client.send_chat(&m) {
-                    let _ = tx.send(LiveMsg::Failed(format!("send chat failed: {e}")));
+                    let msg = format!("send chat failed: {e}");
+                    if is_transient_ws_error(&msg) {
+                        drop_reason = Some(msg);
+                        break;
+                    }
+                    let _ = tx.send(LiveMsg::Failed(msg));
                 }
             }
-            if last_q.elapsed() >= Duration::from_millis(INPUT_INTERVAL_MS) {
+            if drop_reason.is_none()
+                && last_q.elapsed() >= Duration::from_millis(INPUT_INTERVAL_MS)
+            {
                 let inp = input_t.lock().map(|g| *g).unwrap_or_default();
                 let args = enc.encode_single_frame_with_resync(
                     resync,
@@ -566,40 +586,105 @@ fn spawn_live_link(game_id: String, class_index: u8) -> LiveLink {
                 resync = false;
                 last_q = std::time::Instant::now();
                 if let Err(e) = client.send_packet(&C2sPacketId::Input, &args) {
-                    let _ = tx.send(LiveMsg::Failed(format!("send q failed: {e}")));
-                    return;
+                    drop_reason = Some(format!("send q failed: {e}"));
                 }
             }
-            match client.poll_once() {
-                Ok(MatchEvent::SocketPing) => {
-                    let _ = client.send_ping_reply();
+            if drop_reason.is_none() {
+                match client.poll_once() {
+                    Ok(MatchEvent::SocketPing) => {
+                        let _ = client.send_ping_reply();
+                    }
+                    Ok(MatchEvent::SelfSynced { input_sn, .. }) => {
+                        let _ = client.send_sync_pong(input_sn);
+                    }
+                    Ok(MatchEvent::SyncFailed { .. }) => resync = true,
+                    Ok(MatchEvent::InitGame { map_index: Some(i), .. }) => {
+                        let _ = tx.send(LiveMsg::Map { index: i });
+                    }
+                    Ok(MatchEvent::PlayersUpdated { .. }) => {
+                        errs = 0;
+                        let st = client.state();
+                        let _ = tx.send(LiveMsg::Players {
+                            self_sid: st.self_sid,
+                            players: st.players.values().cloned().collect(),
+                        });
+                    }
+                    Ok(MatchEvent::Disconnected { reason }) => {
+                        drop_reason = Some(format!("disconnected: {reason}"));
+                    }
+                    Ok(_) => {}
+                    Err(e) => {
+                        errs += 1;
+                        if errs >= 3 {
+                            drop_reason = Some(format!("poll failed x3: {e}"));
+                        }
+                    }
                 }
-                Ok(MatchEvent::SelfSynced { input_sn, .. }) => {
-                    let _ = client.send_sync_pong(input_sn);
-                }
-                Ok(MatchEvent::SyncFailed { .. }) => resync = true,
-                Ok(MatchEvent::InitGame { map_index: Some(i), .. }) => {
-                    let _ = tx.send(LiveMsg::Map { index: i });
-                }
-                Ok(MatchEvent::PlayersUpdated { .. }) => {
-                    errs = 0;
-                    let st = client.state();
-                    let _ = tx.send(LiveMsg::Players {
-                        self_sid: st.self_sid,
-                        players: st.players.values().cloned().collect(),
-                    });
-                }
-                Ok(MatchEvent::Disconnected { reason }) => {
-                    let _ = tx.send(LiveMsg::Failed(format!("disconnected: {reason}")));
+            }
+            if let Some(reason) = drop_reason {
+                let _ = client.close();
+                if !is_transient_ws_error(&reason) {
+                    let _ = tx.send(LiveMsg::Failed(reason));
                     return;
                 }
-                Ok(_) => {}
-                Err(e) => {
-                    errs += 1;
-                    if errs >= 3 {
-                        let _ = tx.send(LiveMsg::Failed(format!("poll failed x3: {e}")));
+                eprintln!(
+                    "live: transient drop ({reason}); attempting reconnect to {game_id}"
+                );
+                let mut reconnected = false;
+                while !stop_t.load(Ordering::SeqCst) {
+                    if backoff.attempts >= RECONNECT_MAX_ATTEMPTS {
+                        break;
+                    }
+                    let Some(delay_ms) = backoff.next_delay_ms() else {
+                        break;
+                    };
+                    eprintln!(
+                        "live: reconnect attempt {}/{RECONNECT_MAX_ATTEMPTS} in {delay_ms}ms",
+                        backoff.attempts
+                    );
+                    let mut slept = 0u64;
+                    while slept < delay_ms && !stop_t.load(Ordering::SeqCst) {
+                        let step = (delay_ms - slept).min(100);
+                        std::thread::sleep(Duration::from_millis(step));
+                        slept += step;
+                    }
+                    if stop_t.load(Ordering::SeqCst) {
                         return;
                     }
+                    match connect_and_join_live(
+                        DEFAULT_MATCHMAKER_BASE,
+                        DEFAULT_COORDINATOR_WS_BASE,
+                        &game_id,
+                        &key,
+                        &loadout,
+                    ) {
+                        Ok((new_client, c2s, s2c)) => {
+                            backoff.reset();
+                            client = new_client;
+                            resync = true;
+                            errs = 0;
+                            last_q = std::time::Instant::now()
+                                - Duration::from_millis(INPUT_INTERVAL_MS);
+                            eprintln!("live: reconnected to {game_id} (resync=true)");
+                            let _ = tx.send(LiveMsg::Joined { c2s, s2c });
+                            if let Some(i) = client.state().map_index {
+                                let _ = tx.send(LiveMsg::Map { index: i });
+                            }
+                            reconnected = true;
+                            break;
+                        }
+                        Err(re) => {
+                            if !is_transient_ws_error(&re) {
+                                let _ = tx.send(LiveMsg::Failed(re));
+                                return;
+                            }
+                            eprintln!("live: reconnect attempt failed: {re}");
+                        }
+                    }
+                }
+                if !reconnected {
+                    let _ = tx.send(LiveMsg::Failed(reason));
+                    return;
                 }
             }
         }

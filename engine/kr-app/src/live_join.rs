@@ -398,12 +398,36 @@ pub fn connect_and_join_live(
     connect_and_join_live_with_map(matchmaker_base, ws_base, game_id, client_key, loadout, None)
 }
 
-#[cfg(test)]
+/// Returns true when an error string represents a transient transport drop or proxy restart
+/// (including abnormal WebSocket closure 1006 and brief connection refused during edge reload)
+/// that should be retried automatically. Application-level rejections always return false so
+/// the client shows the disconnect modal instead of spinning.
 pub(crate) fn is_transient_ws_error(err: &str) -> bool {
     let low = err.to_ascii_lowercase();
+    if low.contains("banned")
+        || low.contains("kicked")
+        || low.contains("inactivity")
+        || low.contains("room full")
+        || low.contains("game full")
+        || low.contains("invalid token")
+        || low.contains("unauthorized")
+        || low.contains("forbidden")
+        || low.contains("version mismatch")
+        || low.contains("wrong password")
+        || low.contains("bad password")
+        || low.contains("server rejected")
+        || low.contains("access denied")
+        || low.contains("maintenance")
+    {
+        return false;
+    }
     low.contains("code 1000")
         || low.contains("code 1001")
+        || low.contains("code 1006")
+        || low.contains("1006")
+        || low.contains("abnormal")
         || low.contains("connection reset")
+        || low.contains("connection refused")
         || low.contains("broken pipe")
         || low.contains("unexpected eof")
         || low.contains("connection aborted")
@@ -411,9 +435,14 @@ pub(crate) fn is_transient_ws_error(err: &str) -> bool {
         || low.contains("eof")
         || low.contains("websocket closed")
         || low.contains("connection closed")
+        || low.contains("network is unreachable")
+        || low.contains("bad gateway")
+        || low.contains("service unavailable")
+        || low.contains("502")
+        || low.contains("503")
+        || low.contains("504")
 }
 
-#[cfg(test)]
 pub(crate) fn connect_and_join_live_with_retry(
     matchmaker_base: &str,
     ws_base: &str,

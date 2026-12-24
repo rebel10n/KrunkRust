@@ -585,6 +585,59 @@ mod tests {
     }
 
     #[test]
+    fn test_abnormal_1006_closure_classification_and_backoff_cap() {
+        let _guard = engine_guard();
+        use crate::live_join::is_transient_ws_error;
+
+        for transient in [
+            "disconnected: Disconnected. Try connecting to another server. Some(1006) Some(\"\")",
+            "poll failed x3: websocket error: code 1006 abnormal closure",
+            "connect to wss://coordinator.krunk.io/ws failed (1006 Connection refused)",
+            "send q failed: connection reset by peer",
+            "poll failed x3: unexpected eof",
+            "HTTP 502 Bad Gateway",
+            "HTTP 503 Service Unavailable",
+        ] {
+            assert!(
+                is_transient_ws_error(transient),
+                "expected transient error: {transient}"
+            );
+        }
+
+        for rejected in [
+            "disconnected: Kicked for inactivity (code 1000)",
+            "disconnected: You have been banned",
+            "server rejected join: room full",
+            "unauthorized: invalid token",
+            "forbidden: access denied",
+            "version mismatch",
+            "wrong password",
+        ] {
+            assert!(
+                !is_transient_ws_error(rejected),
+                "expected non-transient app rejection: {rejected}"
+            );
+        }
+
+        let mut backoff = ReconnectBackoff::default();
+        for expected_attempt in 1..=RECONNECT_MAX_ATTEMPTS {
+            assert_eq!(backoff.next_delay_ms(), Some(RECONNECT_BASE_DELAY_MS));
+            assert_eq!(backoff.attempts, expected_attempt);
+        }
+        assert!(matches!(
+            engine_screen_state(),
+            EngineScreenState::Disconnected {
+                attempt: RECONNECT_MAX_ATTEMPTS,
+                next_retry_ms: Some(RECONNECT_BASE_DELAY_MS),
+                ..
+            }
+        ));
+        backoff.reset();
+        assert_eq!(engine_screen_state(), EngineScreenState::Running);
+        assert_eq!(backoff.attempts, 0);
+    }
+
+    #[test]
     fn test_live_mid_match_disconnect_and_reconnect_recovery() {
         let _guard = engine_guard();
         let client_key = "22222222-3333-4444-8555-666666666666";
