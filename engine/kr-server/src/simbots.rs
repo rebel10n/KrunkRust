@@ -1757,7 +1757,13 @@ pub fn step_simulated_players_with_flags(
         let profile = agent.skill_profile();
         if agent.think_in_s <= 0.0 {
             think(agent, &players[idx], players, world);
-            agent.think_in_s = profile.reaction_delay_s + agent.next_rand() * 0.16;
+            // When a trained policy is loaded, `ReactionLatencyConfig` already enforces the
+            // single AC-02 reaction delay (>= 150ms). Do not stack a second think_in_s delay.
+            agent.think_in_s = if loaded_policy.is_some() {
+                0.033
+            } else {
+                profile.reaction_delay_s + agent.next_rand() * 0.16
+            };
         }
 
         // Drop target if dead or removed.
@@ -2027,9 +2033,15 @@ pub fn step_simulated_players_with_flags(
                 (0.0, 0.0, false, false, false)
             };
             let (p_yaw, p_pitch) = if flags.look {
+                let yaw_mult = if decision.aim_dyaw.abs() > 0.75 {
+                    FLICK_YAW_MULT
+                } else {
+                    1.0
+                };
                 (
                     wrap_angle_delta(
-                        self_yaw + f64::from(decision.aim_dyaw) * profile.aim_yaw_rate * dt,
+                        self_yaw
+                            + f64::from(decision.aim_dyaw) * profile.aim_yaw_rate * yaw_mult * dt,
                     ),
                     (self_pitch + f64::from(decision.aim_dpitch) * profile.aim_pitch_rate * dt)
                         .clamp(-0.78, 0.78),
